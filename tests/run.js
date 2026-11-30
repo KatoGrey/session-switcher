@@ -31,10 +31,21 @@ function removeRunTmp() {
     try { fs.rmSync(RUN_TMP, { recursive: true, force: true }); return; } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500); }
   }
 }
-process.on('exit', removeRunTmp);
-// Stopped partway: the test copy of the app and any browser still open go first, so their files can be deleted.
+// Stopped partway (Ctrl+C, a closed terminal, the nightly self-check's time limit): the test copy of the
+// app and any browser still open go first, so their files can be deleted. A kill that runs no code at
+// all is covered too: the browsers close with their pipe (tests/browser.js), the copy with its input.
 const running = new Set();
-process.on('SIGINT', () => { for (const x of running) try { x.close ? x.close() : x.kill(); } catch { /* gone */ } process.exit(130); });
+const stopAll = () => { for (const x of running) try { x.close ? x.close() : x.kill(); } catch { /* gone */ } running.clear(); };
+for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) process.on(sig, () => { stopAll(); process.exit(code); });
+process.on('exit', stopAll);
+process.on('exit', removeRunTmp);
+// Started by the app's nightly self-check (lib/selfcheck.js): its input is a pipe from the app, and if the
+// app goes (a crash, a kill), this run stops too, rather than carrying on with nothing to stop it.
+if (process.env.SS_EXIT_WITH_INPUT) {
+  delete process.env.SS_EXIT_WITH_INPUT;
+  for (const ev of ['end', 'close', 'error']) process.stdin.on(ev, () => { stopAll(); process.exit(143); });
+  process.stdin.resume();
+}
 
 const { launch, sleep } = require('./browser');
 const demo = require('./demo');
@@ -50,6 +61,8 @@ const freePort = () => new Promise((res, rej) => { const s = net.createServer();
 
 async function main() {
   let failed = 0;
+  // Browsers and copies of the app an older run left behind (a Mac or Linux, before they were tied to their run): ended.
+  await require('../lib/selfcheck').sweepLeftovers({ log: m => console.log(`  (${m})`) });
   const allFails = [];
   if (!only.length) {
     console.log('— logic and server checks');
@@ -91,11 +104,19 @@ async function main() {
 
   const port = await freePort();
   const dataDir = fs.mkdtempSync(path.join(RUN_TMP, 'ss-data-'));
+  // And an empty home of its own: it never reads (or shows, or changes) your own chats, settings or
+  // sign-ins, as on GitHub's machines. (The nightly self-check runs these tests on your own computer.)
+  const home = path.join(RUN_TMP, 'home');
+  const homeEnv = process.platform === 'win32'
+    ? { USERPROFILE: home, HOME: home, APPDATA: path.join(home, 'AppData', 'Roaming'), LOCALAPPDATA: path.join(home, 'AppData', 'Local'), HOMEDRIVE: home.slice(0, 2), HOMEPATH: home.slice(2) }
+    : { HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), XDG_DATA_HOME: path.join(home, '.local', 'share'), XDG_CACHE_HOME: path.join(home, '.cache'), XDG_STATE_HOME: path.join(home, '.local', 'state') };
+  for (const d of Object.values(homeEnv)) if (path.isAbsolute(d) && d.startsWith(home)) fs.mkdirSync(d, { recursive: true });
   const base = `http://127.0.0.1:${port}/`;
   const server = spawn(process.execPath, ['server.js'], {
     cwd: APP,
-    env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^SWITCHER_/.test(k))), ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}), SWITCHER_PORT: String(port), SWITCHER_DATA_DIR: dataDir, SWITCHER_NO_BROWSER: '1', SWITCHER_DRY_RUN: '1', ...TMP_ENV },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(SWITCHER_|CLAUDE_CONFIG_DIR$|CODEX_HOME$)/.test(k))), ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}), ...homeEnv, SWITCHER_PORT: String(port), SWITCHER_DATA_DIR: dataDir, SWITCHER_NO_BROWSER: '1', SWITCHER_DRY_RUN: '1', SWITCHER_EXIT_WITH_PARENT: String(process.pid), ...TMP_ENV },
+    // Its input is a pipe from this run, held open: when the run ends, however it ends, the copy does too.
+    stdio: ['pipe', 'pipe', 'pipe'],
   });
   running.add(server);
   let serverLog = '';
@@ -117,6 +138,10 @@ async function main() {
     const tries = process.env.CI ? 2 : 1;
     for (let attempt = 1; attempt <= tries; attempt++) {
       const browsers = [], lines = [], fails = [];
+      // Once the suite has ended (or been given up on as hung, while its code may still be going), it
+      // can't open another browser: one opened then was never closed.
+      let over = false;
+      const ended = () => new Error(`${suite.name} has already ended`);
       const say = (name, detail) => `${name}${detail !== undefined ? `  (${typeof detail === 'string' ? detail : JSON.stringify(detail)})` : ''}`;
       const t = {
         check(name, ok, detail) {
@@ -125,7 +150,9 @@ async function main() {
         },
         // path: what follows the address, like "?chat=…" for a popped-out chat.
         async open({ width = 1440, height = 900, mobile = false, demo: useDemo = true, path: at = '', ...demoOpts } = {}) {
+          if (over) throw ended();
           const b = await launch({ width, height, mobile });
+          if (over) { b.close(); throw ended(); }
           browsers.push(b); running.add(b);
           if (useDemo) await demo.install(b, demoOpts);
           await b.nav(base + at, 3000);
@@ -143,7 +170,7 @@ async function main() {
       const hung = new Promise(r => { limit = setTimeout(() => r('hung'), SUITE_MS); });
       try {
         if (await Promise.race([suite.run(t).then(() => 'done'), hung]) === 'hung') t.check(`finished within ${SUITE_MS / 60000} minutes`, false, 'it stopped answering');
-      } catch (err) { t.check('finished without an error', false, err.message); } finally { clearTimeout(limit); }
+      } catch (err) { t.check('finished without an error', false, err.message); } finally { clearTimeout(limit); over = true; }
       if (Date.now() - began > 60000) lines.push(`  (took ${Math.round((Date.now() - began) / 1000)} s)`);
       for (const b of browsers) {
         const errors = b.logs.filter(l => /^EXC /.test(l));

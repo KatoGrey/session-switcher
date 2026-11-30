@@ -2,6 +2,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
+
+// In an installed copy (the nightly self-check runs these there) the desktop app's own code is inside
+// the app, not beside its tests: nothing here to check. (Before, this failed every night there.)
+if (!require('node:fs').existsSync(require('node:path').join(__dirname, '..', 'desktop', 'shell'))) {
+  test('companion: the region picker (desktop app code)', { skip: 'not beside the tests in an installed copy' }, () => {});
+  return;
+}
 const { cropRect, createRegionPicker } = require('../desktop/shell/aide-region');
 
 function setup() {

@@ -307,7 +307,7 @@ const hubTo = id => (S.view !== 'hub' || (window.ChatUI && ChatUI.isOpen()) ? go
 
 /* ---------- clocks ---------- */
 function tick() {
-  if (document.hidden) return;
+  if (document.hidden || outOfSight) return;
   const now = Date.now();
   const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
   for (const el of document.querySelectorAll('[data-since]')) { const t = +el.dataset.since; set(el, t ? dur(now - t, true) : ''); }
@@ -327,7 +327,13 @@ setInterval(tick, 1000);
 // dots, as if you were in it. It rests only when it can't be seen (minimized), or when it's been untouched
 // for a while and nothing is working. Off: the power-saving pause below, as before.
 const stayLive = () => store('stayLive') !== 'off';
-const somethingWorking = () => (S.activity || []).some(x => x && x.phase && x.phase !== 'idle' && x.phase !== 'ended');
+// At work, not waiting for you: a chat that only waits for your OK or your reply doesn't keep every
+// animation going (one did, for as long as it waited, at a big share of the processor).
+const somethingWorking = () => (S.activity || []).some(x => x && WORKING.has(x.phase));
+// The desktop app's window out of sight (in the tray, minimized): it rests as a hidden page does. (Electron
+// tells a page it's visible there, so document.hidden never says so; shell/preload.js does.)
+let outOfSight = false;
+setTimeout(() => { if (window.desktop && typeof desktop.onSeen === 'function') desktop.onSeen(v => { outOfSight = !v; restCheck(); }); }, 0);
 const REST_AWAY_MS = 90 * 1000, REST_IDLE_MS = 2 * 60 * 1000, STILL_AWAY_MS = 15 * 1000;
 let restSeen = Date.now(), awaySince = document.hasFocus() ? 0 : Date.now();
 // Still: working in another app with this one beside it, the looping decoration (petals, the seal,
@@ -338,7 +344,7 @@ function restCheck() {
   const focused = document.hasFocus();
   if (focused) awaySince = 0; else if (!awaySince) awaySince = now;
   const live = stayLive();
-  const rest = document.hidden || (live ? idle > REST_IDLE_MS && !somethingWorking() : (!focused && idle > REST_AWAY_MS) || idle > REST_IDLE_MS);
+  const rest = document.hidden || outOfSight || (live ? idle > REST_IDLE_MS && !somethingWorking() : (!focused && idle > REST_AWAY_MS) || idle > REST_IDLE_MS);
   setResting('at-rest', rest);
   setResting('still', !live && !rest && !focused && now - awaySince > STILL_AWAY_MS);
 }

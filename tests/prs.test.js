@@ -415,3 +415,64 @@ test('system: chats on Windows skip Latitude’s GraphQL push check, unless you 
     if (was === undefined) delete process.env.GRAPHQL_FRESHNESS_SKIP; else process.env.GRAPHQL_FRESHNESS_SKIP = was;
   }
 });
+
+// The app runs for weeks, and the keys keep changing (every PR, every push, every page of its files).
+test('prs: answers kept from GitHub are bounded, oldest first, and a PR’s new commits drop its old files', async () => {
+  const headA = 'a'.repeat(40), headB = 'b'.repeat(40), base = 'c'.repeat(40);
+  let t = 1000, prHead = headA; const fetched = {};
+  const prs = createPrs({ now: () => t, run: async (_, args) => {
+    if (args[0] === 'auth') return signedIn;
+    if (args[0] === 'api' && args[1] === 'graphql') {
+      const n = Number(args.find(a => String(a).startsWith('n=')).slice(2));
+      fetched[n] = (fetched[n] || 0) + 1;
+      return ghPr({ ...PR, number: n, headRefOid: prHead });
+    }
+    if (args[0] === 'api') { fetched.files = (fetched.files || 0) + 1; return response([{ filename: 'a.ts', status: 'modified', additions: 1, deletions: 0, patch: '+x' }]); }
+    if (args[1] === 'view') return response({ headRefOid: prHead, baseRefOid: base, changedFiles: 1 });
+    return { code: 1, out: '', err: 'Unexpected call' };
+  } });
+  for (let n = 1; n <= 60; n++) await prs.detail('acme/game', n);
+  await prs.detail('acme/game', 60);
+  assert.equal(fetched[60], 1, 'a recent one is still kept');
+  await prs.detail('acme/game', 1);
+  assert.equal(fetched[1], 2, 'the oldest went once there were too many');
+  // Files for the revision you're looking at are kept...
+  await prs.files('acme/game', 7, { head: headA, base });
+  await prs.files('acme/game', 7, { head: headA, base });
+  assert.equal(fetched.files, 1);
+  // ...until the PR's detail comes back with new commits on it.
+  prHead = headB;
+  await prs.detail('acme/game', 7, { fresh: true });
+  prHead = headA;   // (so the old revision's files can be asked for again and seen to be fetched anew)
+  await prs.files('acme/game', 7, { head: headA, base });
+  assert.equal(fetched.files, 2, 'the files kept for the old revision were let go');
+  // Past their time, answers go when the next one is kept, not only when they're asked for again.
+  t += 10 * 60 * 1000;
+  await prs.detail('acme/game', 61);
+  for (const n of [2, 3, 59]) { await prs.detail('acme/game', n); assert.equal(fetched[n], 2); }
+});
+
+test('prs: clicking Sign in again while gh is still starting starts no second gh', async t => {
+  const { EventEmitter } = require('node:events');
+  const children = [];
+  const spawnGh = () => {
+    const c = new EventEmitter();
+    c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.stdin = { end() {} };
+    c.kill = () => { c.killed = true; setImmediate(() => c.emit('exit', null)); };
+    children.push(c);
+    return c;
+  };
+  const prs = createPrs({ spawnGh, run: async () => signedIn });
+  t.after(() => { for (const c of children) if (!c.killed) prs.cancelSignIn(); });   // never left running, even if a check fails
+  const first = prs.signIn(), second = prs.signIn();
+  assert.equal(children.length, 1, 'one gh, however many clicks');
+  children[0].stderr.emit('data', '! First copy your one-time code: ABCD-1234\nOpen this URL to continue in your web browser: https://github.com/login/device\n');
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(a.code, 'ABCD-1234'); assert.equal(b.code, 'ABCD-1234');
+  assert.equal(a.state, 'waiting');
+  prs.signIn();
+  assert.equal(children.length, 1, 'nor while it waits for you');
+  // Quitting stops it.
+  assert.equal(prs.cancelSignIn().state, 'cancelled');
+  assert.equal(children[0].killed, true);
+});

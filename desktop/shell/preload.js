@@ -17,6 +17,9 @@ if (ours) {
   ipcRenderer.on('aide:hidden', () => handlers.aideHidden && handlers.aideHidden());
   ipcRenderer.on('aide:pinned', (_e, v) => handlers.aidePinned && handlers.aidePinned(v));
   ipcRenderer.on('aide:moved', (_e, v) => handlers.aideMoved && handlers.aideMoved(v));
+  // Whether the window can be seen (not in the tray, not minimized): the page rests its animations when it can't.
+  let seenNow = true;
+  ipcRenderer.on('desktop:seen', (_e, v) => { seenNow = v !== false; if (handlers.seen) handlers.seen(seenNow); });
   contextBridge.exposeInMainWorld('desktop', {
     platform: process.platform,
     show: () => ipcRenderer.send('desktop:show'),
@@ -25,6 +28,7 @@ if (ours) {
     onOpen: f => { handlers.open = f; },
     onDo: f => { handlers.do = f; ipcRenderer.send('desktop:ready'); },
     onUpdate: f => { handlers.update = f; },
+    onSeen: f => { handlers.seen = f; f(seenNow); },
     update: () => ipcRenderer.invoke('desktop:update-state'),
     checkUpdates: () => ipcRenderer.invoke('desktop:check-updates'),
     installUpdate: () => ipcRenderer.invoke('desktop:install-update'),

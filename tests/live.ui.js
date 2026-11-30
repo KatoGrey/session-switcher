@@ -67,4 +67,21 @@ module.exports = [{
     await b.eval(`document.querySelector('[data-local="stayLive"]').click(); return 1`); await sleep(300);
     t.check('and back on', await b.eval(`return store('stayLive') === 'on'`));
   },
+}, {
+  name: 'rests out of sight',
+  async run(t) {
+    const b = await t.open({ width: 1440, height: 900, desktopStub: {} });
+    const rest = () => b.eval(`restCheck(); return document.documentElement.classList.contains('at-rest')`);
+    // Untouched for a while, with a chat only waiting for your OK: nothing's at work, so it rests (before, a
+    // waiting chat kept every animation going for as long as it waited).
+    await b.eval(`document.hasFocus = () => true; restSeen = Date.now() - 3 * 60000; S.activity = [{ source: 'app', phase: 'waiting', key: 'k1', pending: [{ requestId: 'r1' }] }]; return 1`);
+    t.check('a chat waiting for you doesn’t keep it awake once untouched', await rest());
+    await b.eval(`S.activity = [{ source: 'app', phase: 'tool', key: 'k1' }]; return 1`);
+    t.check('a chat at work still does', !(await rest()));
+    // The desktop app's window in the tray or minimized: it rests even while a chat works, and wakes when it's back.
+    await b.eval(`restSeen = Date.now(); window.__seen(false); return 1`);
+    t.check('out of sight (the tray, minimized), it rests even with a chat at work', await rest());
+    await b.eval(`window.__seen(true); return 1`);
+    t.check('and moves again when it’s back', !(await rest()));
+  },
 }];

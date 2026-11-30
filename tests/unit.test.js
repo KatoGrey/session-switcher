@@ -467,6 +467,19 @@ test('mentions: without git, a walk that skips package and build folders', async
   assert.deepEqual([...(await listFiles(dir))].sort(), ['index.html', 'js/main.js']);
 });
 
+test('mentions: lists are kept for the last few folders only, the one used longest ago going first', async () => {
+  const { cached } = require('../lib/filelist');
+  const dirs = Array.from({ length: 10 }, (_, i) => { const d = tmp(); put(d, `f${i}.txt`); return d; });
+  for (const d of dirs) await listFiles(d);
+  await listFiles(dirs[2]);   // used again: kept
+  await listFiles(dirs[9]);
+  const kept = cached();
+  assert.equal(kept.length, 8);
+  assert.ok(kept.includes(dirs[2]) && kept.includes(dirs[9]));
+  assert.ok(!kept.includes(dirs[0]) && !kept.includes(dirs[1]), 'the ones used longest ago went');
+  assert.deepEqual(await listFiles(dirs[0]), ['f0.txt'], 'and are listed again when asked for');
+});
+
 /* ---------- what a reply changed, and undoing it ---------- */
 const snaps = require('../lib/snapshots');
 

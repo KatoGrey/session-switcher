@@ -128,6 +128,7 @@ module.exports = [
   },
   {
     name: 'companion: region selection with mouse and keyboard',
+    needsShell: true,   // its pages are the desktop app's own (desktop/shell)
     async run(t) {
       const b = await t.open({ demo: false, width: 800, height: 600 });
       await b.intercept('http://region.test/*', url => {
@@ -149,4 +150,6 @@ module.exports = [
       t.check('Escape cancels without selecting or attaching anything', await b.eval('return window.__selections.length === 1 && window.__selections[0] === null'));
     },
   },
-];
+// In an installed copy (the nightly self-check runs these there) the desktop app's own code is inside
+// the app, not beside its tests: what needs it is left out.
+].filter(s => !s.needsShell || fs.existsSync(path.join(__dirname, '..', 'desktop', 'shell')));

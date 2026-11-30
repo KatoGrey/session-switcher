@@ -816,7 +816,9 @@ function clip(url) {
   }).catch(() => { /* no audio */ });
 }
 function chime(kind) {
-  if (!actx) return;
+  // A page a program is driving (a test, a script) never makes a sound: the nightly self-check's
+  // pages, left behind on a Mac, once chimed there for days.
+  if (!actx || navigator.webdriver) return;
   const fx = Look.theme().sfx, tones = Look.theme().tones;
   if (fx) { if (fx[kind]) { if (actx.state === 'suspended') actx.resume(); clip(fx[kind]); } return; }
   // A theme can bring its own notes (Malibu's twinkles); otherwise the bell.
@@ -840,7 +842,20 @@ function chime(kind) {
     }
   } catch { /* no audio */ }
 }
-const Alerts = { seen: new Map(), primed: false };
+const Alerts = { seen: new Map(), primed: false, rings: { at: [], by: new Map() } };
+// However the chats behave (one flipping between working and waiting, a run of approvals, many
+// finishing at once), the chime stays a chime, not an alarm: never twice within 2 s, the same chat
+// for the same reason at most once in 15 s, and no more than 6 in a minute. What's left out still
+// shows in the title, on the hub and in a notification.
+const RING = { gap: 2000, again: 15000, perMinute: 6 };
+function mayRing(kind, key, now = Date.now()) {
+  const r = Alerts.rings, k = `${kind}:${key}`;
+  r.at = r.at.filter(t => now - t < 60000 && t <= now);
+  for (const [was, t] of r.by) if (now - t >= RING.again || t > now) r.by.delete(was);
+  if (r.at.length >= RING.perMinute || (r.at.length && now - r.at[r.at.length - 1] < RING.gap) || r.by.has(k)) return false;
+  r.at.push(now); r.by.set(k, now);
+  return true;
+}
 function watchActivity() {
   if (S.activityNotice) return;
   const next = new Map();
@@ -849,10 +864,17 @@ function watchActivity() {
     const pend = (x.pending || []).map(p => p.requestId).join(',');
     next.set(k, { st, pend, fin: x.finishedAt });
     // Looking at it right now counts as reading it.
-    const viewing = window.ChatUI && ChatUI.isViewing && (ChatUI.isViewing(x) || (window.Split && Split.shows(x))) && document.hasFocus() && !document.hidden;
-    if (viewing && st === 'reply') { markSeen(x); continue; }
-    if (!Alerts.primed || viewing) continue;
-    if (NEEDS.has(st) && (!was || !NEEDS.has(was.st) || (pend && pend !== was.pend))) notify('needs', x);
+    // (A partner's request shows in the chat it works in: looking at that chat counts too.)
+    const lead = x.parentKey ? S.activity.find(y => y.key === x.parentKey) : null;
+    const looking = y => !!y && (ChatUI.isViewing(y) || (window.Split && Split.shows(y)));
+    const viewing = window.ChatUI && ChatUI.isViewing && (looking(x) || looking(lead)) && document.hasFocus() && !document.hidden;
+    // Looking at it: no alert, here or in another window open on the app (this one says it has it).
+    if (viewing && st === 'reply') { markSeen(x); if (Alerts.primed && was && was.fin !== x.finishedAt) claimQuietly('reply', x); continue; }
+    if (!Alerts.primed) continue;
+    // (When it's a chat's partner that needs you, the partner's own row says so, with what it asks: once.)
+    const needsNow = NEEDS.has(st) && NEEDS.has(ownStatus(x)) && (!was || !NEEDS.has(was.st) || (pend && pend !== was.pend));
+    if (viewing) { if (needsNow) claimQuietly('needs', x); continue; }
+    if (needsNow) notify('needs', x);
     // (A headless run finishing somewhere else isn't your turn: it's on its own list.)
     else if (st === 'reply' && !tucked(x) && (!was || was.fin !== x.finishedAt) && (!was || was.st !== 'reply' || was.fin !== x.finishedAt)) { if (was) notify('reply', x); }
   }
@@ -881,12 +903,33 @@ function inQuietHours(now = new Date()) {
   const a = at(q.from), b = at(q.to);
   return a <= b ? m >= a && m < b : m >= a || m < b;   // overnight (22:00–08:00) wraps past midnight
 }
+// One window alerts for each thing, not every window open on the app (the desktop window, a browser tab,
+// a phone's page, Lite): each asks the app first, and the first to ask is the one. The window you're using
+// asks at once, one that's open but not in use a moment later, one out of sight later still: so it rings
+// where you are. If the app can't be asked (an older copy, a moment offline), it alerts as before.
+// The same thing has the same name in every window (and in Lite, ui-lite/sfx.js).
+const alertId = (kind, x) => `${kind}:${String(x.sessionId || x.key || '').toLowerCase()}:${kind === 'needs' ? (x.pending || []).map(p => p.requestId).join(',') || `t${x.lastEventAt || ''}` : x.finishedAt || ''}`;
+const claimQuietly = (kind, x) => api('/api/alerts/claim', { id: alertId(kind, x) }).catch(() => {});
+function claimAlert(kind, x) {
+  let away = false; try { away = outOfSight; } catch { /* not set up yet */ }
+  const wait = document.hidden || away ? 700 : document.hasFocus() ? 0 : 250;
+  return new Promise(r => setTimeout(r, wait)).then(() => Promise.race([
+    api('/api/alerts/claim', { id: alertId(kind, x) }).then(r => r.ring !== false, () => true),
+    new Promise(r => setTimeout(() => r(true), 2000)),
+  ]));
+}
 function notify(kind, x) {
   if (SOLO) return;   // the main window says it; a popped-out chat or a side of a split would say it twice
   const level = alertLevelOf(x.sessionId);
   if (level === 'off' || (level === 'needs' && kind === 'reply') || inQuietHours()) return;
-  if (Local.sound) chime(kind);
-  if (Local.notify && 'Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
+  // (A window with nothing to do for it doesn't ask: another that would ring still can.)
+  const canNote = () => Local.notify && 'Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus());
+  if (!Local.sound && !canNote()) return;
+  claimAlert(kind, x).then(mine => { if (mine) alertHere(kind, x, canNote()); });
+}
+function alertHere(kind, x, note) {
+  if (Local.sound && mayRing(kind, keyOf(x))) chime(kind);
+  if (note) {
     try {
       const p = (x.pending || [])[0];
       const body = kind === 'needs' ? (p ? `${wantsTo(p)}${p.detail || p.summary ? `: ${p.detail || p.summary}` : ''}` : 'Waiting for you.') : (plainMd(lastLine(x.lastText)).slice(0, 160) || 'Finished its turn.');

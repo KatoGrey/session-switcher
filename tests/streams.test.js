@@ -35,11 +35,16 @@ test('streams: a window that’s stopped reading is cut off, one that’s only b
   assert.equal(boundedWrite(fakeRes(), 'x'), true, 'a stand-in with no queue to measure is fine');
   const broken = { write() { throw new Error('closed'); } };
   assert.equal(boundedWrite(broken, 'x'), false);
+  // Closed already: nothing is written at all (not even tried).
+  for (const gone of [{ writableEnded: true }, { destroyed: true }, { writable: false }]) {
+    let wrote = 0; gone.write = () => { wrote++; return true; };
+    assert.equal(boundedWrite(gone, 'x'), false); assert.equal(wrote, 0);
+  }
 });
 
-test('streams: a window that reconnects ends its old connection, and the old one’s closing changes nothing', () => {
+test('streams: a window that reconnects closes its old connection, and the old one’s closing changes nothing', () => {
   const s = createStreams(), old = fakeRes(), fresh = fakeRes();
-  let ended = 0; old.end = () => { ended++; };
+  let ended = 0; old.destroy = () => { ended++; old.destroyed = true; };
   const leaveOld = s.open('w', old);
   const chat = fakeChat();
   s.watch('w', 'a', chat);
@@ -47,6 +52,7 @@ test('streams: a window that reconnects ends its old connection, and the old one
   const leaveNew = s.open('w', fresh);
   assert.equal(ended, 1);
   assert.equal(chat.clients.size, 0, 'what it had is dropped; it asks again');
+  assert.equal(boundedWrite(old, 'late ping'), false, 'and nothing more is written to the old one');
   s.watch('w', 'a', chat);
   leaveOld();   // the old connection's close arrives late
   assert.equal(s.has('w'), true);
@@ -120,4 +126,46 @@ test('streams: ids can’t carry anything into the stream', () => {
   assert.equal(cleanId('s1\nevent: evil'), 's1eventevil');
   assert.equal(cleanId('w-abc_1'), 'w-abc_1');
   assert.equal(cleanId('x'.repeat(100)).length, 48);
+});
+
+// As it happens in the app: a laptop wakes and its window reconnects under the same name while the old
+// connection is still open. The old one used to be only ended, and it stayed in the app's list until it had
+// finished closing (minutes, for a computer that's asleep and taking nothing in; here, until the moment
+// passes). Any ping or news written to it in that time raised "write after end" a moment later, outside any
+// try/catch: an uncaught error, listed in Setup → Problems.
+test('streams: after a reconnect, pings and news to the old connection raise nothing, and it closes', async () => {
+  const http = require('http');
+  const s = createStreams(), clients = new Set(), served = [], errors = [];
+  // What the app's broadcast does: write to every client, and forget any that's closed.
+  const broadcast = text => { for (const res of [...clients]) if (!boundedWrite(res, text)) clients.delete(res); };
+  const server = http.createServer((req, res) => {
+    res.on('error', err => errors.push(err.code || err.message));
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    clients.add(res); served.push(res);
+    const leave = s.open('w', res);
+    req.on('close', () => { clients.delete(res); leave(); });
+    broadcast('event: running\ndata: {}\n\n');   // the app checks what's running as a window connects
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port, conns = [];
+  const connect = () => new Promise(r => { const q = http.get({ host: '127.0.0.1', port, path: '/' }, res => { res.on('error', () => {}); res.resume(); r({ q, res }); }); conns.push(q); q.on('error', () => {}); });
+  try {
+    const first = await connect();
+    const firstClosed = new Promise(r => first.res.on('close', r));
+    await connect();
+    assert.equal(served.length, 2);
+    const old = served[0];
+    const pinged = boundedWrite(old, ': ping\n\n');
+    broadcast('event: accounts\ndata: {}\n\n');
+    await new Promise(r => setTimeout(r, 50));
+    assert.deepEqual(errors, [], 'no write after end');
+    assert.equal(pinged, false, 'the old one gets nothing');
+    assert.equal(clients.has(old), false, 'it’s gone from the list');
+    assert.equal(clients.has(served[1]), true, 'the new one stays');
+    await Promise.race([firstClosed, new Promise((_, no) => setTimeout(() => no(new Error('the old connection stayed open')), 2000))]);
+    assert.equal(s.has('w'), true);
+  } finally {
+    for (const q of conns) q.destroy();
+    await new Promise(r => server.close(r));
+  }
 });

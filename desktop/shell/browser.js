@@ -56,7 +56,7 @@ const SELECT_SHIM = nonce => `(() => {
 })();`;
 
 const cleanUA = ua => String(ua || '').replace(/\s+Electron\/\S+/i, '').replace(/\s+session-switcher\/\S+/i, '').replace(/\s+Session Switcher\/\S+/i, '');
-const within = (p, ms, what) => Promise.race([p, new Promise((_, j) => setTimeout(() => j(new Error(`${what} took longer than ${Math.round(ms / 1000)} s`)), ms))]);
+const within = (p, ms, what) => { let timer; return Promise.race([p, new Promise((_, j) => { timer = setTimeout(() => j(new Error(`${what} took longer than ${Math.round(ms / 1000)} s`)), ms); })]).finally(() => clearTimeout(timer)); };   // (its clock stops once it's answered)
 const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const union = (a, b) => {
   if (!a) return { ...b };
@@ -75,7 +75,7 @@ function uniquePath(dir, name) {
 function createBrowserHost({ log = () => {}, blocked = () => false } = {}) {
   const tabs = new Map();          // id -> tab
   const current = new Map();       // owner -> id: the tab its tools use when they don't name one
-  const pages = new Map();         // webContents id -> { wc, viewing: Set(tab id) }: the app's pages that listen
+  const pages = new Map();         // webContents id -> { wc, viewing: Set(tab id), asleep }: the app's pages that listen (asleep: its window is hidden or minimized)
   let seq = 0, ses = null, tabsTimer = null;
   const NONCE = require('crypto').randomBytes(9).toString('hex');
   const SHIM_LINE = new RegExp(`^\\u2063ss:${NONCE}:(dialog|select):(.*)$`, 's');
@@ -120,9 +120,13 @@ function createBrowserHost({ log = () => {}, blocked = () => false } = {}) {
   }
   function tabsChanged() { clearTimeout(tabsTimer); tabsTimer = setTimeout(() => toPages('browser:tabs', list()), 60); }
   function note(t, text) { t.lastNote = { text: String(text).slice(0, 400), at: Date.now() }; t.notes.push(t.lastNote); if (t.notes.length > 50) t.notes.shift(); tabsChanged(); }
+  // The window a page is in, and whether it's on screen. The app's main window never tells its page it's hidden
+  // (it keeps running in the tray: backgroundThrottling off), so the page can't say "stop"; its window is watched here.
+  const winOf = wc => safe(() => BrowserWindow.fromWebContents(wc.hostWebContents || wc), null);
+  const onScreenNow = win => !win || safe(() => !win.isDestroyed() && win.isVisible() && !win.isMinimized(), true);
   function listen(wc) {
     if (pages.has(wc.id)) return pages.get(wc.id);
-    const p = { wc, viewing: new Set() };
+    const p = { wc, viewing: new Set(), asleep: !onScreenNow(wc.__ssWin) };
     pages.set(wc.id, p);
     // (Once per page: a reload ends what it was watching, and it starts listening again when it asks.)
     if (!wc.__ssBrowser) {
@@ -130,29 +134,62 @@ function createBrowserHost({ log = () => {}, blocked = () => false } = {}) {
       const drop = () => { const q = pages.get(wc.id); if (!q) return; for (const id of q.viewing) unwatch(tabs.get(id), wc.id); pages.delete(wc.id); };
       wc.once('destroyed', drop);
       wc.on('did-start-navigation', (_e, _u, inPlace, main) => { if (main && !inPlace) drop(); });
+      // Hidden in the tray or minimized: no frames go to it (a game would otherwise be drawn and sent all day to
+      // a window nobody sees). Back on screen: a whole fresh frame, and on as before.
+      const win = winOf(wc);
+      if (win) {
+        wc.__ssWin = win;
+        const away = () => onScreen(wc.id, false), back = () => onScreen(wc.id, onScreenNow(win));
+        const heard = { hide: away, minimize: away, show: back, restore: back, focus: back };
+        for (const [e, f] of Object.entries(heard)) win.on(e, f);
+        wc.once('destroyed', () => { if (!win.isDestroyed()) for (const [e, f] of Object.entries(heard)) win.removeListener(e, f); });
+        p.asleep = !onScreenNow(win);
+      }
     }
     return p;
+  }
+  // A page's window went out of sight (on: false) or came back (on: true).
+  function onScreen(wcId, on) {
+    const p = pages.get(wcId);
+    if (!p || p.asleep === !on) return;
+    p.asleep = !on;
+    for (const id of p.viewing) {
+      const t = tabs.get(id);
+      if (!t || t.wc.isDestroyed()) continue;
+      t.lastViewed = Date.now();   // (the idle clock starts when you stopped seeing it)
+      if (on) { t.needFull = true; rate(t); fullFrame(t); continue; }   // (the next frame whole too, in case one drawn meanwhile beats the picture)
+      if (!watched(t)) { clearTimeout(t.frameTimer); t.frameTimer = null; t.latest = null; t.dirty = null; }
+      rate(t);
+    }
+  }
+  // Someone sees this tab now: a page showing it, in a window that's on screen.
+  function watched(t) {
+    for (const k of t.viewers) { const p = pages.get(k); if (p && !p.asleep && !p.wc.isDestroyed()) return true; }
+    return false;
   }
   function unwatch(t, wcId) {
     if (!t) return;
     t.viewers.delete(wcId);
     t.lastViewed = Date.now();
-    if (!t.viewers.size) t.latest = null;   // (no frame kept for nobody)
+    if (!watched(t)) t.latest = null;   // (no frame kept for nobody)
     rate(t);
   }
+  // A chat's tool used the tab (any use: a look, a read, a click, a script): it's in use, so the idle sweep leaves it,
+  // and it draws a little more often for a while.
+  function used(t) { t.lastAgent = Date.now(); rate(t); return t; }
 
   // ---------- frames, for the pages showing a tab ----------
-  // Frames drawn while someone watches go out at most ~30 a second: the part that changed, or the whole
-  // frame when most of it did (or someone just started watching).
+  // Frames drawn while someone watches (in a window on screen) go out at most ~30 a second: the part that changed,
+  // or the whole frame when most of it did (or someone just started watching).
   function rate(t) {
     if (!t || t.wc.isDestroyed()) return;
-    const busy = Date.now() - (t.lastAgent || 0) < 20000;
-    try { t.wc.setFrameRate(t.viewers.size ? 30 : busy ? 15 : 5); } catch { /* gone */ }
+    const busy = Date.now() - (t.lastAgent || 0) < 20000, seen = watched(t);
+    try { t.wc.setFrameRate(seen ? 30 : busy ? 15 : 5); } catch { /* gone */ }
     clearTimeout(t.rateTimer);
-    if (busy && !t.viewers.size) t.rateTimer = setTimeout(() => rate(t), 20500);
+    if (busy && !seen) t.rateTimer = setTimeout(() => rate(t), 20500);
   }
   function onPaint(t, dirty, image) {
-    if (!t.viewers.size) return;
+    if (!watched(t)) return;
     t.dirty = union(t.dirty, dirty);
     t.latest = image;
     if (t.frameTimer) return;
@@ -160,7 +197,7 @@ function createBrowserHost({ log = () => {}, blocked = () => false } = {}) {
     t.frameTimer = setTimeout(() => { t.frameTimer = null; sendFrame(t); }, wait);
   }
   function sendFrame(t, img = t.latest) {
-    if (!img || !t.viewers.size || t.wc.isDestroyed()) return;
+    if (!img || t.wc.isDestroyed() || !watched(t)) return;
     const size = img.getSize();
     if (!size.width || !size.height) return;
     let r = t.dirty || { x: 0, y: 0, width: size.width, height: size.height };
@@ -173,7 +210,7 @@ function createBrowserHost({ log = () => {}, blocked = () => false } = {}) {
     let data;
     try { data = (full ? img : img.crop(r)).toJPEG(84); } catch (err) { log(`Browser: a frame couldn’t be made (${err.message})`); return; }
     const frame = { id: t.id, x: r.x, y: r.y, w: r.width, h: r.height, fw: size.width, fh: size.height, full, data };
-    for (const k of t.viewers) { const p = pages.get(k); if (!p || p.wc.isDestroyed()) { t.viewers.delete(k); continue; } try { p.wc.send('browser:frame', frame); } catch { /* going */ } }
+    for (const k of t.viewers) { const p = pages.get(k); if (!p || p.wc.isDestroyed()) { t.viewers.delete(k); continue; } if (p.asleep) continue; try { p.wc.send('browser:frame', frame); } catch { /* going */ } }
   }
   async function fullFrame(t) {
     try { const img = await within(t.wc.capturePage(), 5000, 'A picture of the page'); t.needFull = true; t.dirty = null; sendFrame(t, img); } catch { /* the next paint brings it */ }
@@ -308,6 +345,7 @@ function createBrowserHost({ log = () => {}, blocked = () => false } = {}) {
     if (!tabs.has(t.id)) return;
     clearTimeout(t.frameTimer); clearTimeout(t.rateTimer);
     tabs.delete(t.id);
+    for (const p of pages.values()) p.viewing.delete(t.id);
     if (current.get(t.owner) === t.id) {
       const next = [...tabs.values()].filter(x => x.owner === t.owner).pop();
       if (next) current.set(t.owner, next.id); else current.delete(t.owner);
@@ -465,14 +503,14 @@ function createBrowserHost({ log = () => {}, blocked = () => false } = {}) {
       case 'create': return create({ owner: a.owner, url: a.url, size: a.size });
       case 'close': close(get(a.id)); return true;
       case 'current': {
-        if (a.id) { const t = get(a.id); if (a.owner && t.owner !== a.owner) throw new Error(`Tab ${t.id} belongs to another chat.`); current.set(t.owner, t.id); tabsChanged(); return info(t); }
+        if (a.id) { const t = get(a.id); if (a.owner && t.owner !== a.owner) throw new Error(`Tab ${t.id} belongs to another chat.`); used(t); current.set(t.owner, t.id); tabsChanged(); return info(t); }
         const id = current.get(a.owner); const t = id && tabs.get(id);
-        return t ? info(t) : null;
+        return t ? info(used(t)) : null;
       }
-      case 'navigate': { const t = get(a.id); t.lastAgent = Date.now(); rate(t); await t.ready; const r = await go(t, a.where, clampInt(a.timeout, 1000, 60000, 30000)); tabsChanged(); return r; }
-      case 'resize': return resize(get(a.id), a);
+      case 'navigate': { const t = used(get(a.id)); await t.ready; const r = await go(t, a.where, clampInt(a.timeout, 1000, 60000, 30000)); tabsChanged(); return r; }
+      case 'resize': return resize(used(get(a.id)), a);
       case 'capture': {
-        const t = get(a.id);
+        const t = used(get(a.id));
         let img = await within(t.wc.capturePage(a.clip && a.clip.width > 0 ? { x: clampInt(a.clip.x, 0, t.w, 0), y: clampInt(a.clip.y, 0, t.h, 0), width: clampInt(a.clip.width, 1, t.w, t.w), height: clampInt(a.clip.height, 1, t.h, t.h) } : undefined), 10000, 'A picture of the page');
         const s = img.getSize();
         if (!s.width) throw new Error('The page hasn’t drawn anything yet.');
@@ -481,30 +519,32 @@ function createBrowserHost({ log = () => {}, blocked = () => false } = {}) {
         const out = img.getSize();
         return { data: img.toJPEG(clampInt(a.quality, 30, 95, 75)).toString('base64'), width: out.width, height: out.height, viewport: { w: t.w, h: t.h } };
       }
-      case 'cdp': { const t = get(a.id); if (a.agent !== false) { t.lastAgent = Date.now(); rate(t); } return cdp(t, String(a.method), a.params || {}, clampInt(a.timeout, 500, 120000, 30000)); }
+      case 'cdp': { const t = get(a.id); if (a.agent !== false) used(t); return cdp(t, String(a.method), a.params || {}, clampInt(a.timeout, 500, 120000, 30000)); }
       case 'isolated': {
         // A script in a world of its own (the page's scripts can't see or change it), kept between calls.
-        const t = get(a.id);
+        const t = used(get(a.id));
         return within(t.wc.executeJavaScriptInIsolatedWorld(4242, [{ code: String(a.code) }], !!a.gesture), clampInt(a.timeout, 500, 120000, 20000), 'The script');
       }
       case 'logs': {
-        const t = get(a.id);
+        const t = used(get(a.id));
         const pick = a.kind === 'network' ? t.net : a.kind === 'notes' ? t.notes : t.logs;
         const outl = pick.filter(e => !a.since || e.at > a.since).map(e => ({ ...e }));
         if (a.clear) pick.length = 0;
         return outl;
       }
-      case 'body': { const t = get(a.id); return cdp(t, 'Network.getResponseBody', { requestId: String(a.rid) }, 10000); }
+      case 'body': { const t = used(get(a.id)); return cdp(t, 'Network.getResponseBody', { requestId: String(a.rid) }, 10000); }
       case 'activity': {
-        const t = get(a.id); t.lastAgent = Date.now(); rate(t);
+        const t = used(get(a.id));
         toPages('browser:activity', { id: t.id, owner: t.owner, kind: String(a.kind || ''), x: a.x, y: a.y, label: String(a.label || '').slice(0, 200), at: Date.now() });
         tabsChanged();
         return true;
       }
-      case 'dialogs': await dialogMode(get(a.id), a.mode, a.text); return true;
-      case 'mute': { const t = get(a.id); t.wc.setAudioMuted(!!a.muted); tabsChanged(); return true; }
+      case 'dialogs': await dialogMode(used(get(a.id)), a.mode, a.text); return true;
+      case 'mute': { const t = used(get(a.id)); t.wc.setAudioMuted(!!a.muted); tabsChanged(); return true; }
       case 'show': { toPages('browser:show', { id: a.id ? get(a.id).id : null, owner: a.owner || null }); return true; }
-      case 'closeOwner': { for (const t of [...tabs.values()]) if (t.owner === a.owner) close(t); return true; }
+      // A chat that ended (lib/browser.js): its tabs close. keepWatched: not one you're looking at now (it's left to the
+      // idle sweep, so a page you're using doesn't vanish when the chat stops). Says how many closed.
+      case 'closeOwner': { let n = 0; for (const t of [...tabs.values()]) if (t.owner === a.owner && !(a.keepWatched && watched(t))) { close(t); n++; } return n; }
       default: throw new Error(`The browser can’t ${op}.`);
     }
   }
@@ -512,6 +552,7 @@ function createBrowserHost({ log = () => {}, blocked = () => false } = {}) {
   const sweep = setInterval(() => {
     const now = Date.now();
     for (const t of [...tabs.values()]) {
+      // (Shown beside a chat, even in a window that's in the tray or minimized for now: kept, without frames.)
       if (t.viewers.size || now - Math.max(t.created, t.lastAgent || 0, t.lastViewed || 0) < IDLE_CLOSE) continue;
       log(`Browser: closing ${t.id} (${t.url}), unused for ${Math.round(IDLE_CLOSE / 60e3)} minutes.`);
       close(t);

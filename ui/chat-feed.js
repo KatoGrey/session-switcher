@@ -718,7 +718,9 @@ function renderItem(root, it, live) {
     markEdits(p, it.blocks);
     if (it.aborted) p.querySelector('.final').insertAdjacentHTML('beforeend', '<p class="aborted">Stopped before finishing.</p>');
   } else if (it.kind === 'notice') {
-    root.insertAdjacentHTML('beforeend', `<div class="cnotice ${esc(it.level || 'info')}${liveRender ? ' fresh' : ''}" role="note"><span class="cn-dot" aria-hidden="true"></span><span>${plain(it.text)}</span></div>`);
+    // (Codex not taking a Stop: the notice offers to start it afresh, lib/codex.js interrupt.)
+    const act = it.action === 'restart-codex' ? ' <button type="button" class="btn sm" data-c="codexrestart">Restart Codex</button>' : '';
+    root.insertAdjacentHTML('beforeend', `<div class="cnotice ${esc(it.level || 'info')}${liveRender ? ' fresh' : ''}" role="note"><span class="cn-dot" aria-hidden="true"></span><span>${plain(it.text)}${act}</span></div>`);
   }
 }
 

@@ -667,6 +667,17 @@ test('drafts: what you were writing in a chat is kept for your other devices, th
   } finally { await s.stop(); }
 });
 
+test('alerts: one window rings for each thing, the first to ask', { timeout: 30000 }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-claims-'));
+  const s = await startServer(dir, { home: dir });
+  t.after(async () => { await s.stop(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+  const claim = async id => (await s.call('/api/alerts/claim', { id })).json;
+  assert.deepEqual(await claim('needs:abc:r1'), { ring: true }, 'the first window to ask rings');
+  assert.deepEqual(await claim('needs:abc:r1'), { ring: false }, 'the next doesn’t');
+  assert.deepEqual(await claim('needs:abc:r2'), { ring: true }, 'something new rings again');
+  assert.equal((await s.call('/api/alerts/claim', {})).status, 400);
+});
+
 test('its own settings stay with it: what it starts doesn’t inherit its data folder or port', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-srv-'));
   // Every program the app starts is noted, with whether it was handed the app's own settings.

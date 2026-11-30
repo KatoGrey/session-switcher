@@ -152,6 +152,8 @@ const LOADING = `data:text/html;charset=utf-8,${encodeURIComponent('<!doctype ht
 
 // hidden: started with the PC. The page still loads, out of sight: it's what notifies you and counts
 // what's working (the tray, keeping the PC awake).
+// (backgroundThrottling off: the page keeps working in the tray, but then it's never told it's hidden; the built-in
+// browser watches this window itself to stop sending it frames, shell/browser.js.)
 function createWindow(hidden = false) {
   const b = bounds();
   win = new BrowserWindow({
@@ -204,6 +206,13 @@ function createWindow(hidden = false) {
   // A new page load (a reload, or after a restart) says again when it's ready.
   win.webContents.on('did-start-navigation', (_e, _u, inPlace, main) => { if (main && !inPlace) { pageReady = false; if (mini && !mini.isDestroyed()) mini.close(); } });
   win.on('focus', () => { if (!IS_MAC) win.flashFrame(false); });
+  // Out of sight (in the tray, minimized) or back: the page is told, and its looping animations rest
+  // meanwhile. With background throttling off, Electron keeps telling it it's visible, so it never knew,
+  // and a window in the tray went on drawing them many times a second for as long as a chat worked.
+  const inSight = () => { const w = win; return !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized(); };
+  const tellSeen = () => { const w = win; if (!w || w.isDestroyed()) return; try { w.webContents.send('desktop:seen', inSight()); } catch { /* loading */ } };
+  for (const e of ['hide', 'show', 'minimize', 'restore']) win.on(e, tellSeen);
+  win.webContents.on('did-finish-load', tellSeen);
   // On your home PC: the title says so, and a PC that stops answering hands over to this laptop at once.
   win.on('page-title-updated', (e, t) => { if (home.state().on === 'pc') { e.preventDefault(); win.setTitle(titled(t)); } });
   win.webContents.on('did-navigate', (_e, url, code) => home.pageLoaded(url, code));

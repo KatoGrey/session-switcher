@@ -41,6 +41,7 @@ function standIn() {
         case 'capture': return { data: Buffer.from('jpeg').toString('base64'), width: a.width || 1280, height: 800, viewport: { w: 1280, h: 800 } };
         case 'logs': return a.kind === 'network' ? [{ rid: '1', method: 'POST', url: 'https://api.example/graphql', status: 500, type: 'Fetch', ms: 30, at: 1 }, { rid: '2', method: 'GET', url: 'https://x/ok', status: 200, type: 'Fetch', ms: 3, at: 2 }] : [];
         case 'activity': case 'resize': case 'dialogs': return true;
+        case 'closeOwner': { const mine = tabs.filter(t => t.owner === a.owner && !(a.keepWatched && t.watched)); for (const t of mine) tabs.splice(tabs.indexOf(t), 1); return mine.length; }
         default: throw new Error(`stand-in: no ${op}`);
       }
     },
@@ -260,4 +261,97 @@ test('browser: in Plan mode (or Codex read-only) the browser only reads; a fork 
   // Forked (or cleared): the chat now has an id of its own, and so do its tabs.
   c.sessionId = 'S-FORK';
   assert.equal(br.ownerOf(c.browserKey), 's-fork');
+});
+
+const until = async (ok, what, ms = 2000) => { const end = Date.now() + ms; while (!ok()) { if (Date.now() > end) throw new Error(`waited for ${what}`); await new Promise(r => setTimeout(r, 10)); } };
+const pause = ms => new Promise(r => setTimeout(r, ms));
+
+test('browser: a chat that ended: its settings file goes at once, its tabs a little later, unless they’re still used', async t => {
+  const byKey = {};
+  const { br, host } = withHost(t, { chatByKey: k => byKey[k] || null });
+  const open = o => { const c = chatLike({ state: 'ready', clients: new Set(), ...o }); byKey[c.key] = c; br.prepare(c); return c; };
+  const tabFor = async c => { const r = await br.callTool(c.browserKey, 'open_tab', {}); assert.ok(!r.isError, r.content[0].text); };
+  const owners = () => host.tabs.map(x => x.owner).sort();
+
+  // A Claude chat's settings file (it holds the chat's key) goes as soon as the chat ends.
+  const a = open({ key: 'a', sessionId: 'S-A' });
+  const file = a.extraArgs[a.extraArgs.indexOf('--mcp-config') + 1];
+  assert.ok(fs.existsSync(file));
+  await tabFor(a);
+  a.state = 'ended';
+  br.ended(a, 30);
+  assert.ok(!fs.existsSync(file), 'the settings file is gone at once');
+  assert.deepEqual(owners(), ['s-a'], 'the tabs wait a little');
+  await until(() => !host.tabs.length, 'the ended chat’s tab to close');
+  assert.ok(host.calls.some(([op, x]) => op === 'closeOwner' && x.owner === 's-a' && x.keepWatched === true), 'one you’re looking at is left alone');
+  br.ended(a, 30); await pause(80);
+  assert.equal(host.calls.filter(([op]) => op === 'closeOwner').length, 1, 'said once is enough');
+
+  // Taken up again under the same id (switching accounts, say): a new chat, the same tabs, kept.
+  const b = open({ key: 'b', sessionId: 'S-B' });
+  await tabFor(b);
+  b.state = 'ended';
+  br.ended(b, 30);
+  open({ key: 'b2', sessionId: 'S-B' });
+  await pause(120);
+  assert.deepEqual(owners(), ['s-b'], 'the resumed chat keeps its tabs');
+
+  // Claude and Codex together: the partner uses the lead's tabs, so they stay until both have ended.
+  const lead = open({ key: 'lead', sessionId: 'LEAD-1' });
+  const partner = open({ key: 'p', sessionId: 'PART-2', provider: 'codex', parentKey: 'lead' });
+  await tabFor(partner);
+  assert.ok(host.tabs.some(x => x.owner === 'lead-1'), 'the partner’s tab is the lead’s');
+  lead.state = 'ended';
+  br.ended(lead, 30);
+  await pause(120);
+  assert.ok(host.tabs.some(x => x.owner === 'lead-1'), 'kept while the partner still runs');
+  partner.state = 'ended';
+  br.ended(partner, 30);
+  await until(() => !host.tabs.some(x => x.owner === 'lead-1'), 'the pair’s tab to close once both ended');
+
+  // Still open in a window (you may start it again): kept until nobody has it open.
+  const c = open({ key: 'c', sessionId: 'S-C' });
+  await tabFor(c);
+  c.clients.add('page');
+  c.state = 'ended';
+  br.ended(c, 30);
+  await pause(120);
+  assert.ok(host.tabs.some(x => x.owner === 's-c'), 'kept while the ended chat is open');
+  c.clients.clear();
+  await until(() => !host.tabs.some(x => x.owner === 's-c'), 'its tab to close once nobody has it open');
+
+  // One you're looking at stays (the desktop app's idle sweep sees to it later).
+  const d = open({ key: 'd', sessionId: 'S-D' });
+  await tabFor(d);
+  host.tabs.find(x => x.owner === 's-d').watched = true;
+  d.state = 'ended';
+  br.ended(d, 30);
+  await pause(120);
+  assert.ok(host.tabs.some(x => x.owner === 's-d'));
+  assert.deepEqual(owners(), ['s-b', 's-d']);
+});
+
+test('browser: keys unused for 45 days are forgotten when saved, unless their chat still runs', t => {
+  const byKey = {};
+  const { br, dataDir } = withHost(t, { chatByKey: k => byKey[k] || null });
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const gone = chatLike({ key: 'gone', sessionId: 'OLD-1' });
+  const running = chatLike({ key: 'running', sessionId: 'RUN-1' });
+  byKey.running = running;
+  br.prepare(gone); br.prepare(running);
+  t.mock.timers.tick(600);
+  const saved = () => Object.keys(JSON.parse(fs.readFileSync(path.join(dataDir, 'browser-keys.json'), 'utf8')).keys).sort();
+  assert.deepEqual(saved(), [gone.browserKey, running.browserKey].sort());
+  t.mock.timers.tick(44 * 864e5);
+  const recent = chatLike({ key: 'recent', sessionId: 'NEW-1' });
+  br.prepare(recent);
+  t.mock.timers.tick(600);
+  assert.equal(saved().length, 3, 'under 45 days: all kept');
+  t.mock.timers.tick(2 * 864e5);
+  const newest = chatLike({ key: 'newest', sessionId: 'NEW-2' });
+  br.prepare(newest);
+  t.mock.timers.tick(600);
+  assert.deepEqual(saved(), [running.browserKey, recent.browserKey, newest.browserKey].sort(), 'the old one whose chat is gone is forgotten; the running one stays');
+  assert.throws(() => br.ownerOf(gone.browserKey), e => e.status === 403);
+  assert.equal(br.ownerOf(running.browserKey), 'run-1');
 });
