@@ -65,6 +65,35 @@ const V6 = (() => {
   document.addEventListener('keydown', hide, true);
   document.addEventListener('designchange', hide);
 
+  // The sidebar's highlight slides to the page you go to. The sidebar redraws itself on every change, so a fresh
+  // highlight is put down where the last one was and moved on from there (ui/v6.css animates the move).
+  let lastInd = null, indQueued = false;
+  function placeInd() {
+    indQueued = false;
+    const box = document.querySelector('#nav .nav-destinations'); if (!box) return;
+    let ind = box.querySelector(':scope > .v6-nav-ind');
+    const cur = active() && innerWidth >= 981 ? box.querySelector('.nav-i[aria-current="true"]') : null;
+    if (!cur) { if (ind) ind.remove(); box.classList.remove('has-ind'); lastInd = null; return; }
+    const at = { x: cur.offsetLeft, y: cur.offsetTop, w: cur.offsetWidth, h: cur.offsetHeight };
+    const put = p => { ind.style.transform = `translate(${p.x}px, ${p.y}px)`; ind.style.width = `${p.w}px`; ind.style.height = `${p.h}px`; };
+    if (!ind) {
+      ind = document.createElement('span'); ind.className = 'v6-nav-ind'; ind.setAttribute('aria-hidden', 'true'); box.prepend(ind);
+      if (lastInd) { ind.classList.add('still'); put(lastInd); void ind.offsetWidth; ind.classList.remove('still'); }
+    }
+    box.classList.add('has-ind');
+    put(at); lastInd = at;
+  }
+  const queueInd = () => { if (!indQueued) { indQueued = true; requestAnimationFrame(placeInd); } };
+  const watchNav = () => {
+    const nav = document.getElementById('nav'); if (!nav) return setTimeout(watchNav, 300);
+    // (Straight away, not next frame: the observer runs before the redrawn sidebar is painted, so there's no flash.)
+    new MutationObserver(() => placeInd()).observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current'] });
+    queueInd();
+  };
+  watchNav();
+  addEventListener('resize', queueInd);
+  document.addEventListener('designchange', queueInd);
+
   return { on, set, active, sync };
 })();
 

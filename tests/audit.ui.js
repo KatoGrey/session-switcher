@@ -124,18 +124,22 @@ module.exports = [{
       ['Prompts', `openPromptEditor()`, `document.querySelector('dialog[open]')?.close()`],
       ['Keyboard shortcuts', `openShortcuts()`, `document.querySelector('dialog[open]')?.close()`],
       ['Ctrl+K', `openPalette()`, `closePalette()`],
+      ['Skills', `await go('skills')`],
+      ['a skill’s details', `await go('skills'); await new Promise(r => setTimeout(r, 1200)); Skills.openDrawer('humanizer')`, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`],
     ];
     // AUDIT_LOOKS: looks to go round in, as Look.set takes them (a JSON list); the main look by default. The new layout
     // is only for the main themes, so another theme family goes round in its own layout.
     const looks = process.env.AUDIT_LOOKS ? JSON.parse(process.env.AUDIT_LOOKS) : [{}];
-    for (const look of looks) for (const next of [false, true]) {
+    // AUDIT_V6=1: only the new design (Setup → Appearance → Try the new design), instead of the two layouts.
+    const modes = process.env.AUDIT_V6 ? ['v6'] : [false, true];
+    for (const look of looks) for (const next of modes) {
       if (next && look.theme && !/^studio|^(paper|midnight|sage|gold|garnet|crema)$/.test(look.theme)) continue;
       for (const [size, opts] of sizes) {
         const b = await t.open({ ...opts, state: 'busy', respond: responder() });
         await sleep(800);
-        await b.eval(`Look.set(${JSON.stringify(look)}); Shell.setNext(${next}); return 1`); await sleep(400);
+        await b.eval(`Look.set(${JSON.stringify(look)}); ${next === 'v6' ? 'V6.set(true)' : `Shell.setNext(${next})`}; return 1`); await sleep(400);
         for (const [where, open, close] of places) {
-          const label = `${Object.values(look).join(' ') || 'main look'}, ${next ? 'new layout' : 'as before'}, ${size}: ${where}`;
+          const label = `${Object.values(look).join(' ') || 'main look'}, ${next === 'v6' ? 'new design' : next ? 'new layout' : 'as before'}, ${size}: ${where}`;
           try {
             await b.eval(`${open}; return 1`); await sleep(1300);
             const note = (list, how) => { for (const f of list) {
@@ -152,7 +156,7 @@ module.exports = [{
             if (close) { await b.eval(`${close}; return 1`); await sleep(400); }
           } catch (err) { t.check(`${label}: opened`, false, err.message.slice(0, 200)); try { await b.eval(`document.querySelectorAll('dialog[open]').forEach(d => d.close()); return 1`); } catch { /* gone */ } }
         }
-        await b.eval(`Shell.setNext(false); return 1`);
+        await b.eval(`Shell.setNext(false); ${next === 'v6' ? 'V6.set(false);' : ''} return 1`);
         b.close();
       }
     }

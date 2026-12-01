@@ -364,7 +364,7 @@
   /* ── The conversation ── */
   :root.v6:not([data-family]) .chat .c-scroll { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 16px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 16px, #000 calc(100% - 22px), transparent); }
   :root.v6:not([data-family]) .chat .umsg .ububble { border: 0; border-radius: 18px 18px 6px 18px;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-3) 90%, white 10%), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); }
+    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 93%, white 7%), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); }
   :root.v6:not([data-family])[data-mode="light"] .chat .umsg .ububble { background: linear-gradient(180deg, #fff, var(--vellum-3)); }
   :root.v6:not([data-family]) .chat .umsg { animation: v6-rise .4s var(--v6-spring) both; }
   :root.v6:not([data-family]) .chat .turn .who { display: flex; align-items: center; gap: 8px; }
@@ -606,3 +606,29 @@
   :root.v6:not([data-family]) .v6-l-who select { max-width: min(270px, 62vw); }
   :root.v6:not([data-family]) .v6-l-s { max-width: 100%; }
 }
+/* Going to another page: only the sheet changes (it lifts in, the old one fades out quickly); the sidebar and the
+   lights behind stay still instead of the whole window fading. */
+@media (min-width:981px) {
+  :root.v6:not([data-family]) #page { view-transition-name: v6-page; }
+  :root.v6:not([data-family])::view-transition-old(root), :root.v6:not([data-family])::view-transition-new(root) { animation: none; }
+  :root.v6:not([data-family])::view-transition-group(v6-page) { animation-duration: 0s; }
+  :root.v6:not([data-family])::view-transition-old(v6-page) { animation: v6-vt-out .14s var(--v6-ease-out) both; }
+  :root.v6:not([data-family])::view-transition-new(v6-page) { animation: v6-vt-in .42s var(--v6-ease-out) both; }
+}
+@keyframes v6-vt-out { to { opacity: 0; transform: scale(.995); } }
+@keyframes v6-vt-in { from { opacity: 0; transform: translateY(14px) scale(.996); } }
+/* The sidebar's highlight, sliding from page to page (ui/v6.js places it). */
+@media (min-width:981px) {
+  :root.v6:not([data-family]) .nav .nav-destinations { position: relative; }
+  :root.v6:not([data-family]) .nav .v6-nav-ind { position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--v6-r); background: var(--v6-press); box-shadow: inset 0 1px 0 var(--v6-edge-hi); pointer-events: none;
+    transition: transform .55s var(--v6-spring), width .3s var(--v6-ease-out), height .3s var(--v6-ease-out); }
+  :root.v6:not([data-family]) .nav .v6-nav-ind::before { content: ''; position: absolute; left: -8px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--focus); box-shadow: 0 0 12px var(--focus), 0 0 2px var(--focus); }
+  :root.v6:not([data-family]) .nav .v6-nav-ind.still { transition: none; }
+  :root.v6:not([data-family]) .nav .has-ind > .nav-i { position: relative; z-index: 1; }
+  :root.v6:not([data-family]) .nav .has-ind > .nav-i[aria-current="true"] { background: transparent; box-shadow: none; }
+  :root.v6:not([data-family]) .nav .has-ind > .nav-i[aria-current="true"]::before { display: none; }
+}
+:root.v6:not([data-family]) body:not(.motion) .v6-nav-ind { transition: none; }
+@media (prefers-reduced-motion: reduce) { :root.v6:not([data-family]) .v6-nav-ind { transition: none; } }
+/* Who a message went to ("to Codex", "from Commander"): sentence case, the interface font. */
+:root.v6:not([data-family]) .to-tag { font: 650 11.5px/1 var(--f-ui); letter-spacing: .01em; text-transform: none; }
