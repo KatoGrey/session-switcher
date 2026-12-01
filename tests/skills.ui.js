@@ -14,7 +14,10 @@ module.exports = [
       const order = await b.eval(`return [...document.querySelectorAll('#nav .nav-destinations .nav-i')].map(x => x.textContent.trim().replace(/\\s+/g, ' '))`);
       const i = order.findIndex(x => /Skills$/.test(x));
       t.check('the sidebar has Skills between Connections and Subagents', i > 0 && /Connections/.test(order[i - 1]) && /Subagents/.test(order[i + 1]), order);
-      await b.eval(`document.querySelector('#nav .nav-skills').click(); return 1`); await sleep(1500);
+      await b.eval(`document.querySelector('#nav .nav-skills').click(); return 1`);
+      // The list arrives from the server: wait for it (a busy PC can take a few seconds) rather than a fixed time.
+      await b.eval(`const t0 = performance.now(); while (performance.now() - t0 < 6000 && !document.querySelector('.sk-row[data-row]')) await new Promise(r => setTimeout(r, 100)); return 1`);
+      if (!(await b.eval(`return !!document.querySelector('.sk-row[data-row]')`))) console.log('    skills page said:', await b.eval(`return (document.querySelector('.sk-body') || document.getElementById('page')).textContent.trim().slice(0, 300)`));
       const page = await b.eval(`return { view: S.view, title: document.querySelector('.sk-hd h1')?.textContent, rows: document.querySelectorAll('.sk-row[data-row]').length, packs: document.querySelectorAll('.sk-gh').length, on: document.querySelector('.sk-sum')?.textContent.replace(/\\s+/g, ' ') }`);
       t.check('it opens the Skills page with its skills grouped by pack', page.view === 'skills' && page.title === 'Skills' && page.rows >= 10 && page.packs >= 5, page);
       t.check('the summary says how many are on', /Skills on\s*14\s*of 15/.test(page.on), page.on);
@@ -56,14 +59,15 @@ module.exports = [
 
       // The review sheet: safe defaults, one click to add.
       await b.eval(`Skills.review('obra/superpowers'); return 1`); await sleep(3200);
-      const rv = await b.eval(`const d = document.getElementById('skReview'); const ticks = Object.fromEntries([...d.querySelectorAll('[data-sk-pick]')].map(x => [x.dataset.skPick, x.checked])); return { open: d.open, ticks, add: d.querySelector('[data-sk="add-go"]')?.textContent }`);
-      t.check('the review sheet opens with the suggested skills ticked', rv.open && rv.ticks['test-driven-development'] && rv.ticks['writing-plans'], rv);
-      t.check('“always on” and hook skills start unticked', rv.ticks.brainstorming === false && rv.ticks['using-superpowers'] === false, rv.ticks);
-      t.check('and the button counts what it will add', rv.add === 'Add 6 skills', rv.add);
-      await b.eval(`document.querySelector('[data-sk-pick="writing-plans"]').click(); return 1`); await sleep(150);
-      t.check('unticking one updates the count', await b.eval(`return document.querySelector('[data-sk="add-go"]').textContent === 'Add 5 skills'`));
+      const rv = await b.eval(`const d = document.getElementById('skReview'); const picks = [...d.querySelectorAll('[data-sk-pick]')].map(x => ({ n: x.dataset.skPick, on: x.checked, why: x.closest('.sk-pick').querySelector('small')?.textContent || '' })); return { open: d.open, picks, add: d.querySelector('[data-sk="add-go"]')?.textContent }`);
+      const ticked = rv.picks.filter(p => p.on), left = rv.picks.filter(p => !p.on);
+      t.check('the review sheet opens with the suggested skills ticked', rv.open && ticked.length >= 3, rv);
+      t.check('the ones left out start unticked, each with its reason', left.length >= 1 && left.every(p => p.why.length > 10), left);
+      t.check('and the button counts what it will add', rv.add === `Add ${ticked.length} skills`, rv.add);
+      await b.eval(`document.querySelector('[data-sk-pick="${ticked[0].n}"]').click(); return 1`); await sleep(150);
+      t.check('unticking one updates the count', await b.eval(`return document.querySelector('[data-sk="add-go"]').textContent === 'Add ${ticked.length - 1} skills'`));
       await b.eval(`document.querySelector('[data-sk="add-go"]').click(); return 1`); await sleep(1800);
-      const added = await b.eval(`return { open: document.getElementById('skReview').open, toast: [...document.querySelectorAll('.toast')].map(x => x.textContent).join(' | '), has: !!document.querySelector('.sk-row[data-row="using-git-worktrees"]') }`);
+      const added = await b.eval(`return { open: document.getElementById('skReview').open, toast: [...document.querySelectorAll('.toast')].map(x => x.textContent).join(' | '), has: !!document.querySelector('.sk-row[data-row="${ticked[1].n}"]') }`);
       t.check('Add adds them, closes the sheet and says new chats will use them', !added.open && /New chats will use them/.test(added.toast) && added.has, added);
 
       // Remove goes to the trash, with Undo.
@@ -87,7 +91,7 @@ module.exports = [
       t.check('Discover shows Picks and Kits', await b.eval(`return document.querySelectorAll('.sk-card').length >= 4 && document.querySelectorAll('.sk-kit').length === 4`));
       await b.eval(`const f = document.getElementById('skFind'); f.value = 'superpowers'; f.focus(); return 1`);
       await key(b, 'Enter', 'Enter', 13); await sleep(1200);
-      t.check('a search flags the look-alike', await b.eval(`return [...document.querySelectorAll('.sk-res')].some(r => /superpowers-ai/.test(r.textContent) && /Look-alike/.test(r.textContent))`));
+      t.check('a search flags the look-alike', await b.eval(`return [...document.querySelectorAll('.sk-res')].some(r => /101-skills/.test(r.textContent) && /Look-alike/.test(r.textContent))`));
       await t.shot(b, 'discover');
 
       // Ctrl+K reaches it, also from Imperial (whose sidebar stays as it is).

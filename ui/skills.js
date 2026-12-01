@@ -174,43 +174,72 @@ const Skills = (() => {
   function discoverHtml() {
     const d = st.discover;
     const examples = ['video', 'tests', 'slides', 'research', 'diagrams', 'game design'];
+    const cats = d ? (d.categories || []).map(c => (typeof c === 'string' ? { id: c, label: c, query: c } : c)) : [];
     const top = `<section class="sk-disc-hero"><label class="sk-bigfind"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <input id="skFind" type="search" placeholder="Find a skill…" value="${esc(st.searchQ)}" aria-label="Find a skill on skills.sh and GitHub"${d && d.offline ? ' disabled title="You’re offline: search comes back when you are."' : ''}>${st.searching ? '<span class="sk-spin" aria-label="Searching"></span>' : ''}</label>
       <div class="sk-ex">${examples.map(x => `<button type="button" class="sk-chip" data-sk-ex="${esc(x)}">${esc(x)}</button>`).join('')}</div>
-      ${d ? `<div class="sk-cats" role="group" aria-label="Categories">${d.categories.map(c => `<button type="button" class="sk-cat" data-sk-ex="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
-      ${d && d.limited ? `<p class="sk-hint">${esc(d.hint || 'GitHub’s search limit was reached.')}</p>` : ''}${d && d.offline ? '<p class="sk-hint">You’re offline. These Picks come from the copy kept in the app.</p>' : ''}</section>`;
+      ${cats.length ? `<div class="sk-cats" role="group" aria-label="Categories">${cats.map(c => `<button type="button" class="sk-cat" data-sk-ex="${esc(c.query || c.label)}">${esc(c.label)}</button>`).join('')}</div>` : ''}
+      ${d && d.limited ? `<p class="sk-hint">${esc(d.hint || 'GitHub’s search limit was reached. Sign in to GitHub in Connections for more searches.')}</p>` : ''}${d && d.offline ? '<p class="sk-hint">You’re offline. These Picks come from the copy kept in the app; search comes back when you’re online.</p>' : ''}</section>`;
     if (!d) return `${top}<div class="sk-loading" aria-busy="true"><span></span><span></span><span></span></div>`;
     if (st.results) return `${top}<section><div class="sk-sh"><h2>Results for “${esc(st.searchQ)}”</h2><button class="linkish" data-sk="unsearch">Back to Picks</button></div>${st.results.length ? `<div class="sk-results">${st.results.map(resultRow).join('')}</div>` : '<p class="sk-none">Nothing found. Try another word.</p>'}</section>`;
+    const list = k => (Array.isArray(d[k]) ? d[k] : (d[k] && d[k].items) || []);
     return `${top}
-      <section><div class="sk-sh"><h2>Picks</h2><small>Chosen by hand, with the subset we’d add.</small></div><div class="sk-cards">${d.picks.map(cardHtml).join('')}</div></section>
-      <section><div class="sk-sh"><h2>Kits</h2><small>One click, a few packs that work well together.</small></div><div class="sk-kits">${d.kits.map(k => `<button type="button" class="sk-kit" data-sk-kit="${esc(k.id)}" data-spot><b>${esc(k.name)}</b><small>${esc(k.blurb)}</small><span>${k.items.length} pack${k.items.length === 1 ? '' : 's'}</span></button>`).join('')}</div></section>
-      <section class="sk-lists">${[['popular', 'Popular on GitHub'], ['rising', 'Rising this month'], ['mostInstalled', 'Most installed']].map(([k, l]) => `<div><h3>${l}</h3>${(d[k] || []).map(resultRow).join('')}</div>`).join('')}</section>`;
+      <section><div class="sk-sh"><h2>Picks</h2><small>Chosen by hand, with the subset we’d add.</small></div><div class="sk-cards">${(d.picks || []).map(cardHtml).join('')}</div></section>
+      <section><div class="sk-sh"><h2>Kits</h2><small>One click, a few packs that work well together.</small></div><div class="sk-kits">${(d.kits || []).map(k => `<button type="button" class="sk-kit" data-sk-kit="${esc(k.id)}" data-spot><b>${esc(k.name)}</b><small>${esc(k.line || k.blurb || '')}</small><span>${(k.items || []).length} pack${(k.items || []).length === 1 ? '' : 's'}</span></button>`).join('')}</div></section>
+      <section class="sk-lists">${[['popular', 'Popular on GitHub'], ['rising', 'Rising this month'], ['mostInstalled', 'Most installed']].map(([k, l]) => `<div><h3>${l}</h3>${list(k).slice(0, 6).map(resultRow).join('') || '<p class="sk-none">Nothing yet.</p>'}</div>`).join('')}</section>`;
   }
+  // A pick already on this PC reads "Added ✓": its pack is in the list, or most of the skills it suggests are.
+  const pickAdded = p => !!st.data && ((st.data.packs || []).some(k => String(k.id).toLowerCase() === `${p.owner}/${p.repo}`.toLowerCase())
+    || ((p.suggest || []).length > 0 && (p.suggest || []).filter(n => skillsOf().some(s => s.name === n)).length >= Math.ceil((p.suggest || []).length / 2)));
   function cardHtml(p) {
-    const label = p.template ? 'Create project' : p.added ? 'Added ✓' : 'Add';
-    return `<article class="sk-card" data-spot><div class="sk-ct">${avatar(p.owner, 32)}<div><b>${esc(p.name)}</b><span class="sk-pub">${esc(p.owner)}${verified(p.verified)} · ★ ${fmtK(p.stars)}</span></div></div>
-      <p>${esc(p.description)}</p><div class="sk-cf"><small>${p.template ? 'A project template, not skills' : `${p.skills || 1} skill${p.skills === 1 ? '' : 's'}${p.suggest ? ` · we suggest ${p.suggest}` : ''}`}</small>
-      <button type="button" class="btn sm ${p.added ? 'quiet' : 'prime'}" data-sk-review="${esc(`${p.owner}/${p.repo}`)}"${p.added ? ' disabled' : ''}>${label}</button></div></article>`;
+    const template = p.action === 'create-project' || p.template, added = !template && pickAdded(p);
+    const n = p.skillCount || p.skills || 1, sug = p.suggestCount || (p.suggest || []).length;
+    return `<article class="sk-card" data-spot><div class="sk-ct">${avatar(p.owner, 32)}<div><b>${esc(p.name)}</b><span class="sk-pub">${esc(p.owner)}${verified(p.verified !== false)}${p.stars ? ` · ★ ${fmtK(p.stars)}` : ''}</span></div></div>
+      <p>${esc(p.line || p.description || '')}</p><div class="sk-cf"><small>${template ? 'A project template, not skills' : `${n} skill${n === 1 ? '' : 's'}${sug && sug !== n ? ` · we suggest ${sug}` : ''}`}</small>
+      <button type="button" class="btn sm ${added ? 'quiet' : 'prime'}" data-sk-review="${esc(`${p.owner}/${p.repo}`)}"${added ? ' disabled' : ''}>${template ? 'Create project' : added ? 'Added ✓' : 'Add'}</button></div></article>`;
   }
   function resultRow(p) {
-    return `<div class="sk-res">${avatar(p.owner)}<span class="sk-rt"><b>${esc(p.owner)}<span class="sk-sl">/</span>${esc(p.repo || p.name)}</b>${verified(p.verified)}${p.lookalike ? `<span class="sk-b err" title="Has the name of ${esc(p.lookalike.of)} but a different owner. Install counts can be faked.">Look-alike</span>` : ''}${p.fork ? '<span class="sk-b">Fork</span>' : ''}
-      <small>${esc(p.description || '')}</small></span><span class="sk-rm">★ ${fmtK(p.stars)} · ${fmtK(p.installs)} installs${p.updatedAt ? ` · ${esc(String(p.updatedAt).slice(0, 10))}` : ''}${p.license ? ` · ${esc(p.license)}` : ''}</span>
-      <button type="button" class="btn sm" data-sk-review="${esc(`${p.owner}/${p.repo}`)}">${p.template ? 'Look' : 'Review'}</button></div>`;
+    return `<div class="sk-res">${avatar(p.owner)}<span class="sk-rt"><b>${esc(p.owner)}<span class="sk-sl">/</span>${esc(p.repo || p.name)}</b>${verified(p.verified)}${p.lookalike ? `<span class="sk-b err" title="Has the name of ${esc(p.lookalike.of)} but a different owner. Install counts can be faked.">Look-alike</span>` : ''}${p.fork ? '<span class="sk-b">Fork</span>' : ''}${p.official ? '<span class="sk-b ok">Official</span>' : ''}
+      <small>${esc(p.description || '')}</small></span><span class="sk-rm">${p.stars ? `★ ${fmtK(p.stars)} · ` : ''}${p.installs ? `${fmtK(p.installs)} installs` : ''}${p.updatedAt ? ` · ${esc(String(p.updatedAt).slice(0, 10))}` : ''}${p.license ? ` · ${esc(p.license)}` : ''}</span>
+      <button type="button" class="btn sm" data-sk-review="${esc(`${p.owner}/${p.repo}`)}"${p.skill ? ` data-skill="${esc(p.skill)}"` : ''}>Review</button></div>`;
   }
 
   /* Updates */
+  const tagOf = v => (v && typeof v === 'object' ? v.tag || String(v.commit || '').slice(0, 7) : v || '');
   function updatesHtml() {
     const u = st.updates, every = store('sk-upd-every') || 'weekly', how = store('sk-upd-install') || 'ask';
     const settings = `<section class="sk-upset"><div><b>Check for updates</b><div class="sk-mode big" role="radiogroup">${[['daily', 'Daily'], ['weekly', 'Weekly'], ['never', 'Never']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${every === k}" data-sk-every="${k}">${l}</button>`).join('')}</div></div>
       <div><b>Install them</b><div class="sk-mode big" role="radiogroup">${[['ask', 'Ask me'], ['verified', 'Automatically, from verified publishers']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${how === k}" data-sk-install="${k}">${l}</button>`).join('')}</div></div>
       <button class="btn" data-sk="check">${st.updates === 'checking' ? 'Checking…' : 'Check now'}</button></section>`;
     if (!u || u === 'checking') return `${settings}<div class="sk-loading" aria-busy="true"><span></span><span></span><span></span></div>`;
-    const ready = u.packs.filter(p => !st.skipped.has(`${p.id}@${p.to}`));
-    return `${settings}${ready.length ? ready.map(p => `<article class="sk-up" data-spot>
-        <div class="sk-ct">${avatar(p.owner, 32)}<div><b>${esc(p.name)}</b><span class="sk-pub">${esc(p.owner)}${verified(p.verified)} · released ${esc(when(p.publishedAt))}</span></div><span class="sk-ft"><s>${esc(p.from)}</s> → <b>${esc(p.to)}</b></span></div>
-        <ul class="sk-ch"><li><b>Changed:</b> ${p.changedSkills.map(esc).join(', ') || 'nothing you use'}</li>${p.newScripts.length ? `<li class="warn"><b>New scripts:</b> ${p.newScripts.map(esc).join(', ')}</li>` : ''}${p.newHosts.length ? `<li class="warn"><b>New websites it contacts:</b> ${p.newHosts.map(esc).join(', ')}</li>` : ''}</ul>
-        <div class="sk-cf"><button class="btn sm" data-sk-review="${esc(p.id)}" data-ref="${esc(p.to)}">Review changes</button><span class="sk-grow"></span><button class="btn quiet sm" data-sk-skip="${esc(`${p.id}@${p.to}`)}">Skip</button><button class="btn quiet sm" data-sk-pin="${esc(p.id)}">Pin</button><button class="btn prime sm" data-sk-review="${esc(p.id)}" data-ref="${esc(p.to)}" data-update="1">Update</button></div>
-      </article>`).join('') : '<div class="sk-empty"><h2>Everything’s up to date</h2><p>Packs with a new release show up here.</p></div>'}`;
+    const all = u.packs || [], ready = all.filter(p => p.to && !p.upToDate && !p.pinned && !p.error && !st.skipped.has(`${p.id}@${tagOf(p.to)}`));
+    const quiet = all.filter(p => p.upToDate || p.pinned), broken = all.filter(p => p.error);
+    const names = x => (x || []).map(c => esc(typeof c === 'string' ? c : c.name)).join(', ');
+    const card = p => {
+      const [owner, repo] = String(p.id).split('/'), pk = packOf(p.id) || packOf(String(p.id).toLowerCase()), to = tagOf(p.to);
+      return `<article class="sk-up" data-spot>
+        <div class="sk-ct">${avatar(owner, 32)}<div><b>${esc((pk && pk.name) || repo)}</b><span class="sk-pub">${esc(owner)}${verified(pk ? pk.verified : true)}${p.publishedAt ? ` · released ${esc(when(p.publishedAt))}` : ''}</span></div><span class="sk-ft"><s>${esc(tagOf(p.from))}</s> → <b>${esc(to)}</b></span></div>
+        <ul class="sk-ch"><li><b>Changed:</b> ${names(p.changedSkills) || 'nothing you use'}</li>${(p.newSkills || []).length ? `<li><b>New skills:</b> ${names(p.newSkills)}</li>` : ''}${(p.goneSkills || []).length ? `<li class="warn"><b>Gone:</b> ${names(p.goneSkills)}</li>` : ''}${(p.newScripts || []).length ? `<li class="warn"><b>New scripts:</b> ${names(p.newScripts)}</li>` : ''}${(p.newHosts || []).length ? `<li class="warn"><b>New websites it contacts:</b> ${names(p.newHosts)}</li>` : ''}</ul>
+        ${p.changelog ? `<p class="sk-hint">${esc(String(p.changelog).slice(0, 240))}</p>` : ''}
+        <div class="sk-cf"><button class="btn sm" data-sk-diff="${esc(p.id)}">Review changes</button><span class="sk-grow"></span><button class="btn quiet sm" data-sk-skip="${esc(`${p.id}@${to}`)}">Skip</button><button class="btn quiet sm" data-sk-pin="${esc(p.id)}">Pin</button><button class="btn prime sm" data-sk-review="${esc(p.id)}" data-ref="${esc(to)}" data-update="1">Update</button></div>
+      </article>`;
+    };
+    return `${settings}${ready.length ? ready.map(card).join('') : '<div class="sk-empty"><h2>Everything’s up to date</h2><p>Packs with a new release show up here.</p></div>'}
+      ${quiet.length ? `<p class="sk-hint">${quiet.length} more ${quiet.length === 1 ? 'pack is' : 'packs are'} up to date or pinned: ${quiet.map(p => esc(p.id)).join(', ')}.</p>` : ''}${broken.length ? `<p class="sk-hint">Couldn’t check ${broken.map(p => esc(p.id)).join(', ')}: ${esc(broken[0].error)}</p>` : ''}`;
+  }
+  // "Review changes": what the new release changes in each skill and script, line by line.
+  async function openDiff(id) {
+    let dlg = $('skReview');
+    if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'skReview'; dlg.className = 'sk-review'; document.body.appendChild(dlg); }
+    dlg.innerHTML = `<div class="sk-rv-load"><h2>Changes in ${esc(id)}</h2><div class="sk-loading"><span></span><span></span><span></span></div></div>`;
+    if (!dlg.open) dlg.showModal();
+    try {
+      const r = await api(`/api/skills/diff?id=${enc(id)}`);
+      const line = l => `<span class="${l[0] === '+' ? 'a' : l[0] === '-' ? 'd' : l.startsWith('@@') ? 'h' : ''}">${esc(l)}</span>`;
+      dlg.innerHTML = `<div class="sk-rv"><header class="sk-rv-hd"><div><h2>Changes in ${esc(id)}</h2><span class="sk-pub">${(r.files || []).length} file${(r.files || []).length === 1 ? '' : 's'}</span></div><button type="button" class="sk-x" data-sk="rclose" aria-label="Close">✕</button></header>
+        <div class="sk-rv-body">${(r.files || []).map(f => `<section><h3 class="sk-dfh"><code>${esc(f.path)}</code><span class="sk-b ${f.kind === 'script' ? 'warn' : ''}">${esc(f.kind || 'file')}</span><span class="sk-b">${esc(f.status || '')}</span><small><span class="add">+${f.added || 0}</span> <span class="del">−${f.removed || 0}</span></small></h3><pre class="sk-diff">${String(f.diff || '').split('\n').map(line).join('\n')}</pre></section>`).join('') || '<p class="sk-none">Nothing changed in the files you have.</p>'}</div>
+        <footer class="sk-rv-ft"><span class="sk-grow"></span><button type="button" class="btn" data-sk="rclose">Close</button></footer></div>`;
+    } catch (err) { dlg.innerHTML = `<div class="sk-rv-load"><h2>Couldn’t read the changes</h2><p>${esc(err.message)}</p><div class="sk-rv-ft"><span class="sk-grow"></span><button class="btn" data-sk="rclose">Close</button></div></div>`; }
   }
 
   /* ---------- the details drawer ---------- */
@@ -247,7 +276,7 @@ const Skills = (() => {
   }
 
   /* ---------- the review sheet: the moment you decide whether to trust it ---------- */
-  async function openReview(src, { ref = null, update = false } = {}) {
+  async function openReview(src, { ref = null, update = false, skill = null } = {}) {
     let dlg = $('skReview');
     if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'skReview'; dlg.className = 'sk-review'; dlg.setAttribute('aria-label', 'Add skills'); document.body.appendChild(dlg); }
     dlg.innerHTML = `<div class="sk-rv-load"><h2>Reading ${esc(src)}</h2><ol class="sk-steps"><li class="run">Downloading the newest release, pinned to its exact version</li><li>Finding its skills</li><li>Running the safety checks</li></ol></div>`;
@@ -255,30 +284,43 @@ const Skills = (() => {
     const steps = [...dlg.querySelectorAll('.sk-steps li')]; let i = 0;
     const tickAlong = setInterval(() => { if (i < steps.length - 1) { steps[i].className = 'done'; steps[++i].className = 'run'; } }, 700);
     try {
-      const body = /^https?:/.test(src) ? { url: src } : { owner: src.split('/')[0], repo: src.split('/')[1], ...(ref ? { ref } : {}) };
+      const body = /^https?:/.test(src) ? { url: src } : { owner: src.split('/')[0], repo: src.split('/')[1], ...(ref ? { ref } : {}), ...(skill ? { skill } : {}) };
       const r = await api('/api/skills/review', body);
       clearInterval(tickAlong); steps.forEach(s => { s.className = 'done'; });
       await new Promise(res => setTimeout(res, 220));
-      st.review = { ...r, update, picked: new Set(r.skills.filter(s => s.ticked).map(s => s.name)), who: new Set(WHO.filter(w => r.assistants ? r.assistants[w] : true)), scope: 'all' };
+      const [owner, repo] = String(r.source || `${r.owner}/${r.repo}`).split('/');
+      // Where: the assistants found on this PC, unless the pack says it's for fewer.
+      const here = WHO.filter(w => !st.data || (st.data.assistants[w] && st.data.assistants[w].installed));
+      const forPack = r.pick && Array.isArray(r.pick.assistants) ? here.filter(w => r.pick.assistants.includes(w)) : here;
+      st.review = { ...r, owner: r.owner || owner, repo: r.repo || repo, update, picked: new Set((r.skills || []).filter(s => s.ticked).map(s => s.name)), who: new Set(forPack.length ? forPack : here), scope: 'all' };
+      if (!dlg.open) return;
       dlg.innerHTML = reviewHtml();
     } catch (err) {
       clearInterval(tickAlong);
-      dlg.innerHTML = `<div class="sk-rv-load"><h2>Couldn’t read ${esc(src)}</h2><p>${esc(err.message)}</p><div class="sk-rv-ft"><button class="btn" data-sk="rclose">Close</button><button class="btn prime" data-sk-review="${esc(src)}">Try again</button></div></div>`;
+      dlg.innerHTML = `<div class="sk-rv-load"><h2>Couldn’t read ${esc(src)}</h2><p>${esc(err.message)}</p><div class="sk-rv-ft"><span class="sk-grow"></span><button class="btn" data-sk="rclose">Close</button><button class="btn prime" data-sk-review="${esc(src)}">Try again</button></div></div>`;
     }
   }
+  const scanChips = a => (a ? `<div class="sk-scan">${['ath', 'socket', 'snyk'].filter(k => a[k]).map(k => `<span class="sk-risk ${esc(a[k].risk)}" title="${esc((a.plain && a.plain[k]) || '')}"><b>${{ ath: 'Gen', socket: 'Socket', snyk: 'Snyk' }[k]}</b> ${esc(a[k].risk)}</span>`).join('')}</div>` : '');
+  const perChat = s => (s.tokens ? (s.tokens.always != null ? s.tokens.always : s.tokens.perChat) : 60) || 0;
   function reviewHtml() {
     const r = st.review;
-    if (r.template) return `<div class="sk-rv-load"><h2>${esc(r.owner)}/${esc(r.repo)} is a project template</h2><p>It works as a whole project rather than as skills, so it’s made into a new folder instead of added to your assistants.</p><div class="sk-rv-ft"><a class="btn quiet" href="https://github.com/${esc(r.owner)}/${esc(r.repo)}" target="_blank" rel="noopener">Open on GitHub</a><span class="sk-grow"></span><button class="btn" data-sk="rclose">Close</button><button class="btn prime" disabled title="Coming next: it will clone the template into a folder you pick, keeping it as ‘upstream’">Create project</button></div></div>`;
-    const tokens = r.skills.filter(s => r.picked.has(s.name)).reduce((n, s) => n + (s.tokens ? s.tokens.perChat : 60), 0);
-    const audit = r.safety && r.safety.audit;
+    if (r.template || r.action === 'create-project') return `<div class="sk-rv-load"><h2>${esc(r.owner)}/${esc(r.repo)} is a project template</h2><p>It works as a whole project rather than as skills, so it’s made into a new folder instead of added to your assistants.</p>${(r.notes || []).map(n => `<p class="sk-hint">${esc(n)}</p>`).join('')}<div class="sk-rv-ft"><a class="btn quiet" href="https://github.com/${esc(r.owner)}/${esc(r.repo)}" target="_blank" rel="noopener">Open on GitHub</a><span class="sk-grow"></span><button class="btn" data-sk="rclose">Close</button><button class="btn prime" disabled title="Coming next: it clones the template into a folder you pick, keeping it as ‘upstream’">Create project</button></div></div>`;
+    const tokens = (r.skills || []).filter(s => r.picked.has(s.name)).reduce((n, s) => n + perChat(s), 0);
+    const flagged = (r.skills || []).filter(s => s.audit && s.audit.plain && ['check', 'warn', 'danger'].includes(s.audit.plain.level));
+    const findings = (r.skills || []).flatMap(s => ((s.safety && s.safety.findings) || []).filter(f => f.level !== 'info').map(f => ({ ...f, skill: s.name })));
+    const level = (r.audit && r.audit.level) || 'ok';
     return `<form method="dialog" class="sk-rv">
-      <header class="sk-rv-hd">${avatar(r.owner, 36)}<div><h2>${esc(r.owner)}/${esc(r.repo)}${verified(r.verified)}</h2><span class="sk-pub">${esc(r.tag || '')}${r.commit ? ` · ${esc(String(r.commit).slice(0, 7))}` : ''}${r.publishedAt ? ` · released ${esc(when(r.publishedAt))}` : ''}${r.noRelease ? ' · no release yet: its latest commit' : ''}</span></div>${r.lookalike ? `<span class="sk-b err" title="Has the name of ${esc(r.lookalike.of)} but a different owner">Look-alike of ${esc(r.lookalike.of)}</span>` : ''}<button type="button" class="sk-x" data-sk="rclose" aria-label="Close">✕</button></header>
+      <header class="sk-rv-hd">${avatar(r.owner, 36)}<div><h2>${esc(r.owner)}/${esc(r.repo)}${verified(r.verified)}</h2><span class="sk-pub">${esc(r.tag || '')}${r.commit ? ` · ${esc(String(r.commit).slice(0, 7))}` : ''}${r.publishedAt ? ` · released ${esc(when(r.publishedAt))}` : ''}${r.noRelease ? ' · no release yet: its latest commit' : ''}${r.repoInfo && r.repoInfo.stars ? ` · ★ ${fmtK(r.repoInfo.stars)}` : ''}${r.repoInfo && r.repoInfo.license ? ` · ${esc(r.repoInfo.license)}` : ''}</span></div>${r.lookalike ? `<span class="sk-b err" title="Has the name of ${esc(r.lookalike.of)} but a different owner">Look-alike of ${esc(r.lookalike.of)}</span>` : ''}${r.repoInfo && r.repoInfo.archived ? '<span class="sk-b warn">Archived</span>' : ''}<button type="button" class="sk-x" data-sk="rclose" aria-label="Close">✕</button></header>
       <div class="sk-rv-body">
-        <section><h3><span>1</span> Skills</h3>${r.skills.map(s => `<label class="sk-pick"><input type="checkbox" data-sk-pick="${esc(s.name)}"${r.picked.has(s.name) ? ' checked' : ''}><span><b>${esc(s.name)}</b>${s.suggested ? '<span class="sk-b ok">Suggested</span>' : ''}${s.alwaysOn ? '<span class="sk-b warn">Always on</span>' : ''}${s.hooks ? '<span class="sk-b warn">Hooks</span>' : ''}<small>${esc(s.reason || s.description || '')}</small></span></label>`).join('')}</section>
-        <section><h3><span>2</span> Where</h3><div class="sk-where">${WHO.map(w => `<button type="button" class="sk-wchip" aria-pressed="${r.who.has(w)}" data-sk-who="${w}" style="--c:var(--${w})">${tick}${NAME[w]}</button>`).join('')}</div>
+        <section><h3><span>1</span> Skills</h3>${(r.skills || []).map(s => `<label class="sk-pick"><input type="checkbox" data-sk-pick="${esc(s.name)}"${r.picked.has(s.name) ? ' checked' : ''}><span><b>${esc(s.name)}</b>${s.ticked && !s.reason ? '<span class="sk-b ok">Suggested</span>' : ''}${s.alwaysOn ? '<span class="sk-b warn">Always on</span>' : ''}${s.hooks ? '<span class="sk-b warn">Hooks</span>' : ''}${s.hasScripts ? '<span class="sk-b">Scripts</span>' : ''}${s.manualOnly ? '<span class="sk-b">Manual</span>' : ''}<small>${esc(s.reason || s.description || '')}</small></span></label>`).join('') || '<p class="sk-none">No skills found in this release.</p>'}</section>
+        <section><h3><span>2</span> Where</h3><div class="sk-where">${WHO.map(w => { const inst = !st.data || (st.data.assistants[w] && st.data.assistants[w].installed); return `<button type="button" class="sk-wchip" aria-pressed="${r.who.has(w)}" data-sk-who="${w}" style="--c:var(--${w})"${inst ? '' : ` disabled title="${NAME[w]} isn’t installed on this PC"`}>${tick}${NAME[w]}</button>`; }).join('')}</div>
           <div class="sk-mode big" role="radiogroup" aria-label="Scope"><button type="button" role="radio" aria-checked="${r.scope === 'all'}" data-sk-scope="all">Every project</button><button type="button" role="radio" aria-checked="${r.scope === 'project'}" data-sk-scope="project"${cwdNow() ? '' : ' disabled title="Open a project first"'}>Only this project</button></div></section>
-        <section><h3><span>3</span> Safety</h3>${audit ? `<p class="sk-plain">${esc(audit.plain || '')}</p><div class="sk-scan">${['ath', 'socket', 'snyk'].filter(k => audit[k]).map(k => `<span class="sk-risk ${esc(audit[k].risk)}"><b>${{ ath: 'ATH', socket: 'Socket', snyk: 'Snyk' }[k]}</b> ${esc(audit[k].risk)}</span>`).join('')}</div>` : ''}${(r.safety && r.safety.findings || []).map(f => `<p class="sk-find-r ${esc(f.level)}"><b>${esc(f.title)}</b>${f.detail ? ` <span>${esc(f.detail)}</span>` : ''}</p>`).join('')}<p class="sk-hint">Telemetry opt-outs are already applied.</p></section>
-        ${r.needs && r.needs.length ? `<section><h3><span>4</span> Needs</h3>${r.needs.map(n => `<div class="sk-need"><b>${esc(n.tool)}</b>${n.found ? '<small class="ok">Installed</small>' : '<small class="warn">Not found</small>'}</div>`).join('')}</section>` : ''}
+        <section><h3><span>3</span> Safety</h3><p class="sk-plain sk-lv-${esc(level)}">${esc((r.audit && r.audit.summary) || 'No scanner results yet.')}</p>
+          ${flagged.map(s => `<div class="sk-flag"><b>${esc(s.name)}</b><span>${esc(s.audit.plain.summary || '')}</span>${scanChips(s.audit)}</div>`).join('')}
+          ${findings.map(f => `<p class="sk-find-r ${esc(f.level)}"><b>${esc(f.skill)}: ${esc(f.title)}</b>${f.detail ? ` <span>${esc(f.detail)}</span>` : ''}</p>`).join('')}
+          ${r.safetyChecked === false ? '<p class="sk-hint">Our own checks run once it’s added.</p>' : ''}<p class="sk-hint">Telemetry opt-outs are already applied.</p></section>
+        ${(r.needs || []).length ? `<section><h3><span>4</span> Needs</h3>${r.needs.map(n => `<div class="sk-need"><b>${esc(n.label || n.tool)}</b>${n.found ? '<small class="ok">Installed</small>' : `<small class="warn">Not found</small><button type="button" class="btn sm" data-sk-copy="${esc(navigator.platform.startsWith('Mac') ? (n.install && n.install.mac) || '' : (n.install && n.install.win) || '')}">Copy install command</button>`}</div>`).join('')}</section>` : ''}
+        ${(r.notes || []).length ? `<section class="sk-notes">${r.notes.map(n => `<p class="sk-hint">${esc(n)}</p>`).join('')}</section>` : ''}
       </div>
       <footer class="sk-rv-ft"><small>About <b>${tokens}</b> tokens added to every chat</small><span class="sk-grow"></span><button type="button" class="btn" data-sk="rclose">Cancel</button><button type="button" class="btn prime" data-sk="add-go"${r.picked.size && r.who.size ? '' : ' disabled'}>${r.update ? 'Update' : `Add ${r.picked.size} skill${r.picked.size === 1 ? '' : 's'}`}</button></footer>
     </form>`;
@@ -395,9 +437,10 @@ const Skills = (() => {
     const ch = t.closest('[data-sk-chip]'); if (ch) { st.chip = ch.dataset.skChip; draw(); return; }
     const mn = t.closest('[data-sk-menu]'); if (mn) { e.stopPropagation(); return skillMenu(mn, mn.dataset.skMenu); }
     const pk = t.closest('[data-sk-pack]'); if (pk) { const p = packOf(pk.dataset.skPack); return showMenu(pk, [{ label: 'Open on GitHub', run: () => window.open(`https://github.com/${p.id}`, '_blank') }, { label: p.pinned ? 'Unpin it' : 'Pin this version', run: () => toast(p.pinned ? 'Unpinned.' : 'Pinned: updates skip it.', 3000) }, { label: 'Check for an update', run: () => { st.tab = 'updates'; checkUpdates(); } }]); }
-    const rv = t.closest('[data-sk-review]'); if (rv && !rv.disabled) return openReview(rv.dataset.skReview, { ref: rv.dataset.ref || null, update: !!rv.dataset.update });
+    const df = t.closest('[data-sk-diff]'); if (df) return openDiff(df.dataset.skDiff);
+    const rv = t.closest('[data-sk-review]'); if (rv && !rv.disabled) return openReview(rv.dataset.skReview, { ref: rv.dataset.ref || null, update: !!rv.dataset.update, skill: rv.dataset.skill || null });
     const ex = t.closest('[data-sk-ex]'); if (ex) { const f = $('skFind'); if (f) f.value = ex.dataset.skEx; return search(ex.dataset.skEx); }
-    const kit = t.closest('[data-sk-kit]'); if (kit) { const k = (st.discover.kits || []).find(x => x.id === kit.dataset.skKit); if (k && k.items[0]) openReview(k.items[0]); return; }
+    const kit = t.closest('[data-sk-kit]'); if (kit) { const k = (st.discover.kits || []).find(x => x.id === kit.dataset.skKit), it = k && k.items && k.items[0]; if (!it) return; const p = typeof it === 'string' ? null : (st.discover.picks || []).find(x => x.id === it.pick); const src = typeof it === 'string' ? it : it.owner && it.repo ? `${it.owner}/${it.repo}` : p ? `${p.owner}/${p.repo}` : null; if (src) openReview(src); return; }
     const tr = t.closest('[data-sk-try]'); if (tr) return tryIt(tr.dataset.skTry);
     const ed = t.closest('[data-sk-edit]'); if (ed) return editIt(ed.dataset.skEdit);
     const rs = t.closest('[data-sk-restore]'); if (rs) return api('/api/skills/restore', { id: rs.dataset.skRestore }).then(() => { toast('Restored.', 3000); load(); });
@@ -426,9 +469,9 @@ const Skills = (() => {
     const row = t.closest('.sk-row[data-row]'); if (row && !t.closest('button, input, select, a')) return openDrawer(row.dataset.row);
   });
   function refreshReviewFoot() {
-    const dlg = $('skReview'); if (!dlg) return; const r = st.review, b = dlg.querySelector('[data-sk="add-go"]'), sm = dlg.querySelector('.sk-rv-ft small b');
+    const dlg = $('skReview'); if (!dlg || !st.review) return; const r = st.review, b = dlg.querySelector('[data-sk="add-go"]'), sm = dlg.querySelector('.sk-rv-ft small b');
     if (b) { b.disabled = !r.picked.size || !r.who.size; if (!r.update) b.textContent = `Add ${r.picked.size} skill${r.picked.size === 1 ? '' : 's'}`; }
-    if (sm) sm.textContent = String(r.skills.filter(s => r.picked.has(s.name)).reduce((n, s) => n + (s.tokens ? s.tokens.perChat : 60), 0));
+    if (sm) sm.textContent = String((r.skills || []).filter(s => r.picked.has(s.name)).reduce((n, s) => n + perChat(s), 0));
   }
   document.addEventListener('input', e => {
     if (e.target.id === 'skQ') { st.q = e.target.value; const tb = document.querySelector('.sk-table'); if (tb) { tb.innerHTML = tableHead(st.data) + groupsHtml(st.data); } }

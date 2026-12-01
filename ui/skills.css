@@ -260,3 +260,16 @@ body:not(.motion) :is(.sk, .sk-drawer, .sk-review) *, body:not(.motion) :is(.sk-
 .sk-usedchip { display: inline-flex; align-items: center; gap: 6px; height: 22px; margin-left: 8px; padding: 0 9px 0 7px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--focus) 35%, transparent); background: color-mix(in srgb, var(--focus) 10%, transparent); color: var(--parch-2); font: 600 11.5px/1 var(--f-ui); cursor: pointer; vertical-align: 1px; }
 .sk-usedchip::before { content: '✣'; color: var(--focus); font-size: 11px; }
 .sk-usedchip:hover { background: color-mix(in srgb, var(--focus) 16%, transparent); color: var(--parch); }
+
+/* The review sheet's safety: the overall word, skills whose scanners disagree, our own findings; and "Review changes". */
+.sk-plain.sk-lv-check, .sk-plain.sk-lv-warn { color: var(--needs, var(--gilt)) !important; }
+.sk-plain.sk-lv-danger { color: var(--error, #f0729e) !important; }
+.sk-flag { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--sk-hover); }
+.sk-flag b { font: 620 13px var(--f-ui); } .sk-flag span { font-size: 12.5px; color: var(--ash); } .sk-flag .sk-scan { grid-column: 1 / -1; }
+.sk-dfh { display: flex !important; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600 !important; }
+.sk-dfh code { font-size: 12px; } .sk-dfh small { margin-left: auto; font: 600 12px var(--f-ui); }
+.sk-dfh .add, .sk-diff .a { color: var(--ok, var(--cursor)); } .sk-dfh .del, .sk-diff .d { color: var(--error, #f0729e); }
+.sk-diff { margin: 0; max-height: 280px; overflow: auto; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--sk-line); background: rgb(var(--c-050406)); font: 12px/1.65 var(--f-code, ui-monospace, monospace); white-space: pre-wrap; color: var(--parch-2); }
+.sk-diff .a { display: block; background: color-mix(in srgb, var(--ok, var(--cursor)) 12%, transparent); }
+.sk-diff .d { display: block; background: color-mix(in srgb, var(--error, #f0729e) 12%, transparent); }
+.sk-diff .h { display: block; color: var(--ash-2); }

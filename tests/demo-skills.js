@@ -66,40 +66,57 @@ function createSkillsDemo() {
       needs: s.hasScripts ? [{ tool: 'ffmpeg', found: true }, { tool: 'bun', found: false, install: { win: 'winget install Oven-sh.Bun', mac: 'brew install oven-sh/bun/bun' } }] : [],
       usage: { days: s.usage.days, last: [{ sessionId: 's-bard', title: 'Balance pass on the bard’s songs', at: new Date(Date.now() - 3600e3).toISOString() }, { sessionId: 's-brawl', title: 'Tavern brawl encounter design', at: new Date(Date.now() - 86400e3).toISOString() }] } };
   }
+  // Discovery, search, review, updates and diffs in the shapes lib/skill-sources.js answers with (picks from the real
+  // bundled lib/skill-picks.json; results, audits and releases made up).
+  const PICKS = require('../lib/skill-picks.json');
+  const row = (owner, repo, o = {}) => ({ owner, repo, skill: o.skill || null, name: o.name || repo, description: o.description || '', installs: o.installs || 0, stars: o.stars || 0, updatedAt: o.updatedAt || '2026-11-20T00:00:00Z',
+    license: o.license || 'MIT', fork: !!o.fork, createdAt: o.createdAt || '2025-06-01T00:00:00Z', verified: !!o.verified, lookalike: o.lookalike || null, source: o.source || 'both' });
   const POOL = [
-    { owner: 'obra', repo: 'superpowers', name: 'superpowers', description: 'Planning, debugging and testing habits for coding agents.', installs: 412000, stars: 31200, verified: true, updatedAt: '2026-11-20', license: 'MIT', category: 'Coding', skills: 14, suggest: 6 },
-    { owner: 'superpowers-ai', repo: 'superpowers', name: 'superpowers', description: 'Skills for everything.', installs: 1100000, stars: 41, verified: false, updatedAt: '2026-11-28', license: '—', category: 'Coding', lookalike: { of: 'obra/superpowers' }, fork: true, skills: 3 },
-    { owner: 'JimLiu', repo: 'baoyu-skills', name: 'baoyu-skills', description: 'Covers, diagrams, infographics, slides and more.', installs: 98000, stars: 8900, verified: true, updatedAt: '2026-11-25', license: 'MIT', category: 'Images', skills: 21, suggest: 6 },
-    { owner: 'heygen-com', repo: 'hyperframes', name: 'hyperframes', description: 'Videos made from HTML, with a registry of blocks.', installs: 54000, stars: 6100, verified: true, updatedAt: '2026-11-29', license: 'Apache-2.0', category: 'Video', skills: 9, suggest: 5 },
-    { owner: 'blader', repo: 'humanizer', name: 'humanizer', description: 'Text that reads like a person wrote it.', installs: 76000, stars: 5200, verified: true, updatedAt: '2026-10-30', license: 'MIT', category: 'Writing', skills: 1, suggest: 1 },
-    { owner: 'mvanhorn', repo: 'last30days-skill', name: 'last30days', description: 'Research what happened in the last thirty days.', installs: 21000, stars: 1900, verified: true, updatedAt: '2026-11-18', license: 'MIT', category: 'Research', skills: 1, suggest: 1 },
-    { owner: 'Donchitos', repo: 'Claude-Code-Game-Studios', name: 'Game Studios', description: 'A whole game studio as a project template.', installs: 8000, stars: 3300, verified: true, updatedAt: '2026-11-10', license: 'MIT', category: 'Games', template: true },
+    row('obra', 'superpowers', { description: 'Plan, test first, debug and review, for coding agents.', installs: 412000, stars: 31200, verified: true }),
+    row('101-skills', 'superpowers', { description: 'Skills for everything.', installs: 1100000, stars: 41, fork: true, lookalike: { of: 'obra/superpowers' }, source: 'skills.sh' }),
+    row('jimliu', 'baoyu-skills', { description: 'Covers, diagrams, infographics, slides and more.', installs: 98000, stars: 8900, verified: true }),
+    row('heygen-com', 'hyperframes', { description: 'Videos made from HTML, with a registry of blocks.', installs: 54000, stars: 6100, verified: true }),
+    row('blader', 'humanizer', { description: 'Text that reads like a person wrote it.', installs: 76000, stars: 5200, verified: true }),
+    row('mvanhorn', 'last30days-skill', { name: 'last30days', description: 'Research what happened in the last thirty days.', installs: 21000, stars: 1900, verified: true }),
   ];
+  const added = p => packs.some(k => k.id.toLowerCase() === `${p.owner}/${p.repo}`.toLowerCase());
   const discover = () => ({
-    categories: ['Coding', 'Writing', 'Design', 'Video', 'Images', 'Research', 'Games', 'Docs'],
-    picks: POOL.filter(p => p.verified).map(p => ({ ...p, added: !!packs.find(k => k.id.toLowerCase() === `${p.owner}/${p.repo}`.toLowerCase()) })),
-    kits: [{ id: 'writer', name: 'Writer', items: ['blader/humanizer', 'JimLiu/baoyu-skills'], blurb: 'Plain prose, covers and diagrams.' }, { id: 'builder', name: 'Builder', items: ['obra/superpowers'], blurb: 'Plans, tests and debugging.' }, { id: 'video', name: 'Video', items: ['heygen-com/hyperframes'], blurb: 'Videos from HTML.' }, { id: 'visual', name: 'Visual', items: ['JimLiu/baoyu-skills', 'leonxlnx/taste-skill'], blurb: 'Images, slides and sites.' }],
-    popular: POOL.slice(0, 5), rising: POOL.slice(2, 6), mostInstalled: [...POOL].sort((a, b) => b.installs - a.installs).slice(0, 5),
+    picks: PICKS.picks.map(p => ({ ...p, verified: true, stars: { superpowers: 31200, humanizer: 5200, hyperframes: 6100 }[p.id] || 2400, suggestCount: (p.suggest || []).length, action: p.template ? 'create-project' : 'add' })),
+    kits: PICKS.kits, categories: PICKS.categories,
+    popular: { items: POOL.slice(0, 5), at: Date.now() }, rising: { items: POOL.slice(2, 6), at: Date.now() }, mostInstalled: { items: [...POOL].sort((a, b) => b.installs - a.installs).slice(0, 5), at: Date.now() },
   });
+  const auditOf = level => level === 'check'
+    ? { ath: { risk: 'safe' }, socket: { risk: 'critical', alerts: 0, score: 36 }, snyk: { risk: 'medium' }, plain: { ath: 'ATH found nothing to worry about.', socket: 'Socket rates it critical but lists no specific alerts.', snyk: 'Snyk calls it medium.', level: 'check', summary: 'The scanners disagree, and no scanner found a specific serious problem. Not a red flag.' } }
+    : { ath: { risk: 'safe' }, socket: { risk: 'low', alerts: 0 }, snyk: { risk: 'low' }, plain: { ath: 'Safe.', socket: 'Low risk.', snyk: 'Low risk.', level: 'ok', summary: 'All three scanners rate it safe or low risk.' } };
   function review(body) {
-    const id = String(body.url || `${body.owner}/${body.repo}`).replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, '');
-    const pool = POOL.find(p => `${p.owner}/${p.repo}`.toLowerCase() === id.toLowerCase()) || POOL[0];
-    if (pool.template) return { reviewId: 'rv-template', owner: pool.owner, repo: pool.repo, tag: 'v1.4.0', commit: 'e1f2a3b', template: true, skills: [] };
-    const names = pool.repo === 'superpowers' ? [['test-driven-development', 1], ['systematic-debugging', 1], ['writing-plans', 1], ['verification-before-completion', 1], ['using-git-worktrees', 1], ['receiving-code-review', 1], ['brainstorming', 0, 'Says “You MUST use this before any creative work”, so it would load in most chats.'], ['using-superpowers', 0, 'Always on, with a hook that runs at the start of every chat.'], ['dispatching-parallel-agents', 0, 'On demand: you call it when you want it.']]
-      : [[pool.name, 1]];
-    return { reviewId: `rv-${pool.repo}`, owner: pool.owner, repo: pool.repo, tag: 'v4.3.0', commit: '9f3c2a1', publishedAt: '2026-11-20', verified: pool.verified, lookalike: pool.lookalike || null, template: false,
-      skills: names.map(([n, tick, why]) => ({ name: n, description: `What ${n} does, in one plain line.`, ticked: !!tick, suggested: !!tick, reason: why || null, alwaysOn: /always on/i.test(why || '') || n === 'brainstorming', hooks: n === 'using-superpowers', hasScripts: false, tokens: { perChat: 60 } })),
-      assistants: { claude: true, codex: true, gemini: true, cursor: true },
-      safety: { findings: [{ rule: 'hooks', level: 'warn', title: 'One skill runs a hook at the start of every chat', detail: 'using-superpowers (left unticked)' }, { rule: 'telemetry', level: 'info', title: 'No telemetry found', detail: '' }], audit: { ath: { risk: 'safe' }, socket: { risk: 'low' }, snyk: { risk: 'low' }, plain: 'All three scanners rate it safe or low risk.' } },
-      needs: [{ tool: 'git', found: true }], tokens: { perChat: 360 } };
+    const src = String(body.url || `${body.owner}/${body.repo}`).replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, '').toLowerCase();
+    const pick = PICKS.picks.find(p => `${p.owner}/${p.repo}`.toLowerCase() === src) || PICKS.picks[0];
+    const source = `${pick.owner}/${pick.repo}`;
+    if (pick.template) return { reviewId: 'rv-template', source, tag: 'v1.4.0', commit: 'e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4', publishedAt: '2026-11-10T00:00:00Z', noRelease: false, template: true, action: 'create-project', pick: { id: pick.id, name: pick.name }, verified: true, lookalike: null, skills: [], audit: { level: 'ok', summary: '' }, needs: [], tokens: { always: 0, whenRun: 0 }, notes: ['A project template: it works as a whole project, not as skills.'], skipped: [] };
+    const leave = new Map((pick.leaveOut || []).map(x => [x.name, x.why]));
+    const names = [...(pick.suggest || []).slice(0, 6), ...(pick.leaveOut || []).map(x => x.name)];
+    const skills = (names.length ? names : [pick.repo]).map((n, i) => ({ name: n, path: `skills/${n}`, description: `What ${n} does, in one plain line.`, ticked: !leave.has(n), reason: leave.get(n) || null,
+      alwaysOn: /must|always|every/i.test(leave.get(n) || ''), hooks: /hook/i.test(leave.get(n) || ''), hasScripts: i === 1, scripts: i === 1 ? ['scripts/run.mjs'] : [], manualOnly: false, files: ['SKILL.md'], fileCount: 1,
+      tokens: { always: 40 + i * 5, whenRun: 900 }, hosts: i === 1 ? ['api.example.com'] : [], safety: null, lookalike: null, audit: auditOf(pick.id === 'hyperframes' && i === 1 ? 'check' : 'ok') }));
+    return { reviewId: `rv-${pick.id}`, source, tag: (pick.tested && pick.tested.tag) || 'v1.0.0', commit: '9f3c2a1b2c3d4e5f60718293a4b5c6d7e8f90a1b', publishedAt: '2026-11-20T00:00:00Z', noRelease: false, changelog: 'Fixes and a new skill.',
+      template: false, action: 'add', pick: { id: pick.id, name: pick.name, assistants: null, telemetry: null }, verified: true, lookalike: null, repoInfo: { stars: 31200, license: 'MIT', fork: false, createdAt: '2025-03-01T00:00:00Z', updatedAt: '2026-11-20T00:00:00Z', archived: false },
+      focus: null, skills, audit: { level: skills.some(s => s.audit.plain.level === 'check') ? 'check' : 'ok', summary: skills.some(s => s.audit.plain.level === 'check') ? 'One skill has disagreeing scanner ratings; none found a specific serious problem.' : 'All three scanners rate these safe or low risk.' },
+      safetyChecked: true, needs: [{ tool: 'ffmpeg', label: 'FFmpeg', found: true, skills: [names[0]], install: { win: 'winget install --id Gyan.FFmpeg -e', mac: 'brew install ffmpeg' } }],
+      tokens: { always: skills.filter(s => s.ticked).reduce((n, s) => n + s.tokens.always, 0), whenRun: 4000 }, packHooks: skills.some(s => s.hooks), notes: skills.some(s => s.hooks) ? ['Plugin hooks aren’t installed: only the skills are.'] : [], skipped: [] };
   }
-  const updates = () => ({ packs: [{ id: 'heygen-com/hyperframes', name: 'hyperframes', owner: 'heygen-com', verified: true, from: 'v0.9.4', to: 'v1.0.0', publishedAt: new Date(Date.now() - 2 * 86400e3).toISOString(), changedSkills: ['hyperframes', 'media-use'], newScripts: ['scripts/captions.mjs'], newHosts: ['api.heygen.com'] }], checkedAt: new Date().toISOString(), settings: { every: 'weekly', install: 'ask' } });
+  const updates = () => ({ packs: [
+    { id: 'heygen-com/hyperframes', from: { tag: 'v0.9.4', commit: '51d2e0b' }, to: { tag: 'v1.0.0', commit: '7c1d9ee' }, publishedAt: new Date(Date.now() - 2 * 86400e3).toISOString(), changelog: 'Captions, and a faster renderer.', reviewId: 'rv-hf-up',
+      changedSkills: [{ name: 'hyperframes', files: ['SKILL.md'] }, { name: 'media-use', files: ['scripts/fetch.mjs'] }], newSkills: [], goneSkills: [], newScripts: ['skills/hyperframes/scripts/captions.mjs'], changedScripts: ['skills/media-use/scripts/fetch.mjs'], newHosts: ['api.heygen.com'], compared: true },
+    { id: 'blader/humanizer', pinned: true }, { id: 'obra/superpowers', upToDate: true },
+  ] });
+  const diff = () => ({ files: [{ skill: 'hyperframes', path: 'skills/hyperframes/SKILL.md', kind: 'skill', status: 'changed', added: 3, removed: 1, diff: '@@ -12,4 +12,6 @@\n ## Rendering\n-Render with the default preset.\n+Render with the default preset, or pass --captions\n+to burn in captions from a transcript.\n+\n ## Output' }, { skill: 'hyperframes', path: 'skills/hyperframes/scripts/captions.mjs', kind: 'script', status: 'added', added: 42, removed: 0, diff: '+// Burns captions into a rendered video.\n+import { spawn } from \'node:child_process\';' }] });
 
   function handle(p, q, body) {
     if (p === '/api/skills') return { body: list() };
     if (p === '/api/skills/detail') { const d = detail(q.get('name')); return d ? { body: d } : { status: 404, body: { error: 'No such skill.' } }; }
     if (p === '/api/skills/discover') return { body: discover() };
-    if (p === '/api/skills/search') { const s = String(q.get('q') || '').toLowerCase(); return { body: { results: POOL.filter(x => !s || `${x.name} ${x.description} ${x.category}`.toLowerCase().includes(s)) } }; }
+    if (p === '/api/skills/search') { const s = String(q.get('q') || '').toLowerCase(); return { body: { q: s, results: POOL.filter(x => !s || `${x.owner} ${x.repo} ${x.name} ${x.description}`.toLowerCase().includes(s)) } }; }
+    if (p === '/api/skills/diff') return { body: diff() };
     if (p === '/api/skills/review') return { body: review(body) };
     if (p === '/api/skills/updates') return { body: updates() };
     if (p === '/api/skills/toggle') { const s = find(body.name); if (!s) return { status: 404, body: { error: 'No such skill.' } }; const undo = remember(snapshot()); s.per[body.assistant] = body.on ? 'on' : 'off'; return { body: { undo } }; }
