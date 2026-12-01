@@ -2,13 +2,16 @@
 
 **Try the new design.** Turn it on in **Setup → Appearance → Try the new design**. It works with the eight main themes; Imperial and Rebel look exactly as before. Everything you can do in Session Switcher is still where you'd look for it, and you can switch back at any time.
 
-- Your pages sit on one raised sheet over soft, slowly drifting light in your theme's colours. The sidebar holds the search, your account and the alerts.
-- **Home** opens with a box that asks what to work on next. Type, pick the project, the assistant and how it runs, and press Enter. Below it are a few one-click suggestions: carry on a chat, playtest a project, open the Commander, see your work.
-- What needs you glows warm, what's working has a slow line of light under it, and cards light up under the pointer.
-- Going to another page, only the sheet moves, and the sidebar's highlight slides to where you went. Buttons give a little as you press them. Dialogs open with a spring.
-- A project's page has its picture, or its colours, running to the edges. **Your work** shows its four counts as tiles you can press. Recent chats, Routines and every dialog have the same calm cards.
+- Your pages sit on one raised sheet over soft light in your theme's colours. The sidebar holds the search, your account and the alerts.
+- **The room reflects your work.** The light behind the sheet belongs to your assistants: Claude's brightens while a Claude chat works, Codex's, Gemini's and Cursor's too. A warm light rises over the room when a chat needs your OK, so you can tell from the corner of your eye.
+- Titles are in a serif (Source Serif 4), or in the heading font you picked. Home's headline puts its state word in italic, in that state's colour: in "Two chats *await* you", *await* is gold.
+- **Home** opens with a box that asks what to work on next. Type, pick the project, the assistant and how it runs, and press Enter. Below it are one-click suggestions and a bar of the page's sections that stays in view. Pull requests, recent chats and your projects are all still there.
+- In a chat, the line beside each reply takes its assistant's colour, and light pours down it while one is replying. The light around the message box sweeps round once as you click into it.
+- Going to another page, only the sheet moves, and the sidebar's highlight slides to where you went. A new theme opens out in a circle from the button you pressed. Dialogs, menus and Ctrl+K open with a spring.
+- The sidebar stays beside a chat; drag a chat in its **Active now** to put it in a new place. Focus mode (`Ctrl+\`) gives the conversation the whole window.
+- A project's page has its picture, or its colours, running to the edges. **Your work** shows its four counts as tiles you can press. Recent chats, Routines and every dialog use the same cards.
 - The main themes have cleaner colours, with even steps between surfaces and borders you can see. Sage now uses one moss green with ivory text.
-- On a phone, Home's box and the cards fit the screen.
+- On a phone, Home's box and the cards fit the screen. It stays as light on your computer as before: what moves is drawn by the graphics card, and it rests when you're away.
 
 **Skills.** A new page in the sidebar, between Connections and Subagents, for the know-how your assistants pick up when a task calls for it.
 
@@ -22,7 +25,14 @@
 - In a chat, a reply that used a skill says so. Its chip opens that skill's details. The **/** menu has **Manage skills**.
 - Ctrl+K has Skills, Add a skill, Find a skill and Check skill updates. From the phone you can look but not change anything.
 
-## Earlier — Cursor Agent in Session Switcher
+## Fixed
+
+- **Open Lite when the app starts** (Lite's Look menu) now works in the desktop app.
+- In the new layout on a smaller window, a chat no longer sits beside an empty column where the side panel would be.
+- **Latest** goes all the way to the end of a long chat, also when a chat opens there.
+- The first-run tour points at your account wherever it is.
+
+## Also new — Cursor Agent in Session Switcher
 
 Turn on **Setup → Assistants → Cursor** and sign in with the Cursor account you use for development. Choose Cursor in **New chat** to work in a local project, select a model, and approve tools from the desktop or Lite.
 
