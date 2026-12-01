@@ -37,6 +37,8 @@ board.json
 keep-working.json
 gemini-chats.json
 cursor-chats/
+# Skills: the app's records, review downloads and discovery cache (lib/skill-sources.js, lib/skills.js)
+/skills/
 run.json
 switcher.log
 switcher.log.old

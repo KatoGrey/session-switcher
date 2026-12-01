@@ -60,6 +60,7 @@ const linearLib = require('./lib/linear');
 const winrepo = require('./lib/winrepo');
 const onepass = require('./lib/onepass');
 const subagentsLib = require('./lib/subagents');
+const skillSourcesLib = require('./lib/skill-sources');
 const browserLib = require('./lib/browser');
 const playtestLib = require('./lib/playtest');
 const { ownText } = require('./lib/shared');
@@ -82,6 +83,9 @@ winrepo.configure({ file: path.join(DATA_DIR, 'winrepo.json') });
 // Subagents: their models and effort, and your roster of them (lib/subagents.js).
 // (engines: how a Codex or Gemini subagent runs from a Claude chat: the Codex command and home, and agy.)
 const subagents = subagentsLib.createSubagents({ file: path.join(DATA_DIR, 'subagents.json'), log: (...a) => log(...a), engines: () => { const c = config(); return { codex: { command: sys.codexCommand(c), ...(c.codex && c.codex.home ? { home: c.codex.home } : {}) }, gemini: { command: geminiLib.agyPath(c.gemini && c.gemini.command) }, cursor: c.cursor.enabled ? { module: require.resolve('./lib/cursor') } : null }; } });
+// Skills: finding them (skills.sh and GitHub, through your gh sign-in when there is one), Picks, and packs
+// fetched into a review folder for the review sheet and Updates (lib/skill-sources.js).
+const skillSources = skillSourcesLib.createSkillSources({ dataDir: DATA_DIR, ghToken: skillSourcesLib.createGhToken(), log: (...a) => log(a.join(' ')), onRefresh: () => broadcast('skills', { discover: true }) });
 // This copy's own settings (its data folder, port, the desktop app's flag) stay with it: the chats,
 // terminals and tools it starts don't inherit them. Otherwise a test, or `node server.js`, run from
 // one of its chats would use this copy's data and port, and could take it over. A restart passes them
@@ -2521,6 +2525,11 @@ async function handleApi(req, res, url, remote = false) {
   if (route === 'GET /api/work') return send(res, 200, await workBoard(url.searchParams.get('fresh') === '1'));
   if (route === 'GET /api/work/setup') return send(res, 200, await setupCheck(url.searchParams.get('fresh') === '1'));
   if (route === 'GET /api/subagents') return send(res, 200, subagentsView(subagents.get()));
+  // Skills: Discover straight from what's kept (refreshed in the background), searching skills.sh and
+  // GitHub, and "Review changes" for a pack the last update check found newer.
+  if (route === 'GET /api/skills/discover') return send(res, 200, skillSources.discover());
+  if (route === 'GET /api/skills/search') return send(res, 200, await skillSources.search(url.searchParams.get('q'), { owner: url.searchParams.get('owner') || null }));
+  if (route === 'GET /api/skills/diff') return send(res, 200, skillSources.diff(String(url.searchParams.get('id') || '')));
   if (route === 'GET /api/work/models') {
     const m = await liteRoutes.models(url.searchParams.get('fresh') === '1' ? { fresh: true } : undefined).catch(() => ({}));
     const view = (x, limit = 30) => (x ? {
@@ -2819,6 +2828,14 @@ async function handleApi(req, res, url, remote = false) {
     }
     case '/api/work/setup-fix': return send(res, 200, await setupFix(body, remote));
     case '/api/subagents': return send(res, 200, subagentsView(subagents.save(body)));
+    // Skills: fetch a pack for its review sheet (at the PC only: it downloads), and check installed packs
+    // for newer releases (a phone sees what's new; what changed is fetched at the PC).
+    case '/api/skills/review': {
+      if (remote) throw fail(403, 'Add skills at the PC.');
+      const text = k => (typeof body[k] === 'string' && body[k] ? body[k] : undefined);
+      return send(res, 200, await skillSources.review({ url: text('url'), owner: text('owner'), repo: text('repo'), ref: text('ref'), path: text('path'), skill: text('skill') }));
+    }
+    case '/api/skills/updates': return send(res, 200, await skillSources.checkUpdates(Array.isArray(body.packs) ? body.packs : null, { download: !remote }));
     case '/api/linear/me': return send(res, 200, await linear.setMe(String(body.id || '')));
     case '/api/linear/key': return send(res, 200, await linear.setKey(typeof body.key === 'string' ? body.key : ''));
     case '/api/connections/cancel': return send(res, 200, { flow: mcpAuth.cancel(body.id) });
