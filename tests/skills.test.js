@@ -511,9 +511,18 @@ test('routes: the Skills page’s addresses on the real server (throwaway home a
     assert.ok(fs.existsSync(path.join(home, '.agents', 'skills', 'gamma', 'SKILL.md')));
     assert.equal((await call('/api/skills/install', { fromDir: 'relative/path', skills: ['gamma'] })).status, 400);
     assert.equal((await call('/api/skills/install', { reviewId: 'no-such-review', skills: ['gamma'] })).status, 400, 'a download that isn’t there (or no downloads in this build)');
+    // From a reviewed download: the review's own paths, dot-folders included.
+    const reviewId = `${Date.now().toString(36)}-0123abcd`, rdir = path.join(dataDir, 'skills', 'review', reviewId);
+    write(path.join(rdir, 'pack', 'skills', '.curated', 'delta', 'SKILL.md'), skillMd('delta', 'Curated.'));
+    write(path.join(rdir, 'meta.json'), JSON.stringify({ reviewId, owner: 'pub', repo: 'pack', tag: 'v1.0.0', commit: 'e'.repeat(40), skills: [{ name: 'delta', path: 'skills/.curated/delta' }] }));
+    const rev = await call('/api/skills/install', { reviewId, skills: ['delta'], assistants: [] });
+    assert.equal(rev.status, 200, JSON.stringify(rev.json));
+    assert.ok(fs.existsSync(path.join(home, '.agents', 'skills', 'delta', 'SKILL.md')));
+    assert.equal(JSON.parse(read(path.join(dataDir, 'skills', 'manifest.json'))).packs.find(p => p.id === 'pub/pack').source.commit, 'e'.repeat(40), 'its version from the review');
+    await call('/api/skills/remove', { name: 'delta' });
     await call('/api/skills/remove', { name: 'gamma' });
     const empty = await call('/api/skills/trash/empty', {});
-    assert.equal(empty.status, 200); assert.equal(empty.json.emptied, 1);
+    assert.equal(empty.status, 200); assert.equal(empty.json.emptied, 2);
   } finally {
     if (token) await fetch(`${base}/api/quit`, { method: 'POST', headers: { 'x-switcher-token': token, 'content-type': 'application/json' }, body: '{}' }).catch(() => {});
     await new Promise(r => { proc.on('exit', r); setTimeout(() => { proc.kill(); r(); }, 3000); });
@@ -619,4 +628,232 @@ test('Pin: a pack added here can be pinned and unpinned; others can’t', () => 
   w.skills.setPinned('pub/pack', false);
   assert.equal(w.skills.list().packs.find(p => p.id === 'pub/pack').pinned, false);
   assert.throws(() => w.skills.setPinned('someone/else', true), e => e.status === 404);
+});
+
+// ---------- fixes from the review (2026-12-01) ----------
+
+const IS_WIN = process.platform === 'win32';
+const modeOf = f => fs.statSync(f).mode & 0o777;
+// A one-skill pack folder.
+const pack = (name = 'one', text = 'First of the pack.') => { const from = path.join(SCRATCH, `pack-${++n}`); write(path.join(from, 'skills', name, 'SKILL.md'), skillMd(name, text)); return from; };
+// Runs fn with a part of fs replaced; always put back.
+function withStub(key, stub, fn) {
+  const orig = fs[key];
+  fs[key] = stub(orig);
+  try { return fn(); } finally { fs[key] = orig; }
+}
+
+test('review 1: rewriting settings.json and config.toml keeps their file mode (0600 stays 0600)', () => {
+  const w = world();
+  const files = [path.join(w.main, 'settings.json'), path.join(w.two, 'settings.json'), path.join(w.codex, 'config.toml')];
+  for (const f of files) fs.chmodSync(f, 0o600);
+  const before = files.map(read);
+  w.skills.setEnabled({ name: 'alpha', assistant: 'claude', on: false });
+  w.skills.setEnabled({ name: 'alpha', assistant: 'codex', on: false });
+  assert.notDeepEqual(files.map(read), before, 'every file was rewritten');
+  // Windows has no Unix file modes to keep.
+  if (!IS_WIN) for (const f of files) assert.equal(modeOf(f), 0o600, f);
+  const lone = write(path.join(w.home, 'lone.toml'), 'a = 1\n');
+  fs.chmodSync(lone, 0o640);
+  F.writeTextAtomic(lone, 'a = 2\n');
+  assert.equal(read(lone), 'a = 2\n');
+  if (!IS_WIN) assert.equal(modeOf(lone), 0o640);
+});
+
+test('review 2 and 5: Undo of an install never deletes a folder changed since; it says so, removes nothing, and can be tried again', () => {
+  const w = world();
+  const from = pack();
+  const r = w.skills.install({ fromDir: from, skills: ['one'], assistants: ['claude'], source: { kind: 'folder', path: from } });
+  const mine = write(path.join(w.agents, 'one', 'notes.md'), 'my own notes\n');
+  assert.throws(() => w.skills.undo(r.undo), e => e.status === 409 && e.reason === 'changed' && /changed/.test(e.message));
+  assert.equal(read(mine), 'my own notes\n', 'the folder is untouched');
+  assert.ok(isLink(path.join(w.main, 'skills', 'one')), 'and nothing else was undone');
+  assert.equal(JSON.parse(read(path.join(w.dataDir, 'skills', 'manifest.json'))).packs.length, 1);
+  // A whole different folder put there since is never deleted either.
+  fs.rmSync(path.join(w.agents, 'one'), { recursive: true, force: true });
+  write(path.join(w.agents, 'one', 'SKILL.md'), skillMd('one', 'Someone else’s one.'));
+  assert.throws(() => w.skills.undo(r.undo), e => e.status === 409 && e.reason === 'changed');
+  assert.match(read(path.join(w.agents, 'one', 'SKILL.md')), /Someone else/);
+  // Put back as installed: the same Undo (still there after the refusals) now works.
+  fs.rmSync(path.join(w.agents, 'one'), { recursive: true, force: true });
+  fs.cpSync(path.join(from, 'skills', 'one'), path.join(w.agents, 'one'), { recursive: true });
+  w.skills.undo(r.undo);
+  assert.equal(fs.existsSync(path.join(w.agents, 'one')), false);
+  assert.equal(fs.existsSync(path.join(w.main, 'skills', 'one')), false);
+});
+
+test('review 5: a failed Undo keeps its record, so it can be tried again', () => {
+  const w = world();
+  const r = w.skills.remove({ name: 'alpha' });
+  write(path.join(w.agents, 'alpha', 'SKILL.md'), skillMd('alpha', 'In the way.'));
+  assert.throws(() => w.skills.undo(r.undo), e => e.status === 409);
+  fs.rmSync(path.join(w.agents, 'alpha'), { recursive: true, force: true });
+  w.skills.undo(r.undo);
+  assert.match(read(path.join(w.agents, 'alpha', 'SKILL.md')), /Helps with alpha/);
+  assert.ok(isLink(path.join(w.main, 'skills', 'alpha')));
+});
+
+test('review 3: restoring from the Trash never replaces a same-name link made since', () => {
+  const w = world();
+  const other = path.join(w.home, 'elsewhere', 'alpha');
+  write(path.join(other, 'SKILL.md'), skillMd('alpha', 'A newer alpha of mine.'));
+  const r = w.skills.remove({ name: 'alpha' });
+  const gem = path.join(w.home, '.gemini', 'config', 'skills', 'alpha'), cur = path.join(w.home, '.cursor', 'skills', 'alpha');
+  F.makeLink(other, gem);   // it had a Gemini link before
+  F.makeLink(other, cur);   // it had no Cursor link before
+  w.skills.restore(r.trashId);
+  assert.equal(real(gem), real(other), 'Gemini’s newer link is kept');
+  assert.equal(real(cur), real(other), 'Cursor’s newer link is kept');
+  assert.equal(real(path.join(w.main, 'skills', 'alpha')), real(path.join(w.agents, 'alpha')), 'the free spot is linked again');
+});
+
+test('review 4: Undo of a change leaves agents/openai.yaml alone unless that change wrote it, and keeps later edits', () => {
+  const w = world();
+  const yml = path.join(w.agents, 'alpha', 'agents', 'openai.yaml');
+  const r1 = w.skills.setEnabled({ name: 'alpha', assistant: 'gemini', on: false });
+  write(yml, 'interface:\n  display_name: "Alpha"\n');
+  w.skills.undo(r1.undo);
+  assert.equal(read(yml), 'interface:\n  display_name: "Alpha"\n', 'an unrelated Undo doesn’t touch it');
+  const r2 = w.skills.setMode({ name: 'alpha', mode: 'manual' });
+  assert.equal(read(yml), 'interface:\n  display_name: "Alpha"\npolicy:\n  allow_implicit_invocation: false\n');
+  fs.appendFileSync(yml, 'dependencies:\n  tools: []\n');
+  w.skills.undo(r2.undo);
+  assert.equal(read(yml), 'interface:\n  display_name: "Alpha"\ndependencies:\n  tools: []\n', 'Manual goes, the later edit stays');
+  // After a restart (no exact text in memory) it works the same way.
+  const r3 = w.skills.setMode({ name: 'alpha', mode: 'manual' });
+  fs.appendFileSync(yml, '# mine\n');
+  const again = S.createSkills({ home: w.home, dataDir: w.dataDir, claudeDirs: () => [w.main, w.two, w.three], codexHomes: () => [w.codex, w.ollama], findTool: () => null });
+  again.undo(r3.undo);
+  assert.equal(F.yamlImplicit(read(yml)), null);
+  assert.ok(read(yml).endsWith('# mine\n'));
+});
+
+test('review 6: a skill copied (no link possible) and switched off comes back on Undo, and after Remove and Restore', () => {
+  const w = world();
+  const cur = path.join(w.home, '.cursor', 'skills', 'alpha');
+  const noLinks = () => () => { throw Object.assign(new Error('EPERM: links not allowed'), { code: 'EPERM' }); };
+  withStub('symlinkSync', noLinks, () => {
+    w.skills.setEnabled({ name: 'alpha', assistant: 'cursor', on: true });
+    assert.ok(fs.existsSync(path.join(cur, 'SKILL.md')) && !isLink(cur), 'a copy');
+    assert.equal(row(w, 'alpha').linkedFrom.cursor.copy, true);
+    const off = w.skills.setEnabled({ name: 'alpha', assistant: 'cursor', on: false });
+    assert.equal(fs.existsSync(cur), false);
+    w.skills.undo(off.undo);
+    assert.ok(fs.existsSync(path.join(cur, 'SKILL.md')), 'the copy is back');
+    assert.equal(row(w, 'alpha').per.cursor, 'on');
+    const rm = w.skills.remove({ name: 'alpha' });
+    assert.equal(fs.existsSync(cur), false);
+    w.skills.restore(rm.trashId);
+    assert.ok(fs.existsSync(path.join(cur, 'SKILL.md')), 'and back after Restore');
+    assert.equal(row(w, 'alpha').per.cursor, 'on');
+  });
+});
+
+test('review 7: a Replace whose copy fails puts the old skill back from the Trash', () => {
+  const w = world();
+  const from = pack();
+  w.skills.install({ fromDir: from, skills: ['one'], assistants: ['claude'] });
+  write(path.join(from, 'skills', 'one', 'SKILL.md'), skillMd('one', 'First, newer.'));
+  const failCopy = orig => (s, ...a) => { if (String(s).startsWith(from)) throw Object.assign(new Error('EACCES: can’t read'), { code: 'EACCES' }); return orig(s, ...a); };
+  assert.throws(() => withStub('cpSync', failCopy, () => w.skills.install({ fromDir: from, skills: ['one'], assistants: ['claude'], replace: true })), /EACCES/);
+  assert.match(read(path.join(w.agents, 'one', 'SKILL.md')), /First of the pack/, 'the old one is back');
+  assert.deepEqual(w.skills.trashList(), [], 'and not left in the Trash');
+  assert.ok(isLink(path.join(w.main, 'skills', 'one')));
+});
+
+test('review 8: a list that mustn’t delete (a phone’s) leaves old Trash for the PC to clear', () => {
+  const w = world();
+  w.skills.remove({ name: 'beta' });
+  w.clock.t += 31 * 24 * 60 * 60 * 1000;
+  w.skills.list({ purge: false });
+  assert.equal(w.skills.trashList().length, 1);
+  w.skills.list();
+  assert.equal(w.skills.trashList().length, 0);
+});
+
+test('review 9: updating one skill of a pack records its version alone; the pack stays at its oldest', () => {
+  const w = world();
+  const from = path.join(SCRATCH, `pack-${++n}`);
+  write(path.join(from, 'skills', 'one', 'SKILL.md'), skillMd('one', 'One v1.'));
+  write(path.join(from, 'skills', 'two', 'SKILL.md'), skillMd('two', 'Two v1.'));
+  const A = 'a'.repeat(40), B = 'b'.repeat(40);
+  const src = (tag, commit) => ({ kind: 'github', owner: 'pub', repo: 'pack', tag, commit, url: 'https://github.com/pub/pack' });
+  w.skills.install({ fromDir: from, skills: ['one', 'two'], assistants: ['claude'], source: src('v1', A) });
+  w.clock.t += 60000;
+  write(path.join(from, 'skills', 'one', 'SKILL.md'), skillMd('one', 'One v2.'));
+  w.skills.install({ fromDir: from, skills: ['one'], assistants: ['claude'], source: src('v2', B), replace: true });
+  const p = JSON.parse(read(path.join(w.dataDir, 'skills', 'manifest.json'))).packs[0];
+  assert.deepEqual([p.versions.one.tag, p.versions.one.commit, p.versions.two.tag, p.versions.two.commit], ['v2', B, 'v1', A]);
+  assert.deepEqual([p.source.tag, p.source.commit], ['v1', A], 'the pack is as old as its oldest skill, so the update check still offers two’s');
+  // An old record (no versions) still reads, and gets them on its next install.
+  const m = JSON.parse(read(path.join(w.dataDir, 'skills', 'manifest.json')));
+  delete m.packs[0].versions;
+  m.packs[0].source = src('v1', A);
+  fs.writeFileSync(path.join(w.dataDir, 'skills', 'manifest.json'), JSON.stringify(m));
+  const again = S.createSkills({ home: w.home, dataDir: w.dataDir, claudeDirs: () => [w.main], codexHomes: () => [w.codex], findTool: () => null, now: () => w.clock.t });
+  assert.equal(again.list().packs.find(x => x.id === 'pub/pack').version, 'v1');
+  write(path.join(from, 'skills', 'one', 'SKILL.md'), skillMd('one', 'One v3.'));
+  again.install({ fromDir: from, skills: ['one'], assistants: ['claude'], source: src('v3', 'c'.repeat(40)), replace: true });
+  const p2 = JSON.parse(read(path.join(w.dataDir, 'skills', 'manifest.json'))).packs[0];
+  assert.deepEqual([p2.versions.one.tag, p2.versions.two.tag, p2.source.tag], ['v3', 'v1', 'v1']);
+});
+
+test('review 10: skills in dot-folders install by the paths a review recorded', () => {
+  const w = world();
+  const from = path.join(SCRATCH, `pack-${++n}`);
+  write(path.join(from, 'skills', '.curated', 'cur-one', 'SKILL.md'), skillMd('cur-one', 'Curated.'));
+  write(path.join(from, 'skills', '.system', 'sys-one', 'SKILL.md'), skillMd('sys-one', 'System.'));
+  write(path.join(from, '.claude', 'skills', 'cl-one', 'SKILL.md'), skillMd('cl-one', 'Claude folder.'));
+  const paths = { 'cur-one': 'skills/.curated/cur-one', 'sys-one': 'skills/.system/sys-one', 'cl-one': '.claude/skills/cl-one' };
+  const r = w.skills.install({ fromDir: from, skills: ['cur-one', 'sys-one', 'cl-one'], assistants: ['claude'], paths });
+  assert.deepEqual(r.installed, ['cur-one', 'sys-one', 'cl-one']);
+  for (const nm of r.installed) assert.ok(fs.existsSync(path.join(w.agents, nm, 'SKILL.md')), nm);
+  // A path that climbs out of the folder is never used.
+  write(path.join(SCRATCH, `outside-${n}`, 'evil', 'SKILL.md'), skillMd('evil', 'Outside.'));
+  assert.throws(() => w.skills.install({ fromDir: from, skills: ['evil'], assistants: [], paths: { evil: `../outside-${n}/evil` } }), e => e.status === 400);
+});
+
+test('review A: Replace (a pack update) keeps each assistant’s on/off and the skill’s mode', () => {
+  const w = world();
+  const from = pack();
+  w.skills.install({ fromDir: from, skills: ['one'], assistants: ['claude', 'codex', 'gemini'] });
+  w.skills.setMode({ name: 'one', mode: 'manual' });
+  w.skills.setEnabled({ name: 'one', assistant: 'codex', on: false });
+  w.skills.setEnabled({ name: 'one', assistant: 'gemini', on: false });
+  const before = row(w, 'one');
+  assert.deepEqual([before.per, before.mode], [{ claude: 'on', codex: 'off', gemini: 'off', cursor: 'absent' }, 'manual']);
+  write(path.join(from, 'skills', 'one', 'SKILL.md'), skillMd('one', 'First, newer.'));
+  const rep = w.skills.install({ fromDir: from, skills: ['one'], assistants: ['claude', 'codex', 'gemini'], replace: true });
+  const after = row(w, 'one');
+  assert.match(read(path.join(w.agents, 'one', 'SKILL.md')), /newer/);
+  assert.deepEqual(after.per, { claude: 'on', codex: 'off', gemini: 'off', cursor: 'absent' }, 'off stays off');
+  assert.equal(after.mode, 'manual');
+  assert.equal(after.claudeOverride, 'user-invocable-only');
+  assert.equal(F.yamlImplicit(read(path.join(w.agents, 'one', 'agents', 'openai.yaml'))), false);
+  w.skills.undo(rep.undo);
+  assert.deepEqual([row(w, 'one').per, row(w, 'one').mode], [before.per, 'manual'], 'Undo brings back the old one as it was');
+  // An assistant it wasn't added for is added only when asked; nothing asked keeps the rest as it was.
+  write(path.join(from, 'skills', 'one', 'SKILL.md'), skillMd('one', 'First, newest.'));
+  w.skills.install({ fromDir: from, skills: ['one'], assistants: ['cursor'], replace: true });
+  assert.deepEqual(row(w, 'one').per, { claude: 'on', codex: 'off', gemini: 'off', cursor: 'on' });
+  write(path.join(from, 'skills', 'one', 'SKILL.md'), skillMd('one', 'First, newest yet.'));
+  w.skills.setEnabled({ name: 'one', assistant: 'cursor', on: false });
+  w.skills.install({ fromDir: from, skills: ['one'], assistants: [], replace: true });
+  assert.deepEqual(row(w, 'one').per, { claude: 'on', codex: 'off', gemini: 'off', cursor: 'off' });
+});
+
+test('review B: every health fix that needs a skill names it, and summary.health is always a number', async () => {
+  const w = world();
+  fs.rmSync(path.join(w.agents, 'beta'), { recursive: true, force: true });
+  assert.equal(w.skills.list().summary.health, 0);
+  write(path.join(w.agents, 'pushy', 'SKILL.md'), skillMd('pushy', 'You MUST use this before any creative work.'));
+  w.skills.list();
+  await w.skills.ready();
+  const l = w.skills.list();
+  const h = l.health.find(x => x.kind === 'always-on');
+  assert.deepEqual(h.fix, { action: 'mode', mode: 'manual', name: 'pushy' });
+  assert.equal(typeof l.summary.health, 'number');
+  for (const x of l.health) if (x.fix && x.fix.action === 'mode') assert.ok(x.fix.name, x.id);
+  w.skills.fix(h.fix);
+  assert.equal(row(w, 'pushy').mode, 'manual');
 });

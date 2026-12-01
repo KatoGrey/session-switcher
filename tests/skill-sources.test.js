@@ -664,3 +664,24 @@ test('lineDiff: hunks with context', () => {
   assert.equal(src.lineDiff('same', 'same').text, '');
   assert.equal(src.lineDiff('', 'new\n').added, 1);
 });
+
+test('checkUpdates: a pack updated one skill at a time still offers the update for the skills left behind', async () => {
+  const { s, dataDir } = sources(superpowersNet());
+  fs.mkdirSync(path.join(dataDir, 'skills'), { recursive: true });
+  const write = packs => fs.writeFileSync(path.join(dataDir, 'skills', 'manifest.json'), JSON.stringify({ version: 1, packs }));
+  // systematic-debugging was updated to v8.0.0 on its own; writing-plans is still at v7.0.2. The pack-level version
+  // says v8.0.0 (as an older lib/skills.js wrote it), so only the per-skill versions tell.
+  write([{ id: 'obra/superpowers', source: { kind: 'github', owner: 'obra', repo: 'superpowers', tag: 'v8.0.0', commit: C_NEW }, skills: ['systematic-debugging', 'writing-plans'],
+    versions: { 'systematic-debugging': { tag: 'v8.0.0', commit: C_NEW, at: '2026-11-30T00:00:00Z' }, 'writing-plans': { tag: 'v7.0.2', commit: C_OLD, at: '2026-11-01T00:00:00Z' } } }]);
+  assert.deepEqual(s.manifestPacks()[0].versions['writing-plans'], { tag: 'v7.0.2', commit: C_OLD });
+  const r = await s.checkUpdates();
+  const sp = r.packs[0];
+  assert.equal(sp.upToDate, undefined, 'not up to date');
+  assert.deepEqual(sp.from, { tag: 'v7.0.2', commit: C_OLD });
+  assert.deepEqual(sp.to, { tag: 'v8.0.0', commit: C_NEW });
+  assert.deepEqual(sp.changedSkills.map(c => c.name), ['writing-plans'], 'only the skill left behind is compared');
+  // Every skill at the newest: up to date.
+  write([{ id: 'obra/superpowers', source: { kind: 'github', owner: 'obra', repo: 'superpowers', tag: 'v7.0.2', commit: C_OLD }, skills: ['systematic-debugging', 'writing-plans'],
+    versions: { 'systematic-debugging': { tag: 'v8.0.0', commit: C_NEW }, 'writing-plans': { tag: 'v8.0.0', commit: C_NEW } } }]);
+  assert.equal((await s.checkUpdates()).packs[0].upToDate, true);
+});
