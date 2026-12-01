@@ -1798,7 +1798,7 @@ module.exports = [
       await b.eval(`Look.set({ theme: 'crimson', fontSet: 'loud' }); ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} }); return 1`); await sleep(2500);
       const led = await b.eval(`const l = [...document.querySelectorAll('.lg-i .lg-t > .linkish')].find(x => x.scrollWidth > x.clientWidth + 1); return l ? { ellipsis: getComputedStyle(l).textOverflow, inside: l.getBoundingClientRect().right <= l.closest('.lg-i').getBoundingClientRect().right + 1 } : null`);
       t.check('a long name in the chat’s side panel ends in “…” inside its row', led && led.ellipsis === 'ellipsis' && led.inside, led);
-      await b.eval(`localStorage.setItem('look', JSON.stringify({ theme: 'crimson', font: 'clean' })); location.reload(); return 1`); await sleep(2500);
+      await b.eval(`localStorage.setItem('look', JSON.stringify({ theme: 'crimson', font: 'clean' })); location.reload(); return 1`); await b.settled(2500);
       const mg = await b.eval(`const o = Look.get(); return { body: o.fBody, head: o.fHead, font: 'font' in o, css: getComputedStyle(document.documentElement).getPropertyValue('--f-body').trim() }`);
       t.check('the old Modern and Clean choices carry over', mg.body === 'system' && mg.head === 'system' && !mg.font && /Segoe UI/.test(mg.css), mg);
       await b.eval(`Look.reset(); return 1`);
@@ -3349,7 +3349,7 @@ module.exports = [
       t.check('the return note belongs to this window, not every open window', rs.shared === null, rs);
       await t.shot(b, 'restarting');
       // The new page: back in that chat.
-      await b.eval(`location.reload(); return 1`); await sleep(2500);
+      await b.eval(`location.reload(); return 1`); await b.settled(2500);
       const back = await b.eval(`return { open: ChatUI.isOpen(), left: sessionStorage.getItem('restart-return') }`);
       t.check('after the reload, the chat you were in opens again', back.open && back.left === null, back);
     },

@@ -1056,7 +1056,7 @@ module.exports = [
         if (u.pathname === '/api/project/banner') { const banner = JSON.parse(data).path; calls.push({ banner }); return { body: { cwd, banner, bannerPicked: true, docs: [], images: [], today: { docs: 0, images: 0 } } }; }
         return null;
       });
-      await demo.install(b); await b.eval('location.reload(); return 1'); await sleep(3000);
+      await demo.install(b); await b.eval('location.reload(); return 1'); await b.settled(3000);
       await b.eval(`await go('folder', ${JSON.stringify(cwd)}); return 1`); await sleep(600);
       await b.eval(`document.querySelector('[data-wtab="gallery"]').click(); return 1`); await sleep(900);
       const tiles = () => b.eval(`return [...document.querySelectorAll('#bdGrid .bd-t')].map(x => x.dataset.rel)`);
@@ -1331,7 +1331,7 @@ module.exports = [
         if (u.pathname === '/api/chat/so-far-diff') return { body: { diff: `@@ -1 +1 @@\n+so far in ${u.searchParams.get('path')}` } };
         return null;
       });
-      await demo.install(b); await b.eval('location.reload(); return 1'); await sleep(3000);
+      await demo.install(b); await b.eval('location.reload(); return 1'); await b.settled(3000);
       await b.eval(`await go('folder', ${JSON.stringify(cwd)}); return 1`); await sleep(900);
       const top = await b.eval(`const el = document.getElementById('wpNow'); return { chats: [...el.querySelectorAll('.wn-chat')].map(x => x.textContent.replace(/\\s+/g, ' ').trim()), git: el.querySelector('.wn-git').textContent.replace(/\\s+/g, ' ').trim(), sum: el.querySelector('summary').textContent.replace(/\\s+/g, ' ').trim() }`);
       t.check('what’s open in this project, and what each is doing', top.chats.length >= 2 && top.chats.some(x => /Balance pass/.test(x)) && top.chats.some(x => /Tavern brawl/.test(x)) && !top.chats.some(x => /nutrient/i.test(x)), top.chats);
@@ -1466,7 +1466,7 @@ module.exports = [
         if (u.pathname === '/api/file') return { body: { kind: 'text', markdown: true, lang: 'markdown', name: 'opening.md', path: path_, dir: `${cwd}\\lore`, size: text.length, mtime: Date.now() - 60e3, text } };
         return null;
       });
-      await demo.install(b); await b.eval('location.reload(); return 1'); await sleep(3000);
+      await demo.install(b); await b.eval('location.reload(); return 1'); await b.settled(3000);
       const open = () => b.eval(`Viewer.open({ path: ${JSON.stringify(path_)}, cwd: ${JSON.stringify(cwd)} }); return 1`);
       await open(); await sleep(500);
       const select = `const walker = document.createTreeWalker(document.getElementById('vBody'), NodeFilter.SHOW_TEXT); let n; while ((n = walker.nextNode())) { const i = n.nodeValue.indexOf('A bard tunes'); if (i >= 0) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 'A bard tunes a lute'.length); const s = getSelection(); s.removeAllRanges(); s.addRange(r); break; } }`;
@@ -1669,7 +1669,7 @@ module.exports = [
         if (u.pathname === '/api/chat/interrupt' && method === 'POST') { calls.push(['stop', JSON.parse(data).key]); return { body: { ok: true } }; }
         return null;
       });
-      await demo.install(b); await b.eval('location.reload(); return 1'); await sleep(3000);
+      await demo.install(b); await b.eval('location.reload(); return 1'); await b.settled(3000);
       await b.eval(`openManyDialog(); return 1`); await sleep(200);
       const d = await b.eval(`const d = document.getElementById('manyDlg'); return { open: d.open, focus: document.activeElement.id, rows: [...d.querySelectorAll('.many-row')].map(x => x.textContent.replace(/\\s+/g, ' ').trim()), ticked: d.querySelectorAll('input:checked').length, go: document.getElementById('manyGo').disabled }`);
       t.check('it lists the chats open here, all ticked, ready to type', d.open && d.focus === 'manyText' && d.rows.length === 3 && d.ticked === 3 && d.go, d);
@@ -1737,7 +1737,7 @@ module.exports = [
         if (u.pathname === '/api/file') return { body: { kind: 'text', markdown: true, lang: 'markdown', name: u.searchParams.get('path').split('\\').pop(), path: u.searchParams.get('path'), dir: 'C:\\p', size: 100, mtime: Date.now(), text: /short/.test(u.searchParams.get('path')) ? '# One\n\nTwo.\n' : long } };
         return null;
       });
-      await demo.install(b); await b.eval('location.reload(); return 1'); await sleep(3000);
+      await demo.install(b); await b.eval('location.reload(); return 1'); await b.settled(3000);
       await b.eval(`await Viewer.open({ path: 'C:\\\\p\\\\long.md' }); return 1`); await sleep(300);
       t.check('a long document offers its contents', await b.eval(`return !!document.querySelector('#vHead [data-v="contents"]')`));
       const pic = await b.eval(`const p = document.querySelector('#vBody .md-pic'); return { path: p.dataset.path, src: new URL(p.querySelector('img').src).searchParams.get('path') }`);
@@ -1794,7 +1794,7 @@ module.exports = [
         }
         return null;
       });
-      await demo.install(b); await b.eval('location.reload(); return 1'); await sleep(3000);
+      await demo.install(b); await b.eval('location.reload(); return 1'); await b.settled(3000);
       await b.eval(`await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} }); return 1`); await sleep(1500);
       t.check('nothing over the chat until it’s on', await b.eval(`return document.getElementById('cKeep').hidden`));
       const inMenu = async () => { await b.eval(`document.querySelector('[data-c="more"]').click(); return 1`); await sleep(150); const l = await b.eval(`const it = [...document.querySelectorAll('#menu button')].find(x => /Keep (it working|working:)/.test(x.textContent)); return it ? it.textContent : null`); return l; };
@@ -1907,7 +1907,7 @@ module.exports = [
       const seen = [];
       const b = await t.open({ demo: false });
       await demo.install(b, { seen: (p, url, body) => { if (['/api/chat/stop', '/api/chat/open'].includes(p)) seen.push([p, body]); } });
-      await b.eval('location.reload(); return 1'); await sleep(3000);
+      await b.eval('location.reload(); return 1'); await b.settled(3000);
       const id = demo.ID['s-bard'];
       await b.eval(`await ChatUI.open({ sessionId: ${JSON.stringify(id)} }); return 1`); await sleep(1500);
       const items = async () => { await b.eval(`document.querySelector('[data-c="more"]').click(); return 1`); await sleep(150); const r = await b.eval(`return [...document.querySelectorAll('#menu button')].filter(x => /Carry on as/.test(x.textContent)).map(x => ({ t: x.textContent.replace(/\\s+/g, ' ').trim(), off: x.disabled || x.getAttribute('aria-disabled') === 'true' }))`); await b.eval(`closeMenu(); return 1`); return r; };
@@ -1936,7 +1936,7 @@ module.exports = [
       const seen = [];
       const b = await t.open({ demo: false });
       await demo.install(b, { seen: (p, url, body) => { if (['/api/chat/stop', '/api/chat/open'].includes(p)) seen.push([p, body]); } });
-      await b.eval('location.reload(); return 1'); await sleep(3000);
+      await b.eval('location.reload(); return 1'); await b.settled(3000);
       const id = demo.ID['s-bard'];
       const reopen = async () => { await b.eval(`await ChatUI.open({ sessionId: ${JSON.stringify(id)} }); return 1`); await sleep(1500); };
       await reopen();

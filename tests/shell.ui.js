@@ -451,7 +451,7 @@ module.exports = [{
 
     // After a reload, the same order.
     const saved = await order();
-    await b.eval(`location.reload(); return 1`); await sleep(2500);
+    await b.eval(`location.reload(); return 1`); await b.settled(2500);
     t.check('after a reload it’s the same', (await order()).join() === saved.join(), await order());
 
     // Back to the usual order.
@@ -492,7 +492,7 @@ module.exports = [{
       t.check('dragging its edge makes it wider, and it’s kept on this device', w1 >= w0 + 70 && Number(await b.eval(`return localStorage.getItem('nav-width')`)) === w1, { w0, w1 });
       await b.eval(`document.getElementById('navSize').focus(); return 1`); await b.key('ArrowLeft', 'ArrowLeft', 37); await sleep(200);
       t.check('the left arrow on its edge makes it narrower', Number(await b.eval(`return localStorage.getItem('nav-width')`)) === w1 - 16);
-      await b.eval(`location.reload(); return 1`); await sleep(2500);
+      await b.eval(`location.reload(); return 1`); await b.settled(2500);
       t.check('after a reload it’s the same width', Math.round(await b.eval(`return document.getElementById('nav').getBoundingClientRect().width`)) === w1 - 16);
       const e2 = await b.eval(`const r = document.getElementById('navSize').getBoundingClientRect(); return [r.left + r.width / 2, r.top + 200]`);
       await b.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: e2[0], y: e2[1], button: 'left', clickCount: 1 }); await b.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: e2[0], y: e2[1], button: 'left', clickCount: 1 });

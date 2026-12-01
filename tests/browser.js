@@ -156,6 +156,14 @@ async function launchOnce({ width = 1440, height = 900, mobile = false, scale = 
       });
     },
     nav: async (url, settle = 2500) => { await send('Page.navigate', { url }); await sleep(settle); },
+    // After a reload: waits until the page has finished loading, then gives it the time it would have had. A headless
+    // browser drawing without a graphics card can stall for several seconds once, early on (in any look); a fixed wait
+    // then ran out before the page was there.
+    settled: async (ms = 3000) => {
+      const t0 = Date.now(); await sleep(60);
+      for (;;) { let ok = false; try { ok = (await send('Runtime.evaluate', { expression: "document.readyState === 'complete'", returnByValue: true })).result?.result?.value === true; } catch { /* still navigating */ } if (ok || Date.now() - t0 > 20000) break; await sleep(60); }
+      await sleep(Math.max(ms - (Date.now() - t0), 1500));
+    },
     // Runs code in the page (inside an async function, so it can await) and returns its JSON result.
     eval: async expr => {
       const r = answer(await send('Runtime.evaluate', { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true }));

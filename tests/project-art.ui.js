@@ -21,7 +21,7 @@ module.exports = [
         if (u.pathname === '/api/chat/send') sendCount++;
         return null;
       });
-      await demo.install(b); await b.eval('location.reload(); return 1'); await sleep(3000);
+      await demo.install(b); await b.eval('location.reload(); return 1'); await b.settled(3000);
       await b.eval(`await go('folder', ${JSON.stringify(cwd)}); return 1`);
       await sleep(600); // The project-to-page view transition must finish before a real click.
       // (In its ⋯ now, except in Imperial and Rebel, where it's still on the page.)

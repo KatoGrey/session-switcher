@@ -62,7 +62,7 @@ module.exports = [{
     t.check('Latest is available while reading earlier messages', await b.eval('return !nearBottom() && !document.getElementById("cJump").hidden'));
     await t.shot(b, 'remembered-paragraph');
     await b.eval('ChatUI.close(); return 1');
-    await b.send('Page.reload'); await sleep(3000);
+    await b.send('Page.reload'); await b.settled(3000);
     await open(b);
     restored = await b.eval(position(8));
     t.check('the reading place survives reloading the app', restored !== null && Math.abs(restored - at) < 3, restored);
@@ -150,13 +150,13 @@ module.exports = [{
     const b = await t.open({ respond: responder() });
     await b.eval(`go('work'); return 1`); await waitFor(b, `document.querySelector('[data-wk="filter"][data-value="attention"]')`);
     await b.clickOn('.wk-filters [data-value="attention"]');
-    await b.send('Page.reload'); await sleep(3000); await b.eval(`go('work'); return 1`);
+    await b.send('Page.reload'); await b.settled(3000); await b.eval(`go('work'); return 1`);
     await waitFor(b, `document.querySelector('.wk-filters [data-value="attention"][aria-pressed="true"]')`);
     t.check('Needs you stays selected after a reload', true);
     await b.clickOn('.wk-filters [data-value="chats"]');
     await b.eval(`go('hub'); go('work'); return 1`); await sleep(300);
     t.check('With a chat stays selected after leaving and returning', await b.eval(`return !!document.querySelector('.wk-filters [data-value="chats"][aria-pressed="true"]')`));
-    await b.eval(`store('work-filter', 'removed-filter'); return 1`); await b.send('Page.reload'); await sleep(3000); await b.eval(`go('work'); return 1`);
+    await b.eval(`store('work-filter', 'removed-filter'); return 1`); await b.send('Page.reload'); await b.settled(3000); await b.eval(`go('work'); return 1`);
     await waitFor(b, `document.querySelector('.wk-filters [data-value="all"][aria-pressed="true"]')`);
     t.check('an obsolete saved filter safely opens All work', true);
   },
