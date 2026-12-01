@@ -561,7 +561,8 @@ module.exports = [
       await b.eval(`${tidy}; Look.reset(); return 1`);
       // Where the keyboard is, in a dialog.
       await b.eval(`await openSetup('health'); return 1`); await sleep(500);
-      await b.eval(`document.querySelector('#setupBody .toggle input[type=checkbox]').focus(); return 1`);
+      // (In the new layout's grouped Setup, the group with the preferences first: the rest are put away.)
+      await b.eval(`if (typeof setupGrouped === 'function' && setupGrouped()) setupShowSection('st-prefs'); [...document.querySelectorAll('#setupBody .toggle input[type=checkbox]')].find(x => x.getClientRects().length).focus(); return 1`);
       await b.key('Tab', 'Tab', 9); await sleep(120);
       const ring = await b.eval(`const el = document.activeElement, s = getComputedStyle(el); return { on: el.type, style: s.outlineStyle, width: parseFloat(s.outlineWidth) }`);
       t.check('a checkbox in a dialog shows when it has the keyboard', ring.on === 'checkbox' && ring.style !== 'none' && ring.width >= 2, ring);

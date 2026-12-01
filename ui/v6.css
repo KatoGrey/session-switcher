@@ -737,3 +737,19 @@
 }
 :root.v6:not([data-family])[data-mode="light"] .v6-canvas i:nth-child(-n+4) { opacity: .7; }
 :root.v6:not([data-family])[data-mode="light"] .v6-canvas .v6-need { background: radial-gradient(closest-side, color-mix(in srgb, var(--needs, var(--gilt, #b8860b)) 13%, transparent), transparent); }
+/* Home's header says your account only when there's something to know (the sidebar shows it the rest of the time),
+   and the bar of the page's sections floats under the box to start the next thing, staying at the top as you scroll:
+   a small glass bar, the section you're in lit. */
+:root.v6:not([data-family]) .hero .hero-say:not(.warn) { display: none; }
+:root.v6:not([data-family]) .hero { padding-top: 24px; }
+:root.v6:not([data-family]) .hub-jump { top: 10px; width: max-content; max-width: 100%; margin: -16px 0 22px; padding: 4px; gap: 2px; border: 0; border-radius: 999px;
+  background: color-mix(in srgb, var(--v6-sheet) 80%, transparent); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 10px 26px -14px rgb(0 0 0 / .55); }
+:root.v6:not([data-family]) .hj { border-radius: 999px; padding: 6px 12px; font: 560 12.5px/1.2 var(--f-ui); color: var(--ash); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
+:root.v6:not([data-family]) .hj:hover { background: var(--v6-hover); color: var(--parch); }
+:root.v6:not([data-family]) .hj[aria-current="true"] { background: var(--v6-press); color: var(--parch); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+:root.v6:not([data-family]) .hj .count { font: 600 11px/1 var(--f-ui); opacity: .8; }
+:root.v6:not([data-family]) .hero { padding-top: 16px; }
+:root.v6:not([data-family]) .hero h1 em { margin-top: 8px; }
+/* A section you jump to lands below the floating bar. */
+:root.v6:not([data-family]) .sec[data-sec] { scroll-margin-top: 64px; }

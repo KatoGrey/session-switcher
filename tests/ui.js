@@ -3494,7 +3494,9 @@ module.exports = [
       await b.eval(`openSetup(); const t0 = Date.now(); while (!document.querySelector('.checks li') && Date.now() - t0 < 20000) await new Promise(r => setTimeout(r, 200)); return Date.now() - t0`);
       const st = await b.eval(`const ids = [...document.querySelectorAll('.setup-toc a')].map(a => a.getAttribute('href')); return { ids, missing: ids.filter(h => !document.querySelector(h)), checks: document.querySelectorAll('.checks li').length, quit: document.querySelector('[data-fix="quit"]')?.className || '' }`);
       t.check('Setup runs its checks', st.checks >= 3, st);
-      t.check('Setup quick links all lead somewhere', st.ids.length >= 5 && !st.missing.length, st);
+      // (The new layout's grouped Setup has a tab per group instead: each must have something under it.)
+      const tabs = await b.eval(`const k = [...document.querySelectorAll('[data-sg-tab]')].map(x => x.dataset.sgTab); return { k, empty: k.filter(g => !document.querySelector('[data-sg="' + g + '"]')) }`);
+      t.check('Setup quick links all lead somewhere', (st.ids.length >= 5 && !st.missing.length) || (tabs.k.length >= 4 && !tabs.empty.length), { st, tabs });
       t.check('Quit looks dangerous', /danger/.test(st.quit), st);
       await t.shot(b, 'setup');
       await b.eval(`document.getElementById('setup').close(); openPalette('setup'); return 1`); await sleep(500);
