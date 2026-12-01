@@ -777,3 +777,16 @@
 /* Your day at a glance in Home's narrow column: just the first and last times under the strips, so they don't pile up. */
 :root.v6:not([data-family]) .v6-side .td-ticks span:not(:first-child):not(:last-child) { display: none; }
 :root.v6:not([data-family]) .v6-side .td-ticks span:last-child { left: auto !important; right: 0; }
+/* A project's page: under its banner, this week on one line and where it lives on a quieter one beneath, with its
+   folder's buttons as small pills on the right. */
+@media (min-width:981px) {
+  :root.v6:not([data-family]) .wp-sub { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brief tools" "where tools"; gap: 6px 24px; align-items: center; margin-top: 14px; }
+  :root.v6:not([data-family]) .wp-sub .wp-brief { grid-area: brief; margin: 0; font: 520 14px/1.45 var(--f-ui); color: var(--parch-2); }
+  :root.v6:not([data-family]) .wp-sub .wp-brief .eyebrow { font: 650 12.5px var(--f-ui); color: var(--ash); margin-right: 4px; }
+  :root.v6:not([data-family]) .wp-sub .wp-where { grid-area: where; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
+  :root.v6:not([data-family]) .wp-sub .f-path { margin: 0; font: 450 12px/1.4 var(--f-mono); color: var(--ash-2); }
+  :root.v6:not([data-family]) .wp-sub .f-meta { margin: 0; font: 450 12.5px/1.4 var(--f-ui); color: var(--ash); }
+  :root.v6:not([data-family]) .wp-sub .wp-tools { grid-area: tools; gap: 6px; align-self: center; }
+  :root.v6:not([data-family]) .wp-sub .wp-tools .btn { border-radius: 999px; padding: 6px 13px; border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi); font: 560 12.5px var(--f-ui); }
+  :root.v6:not([data-family]) .wp-sub .wp-tools .btn:hover { border-color: var(--v6-line-3); background: var(--vellum-2); }
+}
