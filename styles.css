@@ -4127,6 +4127,11 @@ body.from-cache .pulse::after{content:'';position:absolute;inset:-2px;border-rad
 .gm-st.ok{color:var(--parch-2)}
 .gm-st.bad{color:var(--ember)}
 /* ---------- Gemini (violet, beside Claude's crimson and Codex's blue) ---------- */
+:root{--cursor:#87bbaa;--cursor-ink:#b4e3d2}
+html[data-mode="light"]{--cursor:#417966;--cursor-ink:#315d51}
+.tag.cursor,.nav-h.cursor{color:var(--cursor-ink)}
+.nav-h.cursor .pmark,.td-b.cursor{background:var(--cursor)}
+.tg-row.cursor[aria-checked="true"]::before{background:var(--cursor);border-color:var(--cursor)}
 :root{--gemini:rgb(195 138 224);--gemini-ink:rgb(220 186 240);--gemini-soft:rgb(195 138 224 / .16)}
 .nav-h.gemini .pmark{background:var(--gemini);box-shadow:0 0 8px rgb(195 138 224 / .55)}
 .nav-i.gemini .glyph{color:var(--gemini)}

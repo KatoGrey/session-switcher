@@ -41,7 +41,7 @@ async function openSubagents() {
 const saOpts = (list, cur, first) => `${first ? `<option value="">${esc(first)}</option>` : ''}${list.map(o => `<option value="${esc(o.value)}"${o.value === cur ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}`;
 const saModels = (cur, first) => saOpts(Subs.data.models.filter(m => !(first && m.value === 'inherit')), cur, first);
 const effortWord = e => (e === 'xhigh' ? 'Extra high' : e[0].toUpperCase() + e.slice(1));
-const saEfforts = (cur, first, engine = 'claude') => saOpts((engine === 'codex' ? Subs.data.codexEfforts || Subs.data.efforts : Subs.data.efforts).map(e => ({ value: e, label: effortWord(e) })), cur, first);
+const saEfforts = (cur, first, engine = 'claude') => saOpts((engine === 'cursor' ? [] : engine === 'codex' ? Subs.data.codexEfforts || Subs.data.efforts : Subs.data.efforts).map(e => ({ value: e, label: effortWord(e) })), cur, first);
 // Codex's or Gemini's models ('' is the assistant's own default); one saved that the list doesn't have stays choosable.
 function saEngineModels(engine, cur) {
   const list = ((Subs.models || {})[engine] || {}).models || [];
@@ -63,7 +63,7 @@ function subsRender() {
         <label><span>Effort</span><select data-f="effort">${saEfforts(a.effort, 'Model’s default', a.engine)}</select></label>
         <label><span>Tools</span><select data-f="tools"><option value="all"${a.tools !== 'read' ? ' selected' : ''}>Can change files</option><option value="read"${a.tools === 'read' ? ' selected' : ''}>Reads only</option></select></label>
         <button type="button" class="icon sa-remove" data-sa="remove" data-i="${i}" aria-label="Remove ${esc(a.name || 'this subagent')}" title="Remove">✕</button></div>
-      ${a.engine === 'codex' ? '<p class="sa-how">In Claude chats it hands the job to Codex and brings back the answer. In Codex chats it’s one of Codex’s own subagents.</p>' : a.engine === 'gemini' ? '<p class="sa-how">In Claude chats it hands the job to Gemini (Antigravity) and brings back the answer. Gemini chats have no subagents of their own.</p>' : ''}
+      ${a.engine === 'cursor' ? '<p class="sa-how">Claude sends this task to the primary Cursor account. Read-only helpers use Ask mode. File changes require a matching permission in Cursor.</p>' : a.engine === 'codex' ? '<p class="sa-how">In Claude chats it hands the job to Codex and brings back the answer. In Codex chats it’s one of Codex’s own subagents.</p>' : a.engine === 'gemini' ? '<p class="sa-how">In Claude chats it hands the job to Gemini (Antigravity) and brings back the answer. Gemini chats have no subagents of their own.</p>' : ''}
       <label class="sa-what"><span>What it’s for <small>(the chat picks a subagent by this)</small></span><textarea data-f="description" rows="2" maxlength="600" placeholder="Fast look-ups across the code…">${esc(a.description)}</textarea></label>
       <details class="sa-more"${a.fresh ? ' open' : ''}><summary>Its instructions</summary><textarea data-f="prompt" rows="3" maxlength="4000" placeholder="What it should do, and what it must not.">${esc(a.prompt || '')}</textarea></details></li>`;
   body.innerHTML = `<p class="sa-intro">When a chat hands part of a job to a subagent (a search, a review, a check), it runs on the assistant, model and effort you set here. A quick model for look-ups and a strong one for reviews saves usage without losing quality, and a Codex or Gemini subagent gives a Claude chat a second opinion from another model family. New chats get these; open chats keep theirs until they restart.</p>

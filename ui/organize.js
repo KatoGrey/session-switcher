@@ -132,9 +132,9 @@ async function startSubSession(id, withBrief) {
     try { last = (await api(`/api/chat/last-reply?${new URLSearchParams({ id: s.id })}`)).text || ''; } catch (err) { toast(`Couldn’t read its last reply (${err.message}); the brief starts without it.`, 6000); }
     text = briefText(s, last);
   }
-  const prov = isCodex(s) ? 'codex' : isGemini(s) ? 'gemini' : 'claude';
+  const prov = provOf(s) === 'cursor' ? 'cursor' : isCodex(s) ? 'codex' : isGemini(s) ? 'gemini' : 'claude';
   const live = liveOf(s.id);
-  const acct = prov === 'claude' ? [live && live.accountId, s.lastOpened && s.lastOpened.account].find(x => x && S.accounts.some(a => a.id === x && canLaunch(a))) : null;
+  const acct = prov === 'cursor' ? s.accountId || null : prov === 'claude' ? [live && live.accountId, s.lastOpened && s.lastOpened.account].find(x => x && S.accounts.some(a => a.id === x && canLaunch(a))) : null;
   return ChatUI.open({ cwd: p.cwd, mode: 'new', provider: prov, accountId: acct || null, parent: s.id, initialText: text });
 }
 // Continue in a fresh chat: the open chat writes a handoff (goal, what's done, where it stands, next

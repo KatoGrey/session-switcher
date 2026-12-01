@@ -37,8 +37,8 @@ const Who = (() => {
   const listOf = prov => (models && models[prov]) || null;
   // Which list an account's models come from: an Ollama Codex account has its own (and no presets, which are the
   // ChatGPT family's); every other one, its assistant's.
-  const kindOf = (prov, account) => (prov === 'codex' && account && (codexAccts().find(x => x.id === account) || {}).kind === 'ollama' ? 'ollama' : prov);
-  const nameOf = prov => ({ claude: 'Claude', codex: 'Codex', ollama: 'Ollama', gemini: 'Gemini' }[prov] || prov);
+  const kindOf = (prov, account) => (prov === 'cursor' && account?.startsWith('cursor-') ? account : prov === 'codex' && account && (codexAccts().find(x => x.id === account) || {}).kind === 'ollama' ? 'ollama' : prov);
+  const nameOf = prov => ({ claude: 'Claude', codex: 'Codex', ollama: 'Ollama', cursor: 'Cursor', gemini: 'Gemini' }[prov] || prov);
 
   /* ---------- who ---------- */
   // The account with the most left, among those that can start, when that's known for two or more.
@@ -60,7 +60,7 @@ const Who = (() => {
   // 'codex:room' or 'gemini'; short is the label without the assistant's name. auto: offer "most room". providers:
   // which assistants this place can use. later: the work waits to start (a queued task), so "most room" is on offer
   // even before usage is known (with nobody signed in yet, Claude's waits for a sign-in).
-  function options({ auto = true, providers = ['claude', 'codex', 'gemini'], later = false } = {}) {
+  function options({ auto = true, providers = ['claude', 'codex', 'gemini', 'cursor'], later = false } = {}) {
     const out = [];
     if (providers.includes('claude')) {
       const room = auto ? roomiest() : null;
@@ -78,6 +78,9 @@ const Who = (() => {
         const ok = S.codex.installed !== false && !!x.signedIn, use = usageLine(x.id, { short: true }), short = `${x.name || 'Codex'}${use ? ` · ${use}` : ''}`;
         out.push({ value: `codex:${x.id}`, provider: 'codex', account: x.id, label: all.length > 1 ? `Codex · ${short}` : 'Codex', short, ok, why: ok ? '' : S.codex.installed === false ? 'Install Codex first (Setup → Assistants)' : 'Sign in to Codex first' });
       }
+    }
+    if (providers.includes('cursor') && S.cursor?.enabled) {
+      for (const a of S.cursor.accounts) out.push({ value: 'cursor:' + a.id, provider: 'cursor', account: a.id, label: a.id === 'cursor' ? 'Cursor' : 'Cursor · ' + a.name, short: a.name, ok: !!a.signedIn, why: a.error || 'Sign in to Cursor in Setup' });
     }
     if (providers.includes('gemini') && S.gemini && S.gemini.enabled) {
       const ok = geminiReady();

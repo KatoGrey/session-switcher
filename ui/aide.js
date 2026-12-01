@@ -34,7 +34,7 @@ function aideTile(g, size = 30) {
   let h = 0; for (const ch of g.name) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return `<span class="ai-tile" style="--s:${size}px;--h:${h}" aria-hidden="true">${esc(g.name.trim().charAt(0).toUpperCase())}</span>`;
 }
-const aideProvName = p => ({ codex: 'Codex', gemini: 'Gemini' }[p] || 'Claude');
+const aideProvName = p => ({ codex: 'Codex', cursor: 'Cursor', gemini: 'Gemini' }[p] || 'Claude');
 
 /* ---------- in the sidebar and on the hub ---------- */
 function aideNav() {
@@ -270,7 +270,7 @@ const aideAsk = (what, v) => (window.desktop && window.desktop.aide ? window.des
    the others); the rest are under More. Another model of the same assistant carries on the same
    conversation; another assistant opens its own chat in the same group, what you've written coming along. */
 const EFFORT_NAME = { minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max', ultra: 'Ultra' };
-const aideSplitWho = who => { const m = /^(claude|codex|gemini)(?::(.*))?$/.exec(String(who || '')); return m ? { provider: m[1], model: m[2] || null } : { provider: 'claude', model: 'opus' }; };
+const aideSplitWho = who => { const m = /^(claude|codex|gemini|cursor)(?::(.*))?$/.exec(String(who || '')); return m ? { provider: m[1], model: m[2] || null } : { provider: 'claude', model: 'opus' }; };
 const aideAssistant = p => ((S.aide && S.aide.assistants) || []).find(a => a.provider === p) || null;
 // The model a choice stands for: when it names none, its assistant's usual one.
 function aideModelOf(provider, model) {

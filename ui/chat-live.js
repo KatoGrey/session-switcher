@@ -340,7 +340,7 @@ function handleEvent(ev, src) {
       stepsStop(lastTurnOf(C.provider));   // its steps' clocks stop with it
       // The Codex helper may still be running and waiting on you; keep its cards.
       for (const card of $c('cPending').querySelectorAll('.perm')) if (card._src !== 'comp') card.remove();
-      const tool = { codex: 'Codex', gemini: 'Gemini' }[C.provider] || 'Claude Code';
+      const tool = { codex: 'Codex', cursor: 'Cursor', gemini: 'Gemini' }[C.provider] || 'Claude Code';
       const why = ev.stopped ? 'This chat was stopped.' : ev.code ? `${tool} stopped unexpectedly.` : `${tool} finished and closed this chat.`;
       withStick(() => feed.insertAdjacentHTML('beforeend', `<div class="ended"><p><b>${why}</b> Your conversation is saved; start it again to keep going.</p>${ev.detail ? `<pre class="t-out err">${esc(ev.detail)}</pre>` : ''}<button type="button" class="btn prime" data-c="restart">Start again</button></div>`));
       toBottom();
@@ -505,7 +505,7 @@ function setTarget(t, focus = true) {
   const mate = PROV_NAME[partnerProv()];
   const ks = groupKinds(), A = PROV_NAME[ks[0]], B = PROV_NAME[ks[1]];
   const name = C.target === 'both' ? sayAnd(ks) : C.target === 'plan' ? `${A} and ${B}` : PROV_NAME[provFor(C.target)];
-  $c('cText').placeholder = C.target === 'comp' ? ({ Codex: 'Ask Codex… an image, a quick test, a second opinion', Gemini: 'Ask Gemini… a draft, a picture read, a second opinion' }[mate] || 'Ask Claude… a plan, a review, a second opinion')
+  $c('cText').placeholder = C.target === 'comp' ? ({ Codex: 'Ask Codex… an image, a quick test, a second opinion', Cursor: 'Ask Cursor…', Gemini: 'Ask Gemini… a draft, a picture read, a second opinion' }[mate] || 'Ask Claude… a plan, a review, a second opinion')
     : C.target === 'both' && groupHow() === 'parallel' ? `At the same time: say who does what, like “${A}: the code. ${B}: the images.”…`
     : C.target === 'both' ? `Write to ${name}: ${A} answers, then ${ks.slice(1).map(k => PROV_NAME[k]).join(', then ')}, each building on the last…`
     : C.target === 'plan' ? `Plan first: what should be done? ${A} drafts a plan, ${B} checks it, then you pick who builds…` : `Write to ${name}…`;
@@ -752,7 +752,7 @@ function crewKinds({ inChat = false } = {}) {
   for (const k of C.crewKinds || []) add(k);
   if (inChat) { if (!out.length && C.comp) add(C.comp.provider); if (!out.length) add(partnerProv()); return out; }
   add(partnerProv());
-  for (const k of ['claude', 'codex', 'gemini']) if (kindReady(k)) add(k);
+  for (const k of ['claude', 'codex', 'gemini', 'cursor']) if (kindReady(k)) add(k);
   return out.filter(k => kindReady(k) || (C.comps[k] && !C.comps[k].ended));
 }
 // Runs f as if `kind` were the partner in view (its pill, its events, its model picker): the partner

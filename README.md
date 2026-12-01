@@ -1,6 +1,6 @@
 # Session Switcher
 
-Session Switcher lists every Claude Code chat on this computer (Windows or Mac), and your Codex chats too. You can resume any Claude chat as whichever of your Claude accounts you choose, and each account is locked to the email and plan it should use. The hub shows which chats are working, which are waiting on you, and how much of each plan's usage is left.
+Session Switcher brings Claude Code, Codex, Gemini, and Cursor Agent chats into one workspace on Windows or Mac. You can resume any Claude chat as whichever of your Claude accounts you choose, and each account is locked to the email and plan it should use. The hub shows which chats are working, which are waiting on you, and how much of each plan's usage is left.
 
 ## What you need
 
@@ -8,6 +8,17 @@ Session Switcher lists every Claude Code chat on this computer (Windows or Mac),
 - Node.js (LTS), from https://nodejs.org (on a Mac, `brew install node` works too).
 - Claude Code, signed in at least once. Setup can install or update it for you.
 - Optional: Codex (OpenAI's coding agent) and a ChatGPT plan. Setup can install it too.
+
+## Use your Cursor subscription
+
+1. In **Setup → Assistants → Cursor**, turn on **Use Cursor Agent**. Choose **Install Cursor Agent** if prompted, then **Sign in with Cursor** and **Check**. The email shown here is the account that will run your chats.
+2. Choose a project, open **New chat**, and select **Cursor**. Choose a model from the CLI catalog or leave the default. **Ask** explores the project read-only, **Plan** proposes the work, and **Agent** can make changes. Agent creates and edits files without asking, including outside the project folder. It asks before deleting a file or running a command that is not on your Cursor allowlist. Those approvals appear in the chat and on the hub. **Full access** never asks: edits, deletes, commands, MCP tools and web searches all run, except what your own Cursor deny list blocks. New Cursor chats start in Full access if new Claude chats start in Skip all checks, otherwise in Agent. Change it in **Setup → New Cursor chats start in**. Cursor subagents always run without asking, because nobody is there to answer; a reading-only one also runs in Ask mode, which is an instruction to Cursor and not a sandbox.
+3. Open **Rules and tools → Tools**, or type `/mcp` in a Cursor chat. Cursor reads your user `~/.cursor/mcp.json` and the project’s `.cursor/mcp.json`. Approve a server or sign in to it here, then reopen the chat. Cursor needs this approval once for each project server, even with Full access. Project rules in `.cursor/rules`, `AGENTS.md`, and `CLAUDE.md` apply when Cursor runs in that folder.
+4. Cursor chats run inside Switcher. To use editor features such as Tab completion on the same files, open the project’s menu and choose **Open project in Cursor editor**.
+
+For another account, add an account ID in Setup. For example, `work` uses the environment variable `SWITCHER_CURSOR_WORK_KEY` for that account’s personal Cursor API key. Set it for the user who runs Switcher, restart the app, then choose **Check**. Each saved conversation stays attached to its original Cursor identity.
+
+Cursor applies the usage allowance and billing settings of the account you select. The Cursor account card links to its usage dashboard. Personal and project MCP servers work over ACP. Cursor’s dashboard-only team MCP servers require a different surface. [Cursor CLI](https://cursor.com/docs/cli/overview) · [Authentication](https://cursor.com/docs/cli/reference/authentication) · [ACP and MCP support](https://cursor.com/docs/cli/acp)
 
 ## Install the app (recommended)
 

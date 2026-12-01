@@ -6,7 +6,7 @@
 async function loadRaces() { S.races = (await api('/api/races')).races || []; renderRaces(); }
 
 // Who races in this one (Claude and Codex in races from before there was a choice).
-const RACE_NAME = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
+const RACE_NAME = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', gemini: 'Gemini' };
 const racersOf = r => (r.who && r.who.length ? r.who : Object.keys(r.racers || {}).length ? Object.keys(r.racers) : ['claude', 'codex']).map(w => [w, RACE_NAME[w] || w]);
 // Both have changed something (so there's something to compare, or to pick from).
 const both = r => racersOf(r).every(([w]) => ((r.racers[w] || {}).files || []).length);
@@ -60,7 +60,7 @@ async function showRace(id) {
 }
 // A race needs two assistants: when there aren't, where to set up the next one (the first that isn't ready).
 function raceSetup() {
-  const claude = S.accounts.some(canLaunch), ready = [claude, codexReady(), geminiReady()].filter(Boolean).length;
+  const claude = S.accounts.some(canLaunch), ready = [claude, codexReady(), geminiReady(), cursorReady()].filter(Boolean).length;
   const say = `A race needs two assistants, and ${ready ? 'only one is' : 'none is'} ready yet.`;
   if (!claude) return { say: `${say} Sign in to Claude${ready ? '' : ', then set up Codex or Gemini too'}.`, label: 'Sign in to Claude', run: () => openSetupAt('st-health') };
   const say2 = `${say} Set up Codex or Gemini beside Claude.`;
@@ -95,6 +95,7 @@ function raceDialog() {
       const st = RaceRun[side.dataset.side];
       st[e.target.dataset.rcRun] = e.target.value;
       // A new model has its own efforts: back to its usual one.
+      if (e.target.dataset.rcRun === 'account') { st.model = ''; st.effort = ''; raceRunDraw(); }
       if (e.target.dataset.rcRun === 'model') { st.effort = ''; raceRunDraw(); }
       return undefined;
     }
@@ -136,8 +137,8 @@ function raceMode(m) {
 }
 // The pairs that can race now: any two of the assistants that are set up.
 function racePairs() {
-  const ok = { claude: S.accounts.some(canLaunch), codex: codexReady(), gemini: geminiReady() };
-  return [['claude', 'codex'], ['claude', 'gemini'], ['codex', 'gemini']].filter(([a, b]) => ok[a] && ok[b]);
+  const ok = { claude: S.accounts.some(canLaunch), codex: codexReady(), gemini: geminiReady(), cursor: cursorReady() };
+  return [['claude', 'codex'], ['claude', 'gemini'], ['codex', 'gemini'], ['claude', 'cursor'], ['codex', 'cursor'], ['gemini', 'cursor']].filter(([a, b]) => ok[a] && ok[b]);
 }
 function raceWho() {
   const d = raceDialog(), split = d.querySelector('[name="rcMode"]:checked').value === 'split';
@@ -159,18 +160,21 @@ function raceAccounts() {
 // open, so changing who races keeps what you picked for the one that stays.
 const RaceRun = {};
 // The list a side's models come from: Codex's side runs as the Codex account in use, which may be an Ollama one.
-const raceKind = w => Who.kindOf(w, w === 'codex' ? (S.codex && S.codex.id) : null);
+const raceKind = w => Who.kindOf(w, w === 'cursor' ? RaceRun.cursor?.account : w === 'codex' ? (S.codex && S.codex.id) : null);
 function raceRunDraw() {
   const box = $('rcRun'); if (!box) return;
   $('rcNote').hidden = true;   // (what it said was about the choice before)
   const was = box.contains(document.activeElement) ? document.activeElement.id : null;
   box.innerHTML = ($('rcWho').value || 'claude+codex').split('+').map(w => {
     const st = RaceRun[w] || (RaceRun[w] = { model: '', effort: '' }), name = RACE_NAME[w] || w;
+    const accounts = w === 'cursor' ? (S.cursor?.accounts || []).filter(a => a.signedIn) : [];
+    if (accounts.length && !accounts.some(a => a.id === st.account)) st.account = accounts[0].id;
+    const accountPicker = accounts.length > 1 ? '<label>Cursor account<select id="rcCursorAcct" data-rc-run="account">' + accounts.map(a => `<option value="${esc(a.id)}"${a.id === st.account ? ' selected' : ''}>${esc(a.name)}</option>`).join('') + '</select></label>' : '';
     const choices = Who.modelChoices(raceKind(w));
     if (!choices.some(c => c.value === st.model)) st.model = '';
     const efforts = Who.effortChoices(raceKind(w), st.model);
     if (!efforts.includes(st.effort)) st.effort = '';
-    return `<div class="rc-side" data-side="${esc(w)}"><label>${esc(name)}’s model<select id="rcModel-${esc(w)}" data-rc-run="model">${choices.map(c => `<option value="${esc(c.value)}"${c.value === st.model ? ' selected' : ''} title="${esc(c.title || '')}">${esc(c.label)}</option>`).join('')}</select></label>`
+    return `<div class="rc-side" data-side="${esc(w)}">${accountPicker}<label>${esc(name)}’s model<select id="rcModel-${esc(w)}" data-rc-run="model">${choices.map(c => `<option value="${esc(c.value)}"${c.value === st.model ? ' selected' : ''} title="${esc(c.title || '')}">${esc(c.label)}</option>`).join('')}</select></label>`
       + (efforts.length ? `<label>${esc(name)}’s effort<select id="rcEffort-${esc(w)}" data-rc-run="effort"><option value="">Its usual</option>${efforts.map(e => `<option value="${esc(e)}"${e === st.effort ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select></label>` : '')
       + '</div>';
   }).join('');
@@ -184,7 +188,8 @@ async function raceRuns(who) {
   for (const w of who) {
     const st = RaceRun[w] || {}, r = Who.runOf(raceKind(w), st.model, st.effort);
     if (r.preset) { $('rcNote').textContent = Who.presetMiss(raceKind(w), r.preset); $('rcNote').hidden = false; $(`rcModel-${w}`)?.focus(); return null; }
-    if (r.model) run[w] = r;
+    if (w === 'cursor' && st.account) r.account = st.account;
+    if (r.model || r.account) run[w] = r;
   }
   return run;
 }

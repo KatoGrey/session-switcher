@@ -18,6 +18,7 @@ const taskWaiting = t => (t.why === 'time' ? `Starts ${whenText(t.at)}`
   : t.why === 'room' ? 'Waiting for an account with room' : t.why === 'account' ? 'Waiting for a signed-in account' : 'Starting…');
 // Who it runs as: the account it started on or names, or whichever has room. (Codex names one only when there are several.)
 function taskWho(t) {
+  if (t.provider === 'cursor') return cursorAcct(t.accountId)?.name || 'Cursor';
   if (t.provider === 'gemini') return 'Gemini';
   if (t.provider === 'codex') return codexAccts().length < 2 ? 'Codex' : t.accountName ? `Codex as ${t.accountName}` : t.accountId === 'auto' ? 'Codex, whichever account has room' : `Codex as ${(codexAcct(t.accountId) || {}).name || t.accountId}`;
   return t.accountName || (t.accountId === 'auto' ? 'Claude, whichever account has room' : `Claude as ${(S.accounts.find(a => a.id === t.accountId) || {}).name || t.accountId}`);
@@ -80,7 +81,7 @@ function taskDialog() {
       if (pr) {
         $('tkText').value = fillPrompt(pr.text, p ? p.name : '');
         // A prompt written for Codex or Gemini: that assistant does it, if it can.
-        const who = pr.provider === 'codex' || pr.provider === 'gemini' ? Who.pickFor(pr.provider, { later: true }) : null;
+        const who = ['codex', 'gemini', 'cursor'].includes(pr.provider) ? Who.pickFor(pr.provider, { later: true }) : null;
         if (who) taskWhoMount({ who });
         taskNote();
       }
@@ -133,7 +134,7 @@ async function taskRunOf(el) {
 function taskNote() {
   const w = Who.read($('tkWho')) || { provider: 'claude', account: 'auto' }, who = w.provider;
   const any = (list, ok) => list.some(x => ok(x) && (w.account === 'auto' || x.id === w.account));
-  const ready = who === 'codex' ? any(codexAccts(), x => x.signedIn) : who === 'gemini' ? geminiReady() : any(S.accounts, canLaunch);
+  const ready = who === 'cursor' ? cursorReady() : who === 'codex' ? any(codexAccts(), x => x.signedIn) : who === 'gemini' ? geminiReady() : any(S.accounts, canLaunch);
   $('tkNote').hidden = ready;
   if (!ready) $('tkNote').innerHTML = `${who === 'claude' ? 'No Claude account is signed in yet, so it waits until one is.' : `${esc(PROV_NAME[who] || who)} isn’t signed in yet, so it waits until it is.`} <button type="button" class="linkish" data-tk="signin">Sign in</button>`;
 }

@@ -77,7 +77,7 @@ async function openLaterDialog(turn) {
   $('ltOwn').value = '';
   // Who does it and on what (the shared picker, pickwho.js): the reply's own assistant to begin with, as whichever of
   // its accounts has the most room when each one starts (or Claude, if that assistant can't start any now).
-  const prov = ['codex', 'gemini'].includes(turn.dataset.prov) ? turn.dataset.prov : 'claude';
+  const prov = ['codex', 'gemini', 'cursor'].includes(turn.dataset.prov) ? turn.dataset.prov : 'claude';
   Who.mount($('ltWho'), { value: { who: Who.pickFor(prov, { later: true }) }, later: true });
   d.querySelector('[name="ltWhen"][value="now"]').checked = true; $('ltAt').hidden = true;
   const soon = new Date(Date.now() + 3600e3); soon.setMinutes(0, 0, 0);

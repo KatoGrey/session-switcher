@@ -36,6 +36,7 @@ restart.json
 board.json
 keep-working.json
 gemini-chats.json
+cursor-chats/
 run.json
 switcher.log
 switcher.log.old

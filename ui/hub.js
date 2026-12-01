@@ -110,7 +110,7 @@ function navHtml() {
   const { focused, pinned: closedPins, active: open } = navLists();
   const active = open.filter(x => !isCommander(x.sessionId) && !isChatFocused(x.sessionId));
   const viewing = window.ChatUI && ChatUI.isOpen() && ChatUI.sessionId ? lowId(ChatUI.sessionId()) : null;
-  const provWord = c => ({ codex: ' · Codex', gemini: ' · Gemini', openclaw: ' · OpenClaw' })[provOf(c)] || '';
+  const provWord = c => ({ codex: ' · Codex', cursor: ' · Cursor', gemini: ' · Gemini', openclaw: ' · OpenClaw' })[provOf(c)] || '';
   const fold = (id, label, count, cls = '') => `<button class="nav-h prov ${cls} fold" data-fold="${id}" aria-expanded="${!S.navFold.has(id)}"><span class="pmark" aria-hidden="true"></span>${esc(label)}<span class="count">${count}</span><span class="fold-c" aria-hidden="true">▾</span></button>`;
   const provCls = c => (provOf(c) === 'claude' ? '' : provOf(c));
   // Open now: what each is doing, in words, one click from opening.
@@ -145,7 +145,7 @@ function navHtml() {
 // a click away, with a box to filter them. A row of buttons narrows it to one assistant's chats.
 function navProjectsHtml() {
   const all = S.projects.filter(p => p.cwd !== cmdrSet().cwd);
-  const n = { claude: 0, codex: 0, gemini: 0, openclaw: 0 };
+  const n = { claude: 0, codex: 0, gemini: 0, cursor: 0, openclaw: 0 };
   for (const p of all) for (const c of p.sessions) n[provOf(c)]++;
   const kinds = Object.keys(n).filter(k => n[k]);
   const f = kinds.includes(S.navProv) ? S.navProv : 'all';
@@ -168,7 +168,7 @@ function navProjectsHtml() {
     const count = inKind(p);
     return `<button class="nav-i nav-proj ${f === 'all' ? '' : f}" data-view="folder" data-cwd="${esc(p.cwd)}"${f === 'all' ? '' : ` data-prov="${f}"`} aria-current="${S.view === 'folder' && S.folder === p.cwd}" title="${esc(p.cwd)}${p.exists === false ? ' (this folder no longer exists)' : ''}">${crestHtml(p, 20, 'ni-crest')}<span class="ni-t">${esc(p.name)}${twin(p.name) && parentName(p.cwd) ? `<small>in ${esc(parentName(p.cwd))}</small>` : ''}</span>${live ? '<span class="live-dot" title="A chat here is open right now"></span>' : ''}${hasChats(p) ? `<span class="count">${count}<span class="sr"> chat${count === 1 ? '' : 's'}</span></span>` : '<span class="tag ghost">New</span>'}</button>`;
   };
-  const seg = kinds.length > 1 ? `<div class="nav-seg" role="group" aria-label="Show the projects with chats from">${[['all', 'All'], ...kinds.map(k => [k, { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', openclaw: 'OpenClaw' }[k]])].map(([v, l]) => `<button type="button" class="${v}" data-navprov="${v}" aria-pressed="${f === v}">${l}</button>`).join('')}</div>` : '';
+  const seg = kinds.length > 1 ? `<div class="nav-seg" role="group" aria-label="Show the projects with chats from">${[['all', 'All'], ...kinds.map(k => [k, { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', gemini: 'Gemini', openclaw: 'OpenClaw' }[k]])].map(([v, l]) => `<button type="button" class="${v}" data-navprov="${v}" aria-pressed="${f === v}">${l}</button>`).join('')}</div>` : '';
   const head = `<div class="nav-hrow">${`<button class="nav-h prov projects fold" data-fold="projects" aria-expanded="${!S.navFold.has('projects')}"><span class="pmark" aria-hidden="true"></span>${esc(voice('Your projects'))}<span class="count">${all.length}</span><span class="fold-c" aria-hidden="true">▾</span></button>`}<button class="nav-add" data-view="newproject" title="New project" aria-label="New project">+</button></div>`;
   if (S.navFold.has('projects')) return head;
   const box = wide && all.length > 8 ? `<label class="nav-q"><span class="sr">Filter projects</span><input type="search" id="navQ" placeholder="Filter projects" autocomplete="off" spellcheck="false" value="${esc(S.navQ)}"></label>` : '';
@@ -186,13 +186,13 @@ function navSagaHtml() {
   const item = (x, prov) => {
     const live = x.list.some(c => isRunning(c.id) || liveOf(c.id));
     const here = S.projects.find(q => q.cwd === x.p.cwd)?.sessions || [];
-    const firstProv = ['claude', 'codex', 'gemini', 'openclaw'].find(v => here.some(c => provOf(c) === v)) || 'claude';
+    const firstProv = ['claude', 'codex', 'gemini', 'cursor', 'openclaw'].find(v => here.some(c => provOf(c) === v)) || 'claude';
     const cur = S.view === 'folder' && S.folder === x.p.cwd && (S.prov ? S.prov === prov : !S.pins.has(x.p.cwd) && prov === firstProv);
     return `<button class="nav-i ${prov}" data-view="folder" data-cwd="${esc(x.p.cwd)}" data-prov="${prov}" aria-current="${cur}">
       ${crestHtml(x.p, 20, 'ni-crest')}<span class="ni-t">${esc(x.p.name)}</span>
       ${live ? '<span class="live-dot" title="A chat here is open right now"></span>' : ''}<span class="count">${x.list.length}</span></button>`;
   };
-  const claude = group('claude'), codexF = group('codex'), gemF = group('gemini'), ocF = group('openclaw');
+  const claude = group('claude'), codexF = group('codex'), gemF = group('gemini'), cuF = group('cursor'), ocF = group('openclaw');
   // Pinned: projects and favorite chats, at the top.
   const pinnedP = [...S.pins].map(cwd => S.projects.find(p => p.cwd === cwd)).filter(Boolean);
   const pinnedC = [...S.favs].filter(id => !isChatFocused(id)).map(id => sessionById(id)).filter(([s2]) => s2);
@@ -202,7 +202,7 @@ function navSagaHtml() {
     ${S.navFold.has('pinned') ? '' : pinnedP.map(p => `<button class="nav-i pin" data-view="folder" data-cwd="${esc(p.cwd)}" aria-current="${S.view === 'folder' && S.folder === p.cwd && !S.prov}"><span class="glyph" aria-hidden="true">★</span><span class="ni-t">${esc(p.name)}</span>${p.sessions.some(c => isRunning(c.id) || liveOf(c.id)) ? '<span class="live-dot"></span>' : ''}<span class="count">${p.sessions.length}</span></button>`).join('')
       + pinnedC.map(([c, p]) => `<button class="nav-i nav-chat ${provOf(c) === 'claude' ? '' : provOf(c)}" data-navchat="${esc(c.id)}" title="${esc(c.title)} · ${esc(p.name)}" aria-current="${!!(window.ChatUI && ChatUI.isOpen() && ChatUI.sessionId && ChatUI.sessionId() === c.id)}"><span class="glyph" aria-hidden="true">❝</span><span class="ni-t"><span class="nc-t">${esc(c.title)}</span><small>${esc(p.name)}${isCodex(c) ? ' · Codex' : isOpenClaw(c) ? ' · OpenClaw' : ''}</small></span>${chatDot(c.id)}</button>`).join('')}` : '';
   // Recent: your latest chats, any assistant, a click away (every one on the Recent chats page).
-  const provName = c => ({ codex: ' · Codex', gemini: ' · Gemini', openclaw: ' · OpenClaw' })[provOf(c)] || '';
+  const provName = c => ({ codex: ' · Codex', cursor: ' · Cursor', gemini: ' · Gemini', openclaw: ' · OpenClaw' })[provOf(c)] || '';
   const recentC = allSessions().filter(([c, p]) => !isChatFocused(c.id) && p.cwd !== cmdrSet().cwd).sort((x, y) => y[0].updated - x[0].updated).slice(0, 6);
   const recentHtml = recentC.length ? `${fold('recent', 'Recent', recentC.length, 'recent')}
     ${S.navFold.has('recent') ? '' : recentC.map(([c, p]) => `<button class="nav-i nav-chat ${provOf(c) === 'claude' ? '' : provOf(c)}" data-navchat="${esc(c.id)}" title="${esc(c.title)} · ${esc(p.name)}" aria-current="${!!(window.ChatUI && ChatUI.isOpen() && ChatUI.sessionId && ChatUI.sessionId() === c.id)}"><span class="glyph" aria-hidden="true">❝</span><span class="ni-t"><span class="nc-t">${esc(c.title)}</span><small>${esc(p.name)} · ${esc(agoL(c.updated))}${provName(c)}</small></span>${chatDot(c.id)}</button>`).join('')
@@ -235,6 +235,7 @@ function navSagaHtml() {
     ${S.navFold.has('claude') ? '' : claude.length ? claude.map(x => item(x, 'claude')).join('') : '<p class="nav-empty">No Claude Code chats yet.</p>'}
     ${showCodex ? `${fold('codex', 'Codex', nCodex, 'codex')}
     ${S.navFold.has('codex') ? '' : codexF.length ? codexF.map(x => item(x, 'codex')).join('') : `<p class="nav-empty">${codexReady() ? 'No Codex chats yet. Start one with “New Codex chat” on the Codex card.' : 'Sign in on the Codex card to use Codex here.'}</p>`}` : ''}
+    ${S.cursor?.enabled ? `${fold('cursor', 'Cursor', cuF.reduce((n, x) => n + x.list.length, 0), 'cursor')}${S.navFold.has('cursor') ? '' : cuF.map(x => item(x, 'cursor')).join('')}` : ''}
     ${showGemini ? `${fold('gemini', 'Gemini', nGem, 'gemini')}
     ${S.navFold.has('gemini') ? '' : gemF.length ? gemF.map(x => item(x, 'gemini')).join('') : `<p class="nav-empty">${geminiReady() ? 'No Gemini chats yet. Start one with “New Gemini chat” on a project.' : 'Finish setting up Gemini in Setup → Gemini.'}</p>`}` : ''}
     ${ocF.length ? `${fold('openclaw', 'OpenClaw', nOc, 'openclaw')}
@@ -777,6 +778,12 @@ function codexAcctCard(c) {
     : `<button class="btn sm" data-act="codex-new" ${da} aria-haspopup="menu" aria-expanded="false">New ${ollama ? 'Ollama' : 'Codex'} chat</button>`;
   return acctCard({ key: `cx:${c.id}`, id: c.id, name: c.name || 'Codex', sub, on, action, tag: on ? '<span class="tag gold">new Codex chats</span>' : '', body: `${acctWins(c.id, ollama ? 'Through Ollama, on this computer.' : c.signedIn ? null : 'Sign in to see its usage and reset times.')}${codexLinkTrouble(c)}`, more: () => codexCard(c) });
 }
+function cursorAccountCard(a) {
+  const sub = a.email || (a.signedIn ? 'Signed in' : 'Sign in to Cursor');
+  const action = '<button type="button" class="btn sm" data-act="cursor-setup">Cursor settings</button>';
+  const body = '<p class="aw-none"><a href="https://cursor.com/dashboard" target="_blank" rel="noopener noreferrer">View usage in Cursor</a></p>';
+  return acctCard({ key: a.id, id: a.id, name: a.name, sub, action, body, more: () => `<p>${esc(a.error || a.version || sub)}</p>` });
+}
 function geminiAcct() {
   const L = geminiLimits(), ready = geminiReady(), d = ready ? geminiUsage() : null;
   const out = L.length ? `<ul class="aw-out">${L.map(l => `<li>${esc(geminiOut(l))}</li>`).join('')}</ul>` : '';
@@ -939,13 +946,13 @@ function codexMenu(anchor) {
 // opts.pick: a tick to select it (true or false: ticked or not), opts.state: { k, word } what it's doing (ui/headless.js).
 function rowHtml(s, folderName, hit, opts = {}) {
   const a = current(); const cx = isCodex(s), oc = isOpenClaw(s), gm = isGemini(s);
-  const ok = oc || (cx ? codexReady() : gm ? geminiReady() : canLaunch(a));
-  const why = gm ? 'Sign in to Gemini first (Setup → Gemini)' : cx ? (S.codex && S.codex.installed === false ? 'Install Codex first (Setup)' : 'Sign in to Codex first') : !a.signedIn ? `Sign in to ${a.name} first` : !a.lock.ok ? (a.lockMessage || 'Not on its locked account') : '';
+  const ok = oc || (s.provider === 'cursor' ? !!cursorAcct(s.accountId)?.signedIn : cx ? codexReady() : gm ? geminiReady() : canLaunch(a));
+  const why = s.provider === 'cursor' ? 'Sign in to Cursor in Setup' : gm ? 'Sign in to Gemini first (Setup → Gemini)' : cx ? (S.codex && S.codex.installed === false ? 'Install Codex first (Setup)' : 'Sign in to Codex first') : !a.signedIn ? `Sign in to ${a.name} first` : !a.lock.ok ? (a.lockMessage || 'Not on its locked account') : '';
   const sub = oc ? s.preview || '' : s.lastPrompt ? `You last asked: ${s.lastPrompt}` : (s.title !== s.firstPrompt ? `Started with: ${s.firstPrompt}` : '');
   const live = liveOf(s.id);
   const run = !live && isRunning(s.id);
   const ocLive = oc && s.status === 'running' && !live;
-  const flags = (isFav(s.id) ? '<span class="r-fav" title="Pinned to the sidebar">★</span>' : '') + (s.desktop && s.desktop.archived ? '<span class="tag ghost" title="Archived in the Claude desktop app">Archived</span>' : '') + (parentOfChat(s.id) ? '<span class="tag ghost" title="Started from another chat">Sub-session</span>' : '') + (cx ? '<span class="tag codex">Codex</span>' : '')
+  const flags = (isFav(s.id) ? '<span class="r-fav" title="Pinned to the sidebar">★</span>' : '') + (s.desktop && s.desktop.archived ? '<span class="tag ghost" title="Archived in the Claude desktop app">Archived</span>' : '') + (parentOfChat(s.id) ? '<span class="tag ghost" title="Started from another chat">Sub-session</span>' : '') + (cx ? '<span class="tag codex">Codex</span>' : s.provider === 'cursor' ? '<span class="tag cursor">Cursor</span>' : '')
     + (s.partner ? `<span class="tag line pair" title="${PROV_NAME[s.partner.provider]} works in this chat too">with ${PROV_NAME[s.partner.provider]}</span>` : '')
     + (live && window.keepTag ? keepTag(s.id) : '')
     + (oc ? `<span class="tag openclaw" title="An OpenClaw agent’s session, readable and writable here">OpenClaw · ${esc(s.agentName || 'Agent')}</span>` : '')
@@ -955,7 +962,7 @@ function rowHtml(s, folderName, hit, opts = {}) {
   const primary = oc ? `<button class="btn sm" data-chat="${esc(s.id)}" title="Read this session here; it carries on in OpenClaw">Read</button>`
     : live ? `<button class="btn sm" data-chat="${esc(s.id)}" title="Back to this chat (it’s open)">Open</button>`
     : run ? `<button class="btn sm" data-watch="${esc(s.id)}" title="Read it live here while it runs in its terminal">Watch</button>`
-    : inApp() ? `<button class="btn sm" data-chat="${esc(s.id)}" ${ok ? '' : `disabled title="${esc(why)}"`}>Open</button>`
+    : opensHere(s) ? `<button class="btn sm" data-chat="${esc(s.id)}" ${ok ? '' : `disabled title="${esc(why)}"`}>Open</button>`
     : `<button class="btn sm" data-open="${esc(s.id)}" ${ok ? '' : `disabled title="${esc(why)}"`}>Resume</button>`;
   const opened = s.lastOpened ? `<span class="r-as" style="--ring:${ringById(s.lastOpened.account)}" title="Last opened from here as ${esc(s.lastOpened.accountName)}, ${esc(agoL(s.lastOpened.at))}"><i></i>as ${esc(s.lastOpened.accountName)}</span>` : '';
   const tick = typeof opts.pick === 'boolean' ? `<label class="r-pick"><input type="checkbox" data-hpick="${esc(s.id)}" ${opts.pick ? 'checked' : ''}><span class="sr">Select ${esc(s.title)}</span></label>` : '';
@@ -1025,7 +1032,7 @@ function reopenHtml() {
   const n = list.length;
   return `<section class="reopen" aria-label="Chats from last time"><span class="glyph" aria-hidden="true">↻</span><div class="ro-in">
     <p><b>Pick up where you left off.</b> When Session Switcher closed, ${n === 1 ? 'this chat was' : `these ${n} chats were`} open in its window:</p>
-    <ul>${list.slice(0, 8).map(c => `<li>${esc(c.title || 'A chat')}<small>${esc([c.folder, { codex: 'Codex', gemini: 'Gemini' }[c.provider] || c.accountName].filter(Boolean).join(' · '))}</small></li>`).join('')}${n > 8 ? `<li><small>and ${n - 8} more</small></li>` : ''}</ul>
+    <ul>${list.slice(0, 8).map(c => `<li>${esc(c.title || 'A chat')}<small>${esc([c.folder, { codex: 'Codex', cursor: 'Cursor', gemini: 'Gemini' }[c.provider] || c.accountName].filter(Boolean).join(' · '))}</small></li>`).join('')}${n > 8 ? `<li><small>and ${n - 8} more</small></li>` : ''}</ul>
     <div class="ro-b"><button class="btn prime" data-act="reopen">Reopen ${n === 1 ? 'it' : 'them'}</button><button class="btn quiet" data-act="reopen-no">Not now</button></div></div></section>`;
 }
 async function reopenChats(yes) {

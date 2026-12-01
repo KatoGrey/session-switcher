@@ -190,7 +190,7 @@ const sse = events => events.map(([ev, data, id]) => `${id ? `id: ${id}\n` : ''}
 // Every model each assistant offers, shaped for the picker the way the server does (lib/aide.js).
 const aideLib = require('../lib/aide');
 const AIDE_RAW = { claude: claudeModels, codex: [{ value: 'gpt-6.1-sol', label: 'GPT-6.1-Sol', description: 'Latest workhorse model for coding and everyday work.', isDefault: true, efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] }, ...codexModels.map(m => ({ ...m, isDefault: false }))], gemini: GEM_MODELS };
-const AIDE_ASSISTANTS = () => aideLib.PROVIDERS.map(p => ({ provider: p, name: aideLib.PROV_NAME[p], ok: true, models: aideLib.modelsFor(p, AIDE_RAW[p]) }));
+const AIDE_ASSISTANTS = () => Object.keys(AIDE_RAW).map(p => ({ provider: p, name: aideLib.PROV_NAME[p], ok: true, models: aideLib.modelsFor(p, AIDE_RAW[p]) }));
 // A Companion chat, as it says which model it's on.
 function aideChatModel(provider, model) {
   const ms = AIDE_RAW[provider], m = ms.find(x => x.value === model) || ms.find(x => x.isDefault) || ms.find(x => x.value === 'opus') || ms[0];

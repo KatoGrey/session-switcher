@@ -16,7 +16,7 @@ async function openDrawer(id, quiet) {
   catch (err) { if (seq === drawerSeq) d.innerHTML = `<div class="d-body"><p class="loading">${esc(err.message)}</p></div>`; return; }
   if (seq !== drawerSeq || S.drawerId !== id) return;
   const s = p.session, st = p.stats, a = current();
-  const prov = provOf(s), who = PROV_NAME[prov] || 'Claude', can = prov === 'codex' ? codexReady() : prov === 'gemini' ? geminiReady() : canLaunch(a);
+  const prov = provOf(s), who = PROV_NAME[prov] || 'Claude', can = prov === 'cursor' ? !!cursorAcct(s.accountId || 'cursor')?.signedIn : prov === 'codex' ? codexReady() : prov === 'gemini' ? geminiReady() : canLaunch(a);
   const scroller = d.querySelector('.d-body'); const keep = quiet && scroller ? scroller.scrollTop : null;
   const opened = s.lastOpened ? `Last opened from here as <b>${esc(s.lastOpened.accountName)}</b>, ${esc(agoL(s.lastOpened.at))}${s.lastOpened.mode === 'fork' ? ' (as a copy)' : s.lastOpened.mode === 'desktop' ? ' (in the desktop app)' : ''}.` : 'Not opened from Session Switcher yet.';
   const stat = (k, v) => (v ? `<div><dt>${k}</dt><dd title="${esc(v)}">${esc(v)}</dd></div>` : '');
@@ -29,8 +29,8 @@ async function openDrawer(id, quiet) {
       </div>
       <div class="d-actions">
         ${live ? `<button class="btn prime" data-chat="${esc(s.id)}">Return to this chat</button>` : p.running ? `<button class="btn prime" data-watch="${esc(s.id)}">Watch it live</button>` : `
-        <button class="btn ${inApp() ? 'prime' : ''}" data-chat="${esc(s.id)}" ${can && s.folderExists ? '' : 'disabled'}>${prov === 'claude' ? `Open as ${esc(a.name)}` : `Open in ${esc(who)}`}</button>
-        <button class="btn ${inApp() ? '' : 'prime'}" data-open="${esc(s.id)}" ${can && s.folderExists ? '' : 'disabled'}>Resume in a terminal</button>`}
+        <button class="btn ${opensHere(s) ? 'prime' : ''}" data-chat="${esc(s.id)}" ${can && s.folderExists ? '' : 'disabled'}>${prov === 'claude' ? `Open as ${esc(a.name)}` : `Open in ${esc(who)}`}</button>
+        ${prov === 'cursor' ? '' : `<button class="btn ${inApp() ? '' : 'prime'}" data-open="${esc(s.id)}" ${can && s.folderExists ? '' : 'disabled'}>Resume in a terminal</button>`}`}
         <button class="icon" data-more="${esc(s.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="More actions">${ICON.more}</button>
       </div>
     </div>
@@ -200,26 +200,27 @@ function codexChatItems(s) {
 const hlItems = id => (typeof headlessItem === 'function' ? headlessItem(id) : []);
 function codexChatMenu(anchor, s) { const items = codexChatItems(s); if (items && items.length) showMenu(anchor, [...items, ...hlItems(s.id), '-', ...keepItem(s.id), focusItem(s.id), favItem(s.id), ...orgItems(s.id)]); }
 // Gemini's: its own terminal, and no copies (Antigravity can't start one from an old conversation).
-function geminiChatItems(s) {
-  const ok = geminiReady(), why = 'Sign in to Gemini first (Setup → Gemini)';
+function agentChatItems(s) {
+  const cu = s.provider === 'cursor', name = cu ? 'Cursor' : 'Gemini';
+  const ok = cu ? cursorAcct(s.accountId)?.signedIn : geminiReady(), why = `Sign in to ${name} in Setup`;
   const live = liveOf(s.id);
   return [
-    live ? { label: 'Return to this chat', run: () => ChatUI.open({ sessionId: s.id }) } : { label: 'Open in the chat window', hint: 'Gemini', disabled: !ok, why, run: () => ChatUI.open({ sessionId: s.id }) },
-    { label: 'Resume in a terminal', hint: 'agy', disabled: !ok || !!live, why: live ? 'It’s open in the chat window' : why, run: () => resume(s.id, 'resume') },
+    live ? { label: 'Return to this chat', run: () => ChatUI.open({ sessionId: s.id }) } : { label: 'Open in the chat window', hint: name, disabled: !ok, why, run: () => ChatUI.open({ sessionId: s.id }) },
+    ...(cu ? [] : [{ label: 'Resume in a terminal', hint: 'agy', disabled: !ok || !!live, why: live ? 'It’s open in the chat window' : why, run: () => resume(s.id, 'resume') }]),
     ...(canPopOut() ? [{ glyph: '⧉', label: 'Open in a new window', hint: 'side by side with this one', disabled: !ok && !live, why, run: () => popOutChat(s.id) }] : []),
     ...(window.Split && Split.can() && ChatUI.isOpen() && !ChatUI.isViewing({ sessionId: s.id }) ? [{ glyph: '◫', label: 'Open beside this chat', hint: 'Ctrl+click in the side list', disabled: !ok && !live, why, run: () => openBeside({ sessionId: s.id }) }] : []),
     '-',
     { label: 'Show details and messages', run: () => openDrawer(s.id) },
     { label: 'Browse this chat’s folder', run: () => Viewer.open({ path: '.', session: s.id }) },
     { label: 'Rename chat', run: () => renameChat(s.id) },
-    { label: 'Copy terminal command', run: () => copyCommand(s.id) },
+    ...(cu ? [] : [{ label: 'Copy terminal command', run: () => copyCommand(s.id) }]),
     doneItem(s.id),
   ];
 }
 function chatItems(id) {
   const [s] = sessionById(id); if (!s) return [];
   if (isCodex(s)) return codexChatItems(s);
-  if (isGemini(s)) return geminiChatItems(s);
+  if (s.provider === 'cursor' || isGemini(s)) return agentChatItems(s);
   if (isOpenClaw(s)) return [
     { glyph: '❝', label: 'Read it here', hint: 'it carries on in OpenClaw; you can write to it here', run: () => ChatUI.open({ sessionId: id }) },
     '-', 
@@ -331,7 +332,7 @@ async function refreshUsage(id) {
 async function resume(id, mode = 'resume', force = false) {
   const a = current();
   const [s] = sessionById(id);
-  if (isOpenClaw(s)) return ChatUI.open({ sessionId: id });
+  if (isOpenClaw(s) || s?.provider === 'cursor') return ChatUI.open({ sessionId: id });
   if (mode === 'resume' && !force && s && s.active && !isRunning(id) &&
       !(await appConfirm('This chat changed in the last few minutes, so it may still be open somewhere, like the desktop app. Opening it twice can mix up its history.\n\nResume anyway?', { ok: 'Resume anyway' }))) return;
   try {

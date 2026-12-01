@@ -1,4 +1,14 @@
-# Accurate chat activity at startup
+# Cursor Agent in Session Switcher
+
+Turn on **Setup → Assistants → Cursor** and sign in with the Cursor account you use for development. Choose Cursor in **New chat** to work in a local project, select a model, and approve tools from the desktop or Lite.
+
+Use **Rules and tools → Tools** to manage Cursor MCP servers. The project menu can open the folder in the Cursor editor. Cursor is also available in shared chats, queued tasks, routines, races, and Companion.
+
+**Full access** runs Cursor without approval prompts. It’s the default when new Claude chats start in Skip all checks, and you can change it in Setup. Cursor subagents run commands and web searches without asking.
+
+Cursor checks the selected account before a message, at most once every 30 seconds. Queued tasks wait for that account to sign in. Cursor’s file changes have See the changes and Undo, and its approvals show the exact command or file. Cursor chats stay inside Switcher: they don’t resume in a terminal.
+
+## Earlier in 6.18 — Accurate chat activity at startup
 
 Saved Companion questions stay in Companion history when you relaunch Session Switcher. A change to a transcript file no longer puts an old conversation in **Active now**. The Companion sidebar count now says how many saved chats you have.
 

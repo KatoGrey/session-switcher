@@ -61,11 +61,12 @@ function openAcctPop() {
   const cx = S.codex && S.codex.enabled ? `<p class="ap-h">${many ? 'Codex: new Codex chats open as' : 'Codex'}</p>${codexAccts().map(cxRow).join('')}` : '';
   // Gemini: one Google account (Antigravity's sign-in), and any model that ran out of quota.
   const gL = geminiLimits();
+  const cu = S.cursor?.enabled ? (S.cursor.accounts || []).map(a => `<button type="button" class="ap-row cursor" data-ap="${esc(a.id)}"><span class="ap-t"><b>${esc(a.name)}</b><small>${esc(a.email || (a.signedIn ? 'Signed in' : 'Set up Cursor'))}</small></span></button>`).join('') : '';
   const gm = S.gemini && S.gemini.enabled ? `<p class="ap-h">Gemini</p><button type="button" class="ap-row gemini" data-ap="gemini" style="--ring:${GEMINI_RING}" title="${geminiReady() ? 'Check the Gemini sign-in again' : 'Finish setting up Gemini'}">
       <span class="ap-dial">${miniDial('gemini', 34)}</span>
       <span class="ap-t"><b>Gemini${chatAcct === 'gemini' ? ' <span class="tag">this chat</span>' : ''}</b><small>${esc(geminiStatus())}</small><span class="ap-bars">${!geminiReady() ? '' : (geminiUsage() || (S.gemini.usage && usageOf('gemini')) ? acctBars('gemini') : '') + (gL.length ? gL.map(l => `<span class="ap-none hot">${esc(geminiOut(l))}</span>`).join('') : geminiUsage() || (S.gemini.usage && usageOf('gemini')) ? '' : '<span class="ap-none">No model out of quota</span>')}</span></span></button>` : '';
   pop.innerHTML = `<p class="ap-h">${inChat && chatAcct ? 'Pick the account new chats open as. This chat keeps its own.' : 'New chats open as'}</p>
-    <div class="ap-list">${S.accounts.map(row).join('')}</div>${cx}${gm}
+    <div class="ap-list">${S.accounts.map(row).join('')}</div>${cx}${gm}${cu}
     <div class="ap-act">
       <button type="button" class="btn sm" data-apx="add">Add an account</button>
       <button type="button" class="btn quiet sm" data-apx="usage">Check usage</button>
@@ -83,6 +84,7 @@ $('acctPop').addEventListener('click', wrap(async e => {
   if (r) {
     const id = r.dataset.ap;
     closeAcctPop();
+    if (cursorAcct(id)) return openSetupAt('st-cursor');
     if (id === 'gemini') {
       if (!geminiReady()) return openSetupAt('st-gemini');
       const g = await api('/api/gemini/check', {}); S.gemini = g.gemini; renderBar();
@@ -197,6 +199,7 @@ const pageClicks = wrap(async e => {
   if (act === 'world-new') return b.getAttribute('aria-expanded') === 'true' ? closeMenu() : worldNewMenu(b, b.dataset.cwd);
   if (act === 'world-prompt') return b.getAttribute('aria-expanded') === 'true' ? closeMenu() : promptMenu(b, S.folder);
   if (act === 'project-new') return openNewProject();
+  if (act === 'cursor-setup') return openSetupAt('st-cursor');
   if (act === 'gemini-setup') return openSetupAt('st-gemini');
   if (act === 'gemini-usage') { await refreshUsage('gemini'); renderBar(); const u = usageOf('gemini'); return u && u.error ? toast(`Gemini usage: ${u.error}`, 5000) : undefined; }
   if (act === 'gemini-check') { const g = await api('/api/gemini/check', {}); S.gemini = g.gemini; renderBar(); renderLive(); return toast(S.gemini.signedIn ? 'Gemini is signed in.' : 'Gemini isn’t signed in any more: Setup → Gemini → Sign in.', 3500); }
@@ -293,13 +296,7 @@ function connectLive() {
     let view; try { view = JSON.parse(e.data); } catch { return; }
     refreshChatFocus(view);
   });
-  es.onopen = () => {
-    S.connected = true; renderLivePill();
-    loadActivity().then(watchActivity).catch(() => {}).finally(renderLiveSoon);
-    loadUsage().then(renderLiveSoon).catch(() => {});
-  };
-  es.onerror = () => { S.connected = false; renderLivePill(); setTimeout(() => api('/api/state').catch(() => {}), 4000); };
-  es.addEventListener('sessions', () => {
+  const sessionsSoon = () => {
     clearTimeout(sessTimer);
     sessTimer = setTimeout(wrap(async () => {
       await loadSessions(); renderNav();
@@ -309,8 +306,18 @@ function connectLive() {
       if (S.view === 'hub') { if ($('recentList') || !S.projects.length) renderHubLists(); else renderHub(); renderLive(); } else renderPage();
       if (S.drawerId) openDrawer(S.drawerId, true);
     }), 300);
-  });
-  es.addEventListener('accounts', wrap(async () => { await loadState(); renderNav(); renderBar(); if (S.view === 'hub') renderLive(); else renderPage(); codexLoginProgress(); if (window.ChatUI && ChatUI.refreshCrew) ChatUI.refreshCrew(); }));
+  };
+  let opened = 0;
+  es.onopen = () => {
+    S.connected = true; renderLivePill();
+    loadActivity().then(watchActivity).catch(() => {}).finally(renderLiveSoon);
+    loadUsage().then(renderLiveSoon).catch(() => {});
+    // Back after a drop (a network change, the PC waking): a change to the list meanwhile wasn't told, so it's read again.
+    if (opened++) sessionsSoon();
+  };
+  es.onerror = () => { S.connected = false; renderLivePill(); setTimeout(() => api('/api/state').catch(() => {}), 4000); };
+  es.addEventListener('sessions', sessionsSoon);
+  es.addEventListener('accounts', wrap(async () => { await loadState(); renderNav(); renderBar(); if (S.view === 'hub') renderLive(); else renderPage(); codexLoginProgress(); cursorMcpProgress(); if (window.ChatUI && ChatUI.refreshCrew) ChatUI.refreshCrew(); }));
   es.addEventListener('running', e => { try { S.running = JSON.parse(e.data); } catch { /* keep */ } if (S.view !== 'hub' && S.view !== 'search' && idle()) renderPage(); renderNav(); });
   es.addEventListener('live', e => { try { S.live = JSON.parse(e.data); } catch { /* keep */ } if (S.view !== 'hub' && S.view !== 'search' && idle()) renderPage(); });
   es.addEventListener('races', () => { loadRaces().catch(() => {}); });
@@ -533,13 +540,17 @@ function projectItems(cwd) {
     { glyph: '✦', label: 'New Claude chat', hint: `as ${a.name}`, disabled: !canLaunch(a) || !p.exists, why: a.lockMessage || 'Sign in first', run: () => ChatUI.open({ cwd, mode: 'new' }) },
     ...(S.codex && S.codex.enabled ? [{ glyph: '◆', label: 'New Codex chat', disabled: !codexReady() || !p.exists, why: 'Sign in to Codex first', run: () => ChatUI.open({ cwd, mode: 'new', provider: 'codex' }) }] : []),
     ...(S.prompts.length ? [{ glyph: '❡', label: 'Start with a prompt…', disabled: !p.exists, run: () => showMenu(Ctx.at, worldNewItems(cwd).filter(x => x !== '-' && /^Start with|Edit prompts/.test(x.label || ''))) }] : []),
+    ...(S.cursor?.enabled ? [
+      { glyph: '◆', label: 'New Cursor chat', disabled: !p.exists || !cursorReady(), run: () => ChatUI.open({ cwd, mode: 'new', provider: 'cursor' }) },
+      ...(!window.REMOTE ? [{ glyph: '↗', label: 'Open project in Cursor editor', disabled: !p.exists, run: () => api('/api/cursor/editor', { cwd }) }] : []),
+    ] : []),
     { glyph: '§', label: 'Rules and tools…', hint: 'CLAUDE.md · AGENTS.md · MCP', disabled: !p.exists, why: 'The folder is gone', run: () => openRules(cwd) },
     ...(p.exists && (p.sessions || []).some(s => s.branch) ? [{ glyph: '⇄', label: 'Pull requests…', hint: 'on GitHub, that involve you', run: () => openPrs({ folder: cwd }) }] : []),
     { glyph: '❖', label: 'Project crest…', hint: 'choose a picture or make one with Codex', disabled: !p.exists, run: () => ProjectArt.open(cwd) },
     { glyph: '▦', label: 'Review pictures', hint: 'keep or redo, folder by folder', disabled: !p.exists, why: 'The folder is gone', run: () => openBoard(cwd) },
     ...(() => { const open = S.activity.filter(x => x.source === 'app' && x.key && !x.parentKey && x.cwd && x.cwd.toLowerCase() === cwd.toLowerCase()); return open.length > 1 ? [{ glyph: '❝', label: 'Message its open chats…', hint: `${open.length} open`, run: () => openManyDialog({ keys: open.map(x => x.key), title: `Message ${p.name}` }) }] : []; })(),
     { glyph: '⏳', label: 'Queue a task here…', hint: 'starts when an account has room', disabled: !p.exists, why: 'The folder is gone', run: () => openTaskDialog(cwd) },
-    ...((S.codex && S.codex.enabled) || (S.gemini && S.gemini.enabled) ? [{ glyph: '⚑', label: 'Race…', hint: 'two of them, the same task; keep the better', disabled: !p.exists || !racePairs().length, why: !p.exists ? 'The folder is gone' : 'Set up Codex or Gemini first', run: () => openRaceDialog(cwd) },
+    ...((S.codex && S.codex.enabled) || (S.gemini && S.gemini.enabled) || S.cursor?.enabled ? [{ glyph: '⚑', label: 'Race…', hint: 'two of them, the same task; keep the better', disabled: !p.exists || !racePairs().length, why: !p.exists ? 'The folder is gone' : 'Set up Codex or Gemini first', run: () => openRaceDialog(cwd) },
       { glyph: '⑂', label: 'Split the work…', hint: 'each takes a part, keep both', disabled: !p.exists || !racePairs().length, why: !p.exists ? 'The folder is gone' : 'Set up Codex or Gemini first', run: () => openRaceDialog(cwd, 'split') }] : []),
     '-',
     { label: 'Open folder', hint: S.platform === 'darwin' ? 'in Finder' : 'in Explorer', disabled: !p.exists || window.REMOTE, why: window.REMOTE ? 'Only on the PC' : 'The folder is gone', run: async () => { const r = await api('/api/reveal', { cwd }); if (r.dryRun) toast(`Would run: ${r.script}`); } },
@@ -700,9 +711,27 @@ petals();
 sayStatic();
 renderLivePill();
 if (SOLO) document.body.classList.add('solo');
+// The first full load. One that fails is tried again, a little later each time and at once when the window is
+// opened, rather than leaving last time's list up with no live updates to bring it up to date: a window started
+// hidden at sign-in kept a list days old until the app was restarted, after a request failed as the PC started
+// (its Wi-Fi or VPN coming up makes the browser drop requests in flight, even to this PC). Still failing after a
+// few tries, it says so.
+async function firstLoad() {
+  for (let i = 0; ; i++) {
+    try { await reload(); return; } catch (err) {
+      if (err.message === 'Reloading…') throw err;
+      if (i === 2) toast(err.message, 9000, null, { tone: 'error' });
+      await new Promise(resolve => {
+        const t = setTimeout(next, Math.min(1000 * 2 ** i, 15000));
+        function next() { clearTimeout(t); window.removeEventListener('focus', next); resolve(); }
+        window.addEventListener('focus', next);
+      });
+    }
+  }
+}
 wrap(async () => {
   if (!SOLO && !PAGE_ARGS.get('chat')) await bootFromCache();   // drawn at once from last time
-  await Promise.all([reload(), loadPrompts()]); speedNote('hub', performance.now()); connectLive(); watchActivity(); checkAway(); loadWhatsNew(); if (!window.REMOTE) loadSelfCheckCard();
+  await Promise.all([firstLoad(), loadPrompts()]); speedNote('hub', performance.now()); connectLive(); watchActivity(); checkAway(); loadWhatsNew(); if (!window.REMOTE) loadSelfCheckCard();
   if (S.firstRun && !window.REMOTE && !store('getting-started') && !SOLO) setTimeout(() => openSetup(), 600); loadHealth(false).catch(() => {}); loadTasks().catch(() => {}); loadRaces().catch(() => {});
   await aideBoot();
   // A popped-out window opens straight into its chat.

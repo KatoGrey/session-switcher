@@ -11,7 +11,7 @@ const Routines = (() => {
   const CODEX_MODES = [['agent', 'Agent'], ['ask', 'Ask before acting'], ['read-only', 'Read only'], ['full', 'Full access']];
   const GEMINI_MODES = [['accept-edits', 'Edit files'], ['plan', 'Plan only'], ['full', 'Full access']];
   // Which assistant an account runs: Claude, Codex, or Gemini (one account, "gemini").
-  const kindOfAcct = id => (id === 'gemini' ? 'gemini' : isCodexId(id) ? 'codex' : 'claude');
+  const kindOfAcct = id => (cursorAcct(id) ? 'cursor' : id === 'gemini' ? 'gemini' : isCodexId(id) ? 'codex' : 'claude');
   const STATUS = { starting: 'Starting', working: 'Working', done: 'Done', 'needs-you': 'Needs you', skipped: 'Waited', failed: 'Didn’t finish', stopped: 'Stopped' };
   const isCodexId = id => !!codexAcct(id);
   const folderOf = cwd => String(cwd || '').split(/[\\/]/).filter(Boolean).pop() || cwd;
@@ -72,11 +72,11 @@ const Routines = (() => {
   function card(r) {
     const last = r.history[0];
     const acctName = (acctById(r.account) || {}).name || r.account;
-    const mode = r.provider === 'gemini' ? (GEMINI_MODES.find(m => m[0] === r.permissionMode) || [0, r.permissionMode])[1] : r.provider === 'codex' ? (CODEX_MODES.find(m => m[0] === r.permissionMode) || [0, r.permissionMode])[1] : MODE_LABELS[r.permissionMode] || r.permissionMode;
+    const mode = r.provider === 'cursor' ? CURSOR_MODE_NAMES[r.permissionMode] || r.permissionMode : r.provider === 'gemini' ? (GEMINI_MODES.find(m => m[0] === r.permissionMode) || [0, r.permissionMode])[1] : r.provider === 'codex' ? (CODEX_MODES.find(m => m[0] === r.permissionMode) || [0, r.permissionMode])[1] : MODE_LABELS[r.permissionMode] || r.permissionMode;
     const tag = !r.enabled ? '<span class="tag ghost">Paused</span>' : r.running ? '<span class="tag">Running</span>' : r.trigger.type === 'watch' ? (r.watchError ? '<span class="tag line">Can’t look</span>' : '<span class="tag gold">Watching</span>') : '<span class="tag gold">Scheduled</span>';
     const open = R.hist.has(r.id);
     const kind = r.trigger.type === 'watch' ? (r.trigger.source.type === 'slack' ? 'slack' : 'command') : 'clock';
-    const crewWho = r.chat && Array.isArray(r.chat.kinds) && r.chat.kinds.length > 1 ? r.chat.kinds.map(k => ({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini' }[k] || k)).join(' + ') : 'Crew';
+    const crewWho = r.chat && Array.isArray(r.chat.kinds) && r.chat.kinds.length > 1 ? r.chat.kinds.map(k => ({ claude: 'Claude', codex: 'Codex', cursor: 'Cursor', gemini: 'Gemini' }[k] || k)).join(' + ') : 'Crew';
     const crewNote = r.chat && r.chat.to ? `<span>${esc(crewWho)} · ${r.chat.to === 'parallel' ? 'at the same time' : 'in turns'}</span>` : '';
     return `<article class="rt-card ${r.enabled ? '' : 'off'} ${r.provider === 'codex' ? 'codex' : r.provider === 'gemini' ? 'gemini' : ''}" data-id="${esc(r.id)}">
       <div class="rt-top"><span class="rt-ic rt-ic-${kind}" aria-hidden="true"></span><div class="rt-tt"><h3>${esc(r.name)}</h3><p class="rt-when">${esc(r.triggerText)}</p></div>${tag}</div>
@@ -271,7 +271,7 @@ const Routines = (() => {
     $('rtAcct').value = sel && [...$('rtAcct').options].some(o => o.value === sel) ? sel : current().id;
   }
   // The models an account's runs pick from: Claude's, Codex's or Gemini's (an Ollama account has its own).
-  const modelProv = id => (id === 'gemini' ? 'gemini' : codexAcct(id) ? (codexAcct(id).kind === 'ollama' ? 'ollama' : 'codex') : 'claude');
+  const modelProv = id => (cursorAcct(id) ? 'cursor' : id === 'gemini' ? 'gemini' : codexAcct(id) ? (codexAcct(id).kind === 'ollama' ? 'ollama' : 'codex') : 'claude');
   // What it runs on, with the shared picker's lists: as last time, a preset (Quick, Balanced, Deep, Max) or any model
   // the assistant has, and an effort when that model offers a choice. What the routine was saved with stays on the
   // lists even when they don't have it (not known yet, or set in Switcher Lite), so saving never drops it.
@@ -292,7 +292,7 @@ const Routines = (() => {
   }
   function fillModes(sel) {
     const kind = kindOfAcct($('rtAcct').value);
-    const opts = kind === 'gemini' ? GEMINI_MODES : kind === 'codex' ? CODEX_MODES : Object.entries(MODE_LABELS).filter(([v]) => !['dontAsk', 'accept-edits', 'full', 'agent', 'ask', 'read-only'].includes(v));
+    const opts = kind === 'cursor' ? [...new Set([cursorDefault(), ...Object.keys(CURSOR_MODE_NAMES)])].map(m => [m, CURSOR_MODE_NAMES[m]]) : kind === 'gemini' ? GEMINI_MODES : kind === 'codex' ? CODEX_MODES : Object.entries(MODE_LABELS).filter(([v]) => !['dontAsk', 'accept-edits', 'full', 'agent', 'ask', 'read-only'].includes(v));
     const keep = sel || $('rtMode').value;
     $('rtMode').innerHTML = opts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
     $('rtMode').value = opts.some(o => o[0] === keep) ? keep : opts[0][0];
@@ -302,7 +302,7 @@ const Routines = (() => {
     const cwd = $('rtCwd').value.trim();
     const kind = kindOfAcct($('rtAcct').value);
     const p = S.projects.find(x => x.cwd === cwd);
-    const chats = p ? p.sessions.filter(x => (isCodex(x) ? 'codex' : isGemini(x) ? 'gemini' : 'claude') === kind).slice(0, 30) : [];
+    const chats = p ? p.sessions.filter(x => provOf(x) === kind).slice(0, 30) : [];
     const keep = sel !== undefined ? sel : $('rtChat').value;
     $('rtChat').innerHTML = `<option value="new">Starts a new chat</option><option value="continue">Continues one chat (made on the first run)</option>${chats.length ? `<optgroup label="Or continue a chat in this folder">${chats.map(c => `<option value="s:${esc(c.id)}">${esc(c.title.slice(0, 70))}</option>`).join('')}</optgroup>` : ''}`;
     $('rtChat').value = [...$('rtChat').options].some(o => o.value === keep) ? keep : (keep && keep.startsWith('s:') ? 'continue' : 'new');

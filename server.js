@@ -26,6 +26,7 @@ const shareLib = require('./lib/sharecopy');
 const prefsLib = require('./lib/chatprefs');
 const remoteLib = require('./lib/remote');
 const firewallLib = require('./lib/firewall');
+const cursorLib = require('./lib/cursor');
 const geminiLib = require('./lib/gemini');
 const { reviewTarget, fixText, reviewAsk, parseFindings, mergeFindings } = require('./lib/review');
 const { createReviewLoop } = require('./lib/reviewloop');
@@ -63,7 +64,7 @@ const browserLib = require('./lib/browser');
 const playtestLib = require('./lib/playtest');
 const { ownText } = require('./lib/shared');
 
-const APP_VERSION = '6.18.4';
+const APP_VERSION = '6.18.5-cursor.4';
 const PORT = Number(process.env.SWITCHER_PORT) || 4777;
 // Installed as a desktop app (desktop/main.js): the app starts and stops this server, and does restarts.
 const SHELL = process.env.SWITCHER_SHELL === 'electron' && typeof process.send === 'function' ? 'electron' : null;
@@ -80,7 +81,7 @@ const DATA_DIR = process.env.SWITCHER_DATA_DIR ? path.resolve(process.env.SWITCH
 winrepo.configure({ file: path.join(DATA_DIR, 'winrepo.json') });
 // Subagents: their models and effort, and your roster of them (lib/subagents.js).
 // (engines: how a Codex or Gemini subagent runs from a Claude chat: the Codex command and home, and agy.)
-const subagents = subagentsLib.createSubagents({ file: path.join(DATA_DIR, 'subagents.json'), log: (...a) => log(...a), engines: () => { const c = config(); return { codex: { command: sys.codexCommand(c), ...(c.codex && c.codex.home ? { home: c.codex.home } : {}) }, gemini: { command: geminiLib.agyPath(c.gemini && c.gemini.command) } }; } });
+const subagents = subagentsLib.createSubagents({ file: path.join(DATA_DIR, 'subagents.json'), log: (...a) => log(...a), engines: () => { const c = config(); return { codex: { command: sys.codexCommand(c), ...(c.codex && c.codex.home ? { home: c.codex.home } : {}) }, gemini: { command: geminiLib.agyPath(c.gemini && c.gemini.command) }, cursor: c.cursor.enabled ? { module: require.resolve('./lib/cursor') } : null }; } });
 // This copy's own settings (its data folder, port, the desktop app's flag) stay with it: the chats,
 // terminals and tools it starts don't inherit them. Otherwise a test, or `node server.js`, run from
 // one of its chats would use this copy's data and port, and could take it over. A restart passes them
@@ -412,6 +413,7 @@ const chats = chatLib.createChatManager({
     if (f && finishedSeen.get(chat.key) !== f) {
       finishedSeen.set(chat.key, f); scheduleUsage(chat.account.id, 8000);
       mcpAuth.recheck(chat);   // a sign-in can run out partway through a chat
+      if (chat.provider === 'cursor') sessionsChanged();
       if (chat.activity.ok && !chat.parentKey && !chat.aside) liteRoutes.replyFinished(chat.sessionId);
       for (const k of finishedSeen.keys()) if (!chats.chats.has(k)) finishedSeen.delete(k);
     }
@@ -432,12 +434,13 @@ const pairs = pairsLib.createPairs({
   chats, prefs: chatPrefs, log,
   contextFor: chat => aide.contextFor(chat),
   onPaired: () => { broadcast('live', chats.live()); scheduleActivity(); },
-  transcript: async (provider, id, until) => (provider === 'codex' ? (await codex.history(id, null, until)).items : provider === 'gemini' ? gemini.history(id, until).items : (await chatLib.readHistory(sessions.fileFor(id), { until, limit: 80 })).items),
+  transcript: async (provider, id, until) => (provider === 'codex' ? (await codex.history(id, null, until)).items : provider === 'cursor' ? cursor.history(id, until).items : provider === 'gemini' ? gemini.history(id, until).items : (await chatLib.readHistory(sessions.fileFor(id), { until, limit: 80 })).items),
   // Which assistant a conversation is.
-  kindOf: id => (isCodexId(id) ? 'codex' : isGeminiId(id) ? 'gemini' : (() => { try { return sessions.find(id) ? 'claude' : null; } catch { return null; } })()),
+  kindOf: id => (isCodexId(id) ? 'codex' : isCursorId(id) ? 'cursor' : isGeminiId(id) ? 'gemini' : (() => { try { return sessions.find(id) ? 'claude' : null; } catch { return null; } })()),
   lastChanged: (provider, id) => {
     try {
       if (provider === 'codex') { const x = codex.cached(sessions.lastOpened).find(t => t.id === id); return x ? x.updated || 0 : 0; }
+      if (provider === 'cursor') return cursor.row(id)?.updated || 0;
       if (provider === 'gemini') { const x = gemini.list().find(r => r.id === id); return x ? x.updated || 0 : 0; }
       return sessions.find(id).session.updated || 0;
     } catch { return 0; }
@@ -448,6 +451,7 @@ const pairs = pairsLib.createPairs({
     const c = config();
     const leadKind = lead.provider || 'claude';
     kind = kind || (leadKind === 'claude' ? 'codex' : 'claude');
+    if (kind === 'cursor') return openCursorFor(c, { cwd: lead.cwd, sessionId: remembered, accountId: isCursorAccount(accountId) ? accountId : null, mode: followMode(leadKind, lead.permissionMode, 'cursor'), title: 'Cursor · ' + (lead.title || 'New chat'), companion: true });
     // Gemini as the partner: in the chat's folder, following the chat's mode.
     if (kind === 'gemini') {
       if (!gemini.publicState().checked) await gemini.refreshAccount().catch(() => null);
@@ -488,6 +492,18 @@ const codexOnChange = () => { if (codexTimer) return; codexTimer = setTimeout(()
 const makeCodex = account => codexLib.createCodex({ getConfig: () => config(), log, usage, chats, onChange: codexOnChange, account, threadExtras: () => subagents.codexThread() });
 const codex = makeCodex(codexLib.ACCOUNT);
 // Gemini, through Google's Antigravity CLI (lib/gemini.js).
+const cursor = cursorLib.createCursor({ chats, getConfig: config, dataDir: DATA_DIR, log, onChange: () => broadcast('accounts') });
+const isCursorId = id => cursor.known(id);
+// Cursor's terminal app keeps conversations of its own: resuming one of these there would start an empty one.
+const noCursorTerminal = () => fail(400, 'Cursor chats run inside Session Switcher. Open this one in the chat window.');
+const isCursorAccount = id => cursor.accounts().some(a => a.id === id);
+async function openCursorFor(c, { cwd, sessionId, accountId, mode, model, title, companion }) {
+  const row = cursor.row(sessionId);
+  cwd = row?.cwd || cwd;
+  if (!cwd || !fs.existsSync(cwd)) throw fail(404, 'The Cursor project folder is missing.');
+  const prefs = chatPrefs.get({ sessionId, cwd, provider: 'cursor' });
+  return cursor.open({ cfg: c, cwd, sessionId, accountId, mode: aide.isHere(cwd) ? 'ask' : mode || prefs.mode || cursorLib.defaultMode(c.prefs), model: model || prefs.model, title, folder: path.basename(cwd), companion });
+}
 const gemini = geminiLib.createGemini({ chats, getConfig: () => config(), dataDir: DATA_DIR, log, onChange: () => broadcast('accounts'), onTurn: () => scheduleGeminiUsage(4000) });
 // Gemini's plan usage (lib/gemini.js usage()), kept with Claude's and Codex's under the id "gemini", so
 // it shows the same way. Asking is free: Antigravity answers it without a turn.
@@ -538,7 +554,7 @@ async function openGeminiFor(c, { sessionId = null, cwd, mode = null, model = nu
   if (sessionId) sessions.recordLaunch(sessionId, geminiLib.ACCOUNT, 'app');
   return chat;
 }
-const assistantName = provider => (provider === 'codex' ? 'Codex' : provider === 'gemini' ? 'Gemini' : 'Claude');
+const assistantName = provider => (provider === 'codex' ? 'Codex' : provider === 'cursor' ? 'Cursor' : provider === 'gemini' ? 'Gemini' : 'Claude');
 // What a chat is asked for when you continue in a fresh chat: everything the next one needs, nothing it doesn't.
 const HANDOFF_ASK = 'Please write a handoff so a fresh chat can carry on this work without this conversation. Reply with only the handoff, in Markdown, under 600 words, with these parts: **Goal** (what this work is for), **Done so far**, **Where it stands** (what works, what doesn’t yet), **Decisions** (and why, briefly), **Files** (the ones that matter, by path), **Next steps** (in order), and **Watch out for** (anything easy to get wrong). Don’t change any files for this.';
 function requireGeminiReady() {
@@ -633,7 +649,7 @@ function mergeSessions() {
   const extra = projectInfo.added();
   let projects = base.projects.map(p => ({ ...p, sessions: p.sessions.slice() }));
   const byCwd = new Map(projects.map(p => [normCwd(p.cwd), p]));
-  for (const t of [...cx, ...oc, ...gm]) {
+  for (const t of [...cx, ...oc, ...gm, ...cursor.list()]) {
     if (!t.cwd) continue;
     let p = byCwd.get(normCwd(t.cwd));
     if (!p) {
@@ -727,8 +743,10 @@ async function chatLatest(id) {
   let items = [], title = 'another chat', folder = '', who = 'Claude';
   try {
     const cx = codexFind(id);
+    const cu = !cx && cursor.row(id);
     const gm = !cx && isGeminiId(id) && geminiRow(id);
     if (cx) { items = (await codex.history(id, null, null)).items || []; title = (cx.session && cx.session.title) || title; folder = cx.folder || ''; who = 'Codex'; }
+    else if (cu) { items = cursor.history(id).items; title = cu.title; folder = path.basename(cu.cwd); who = 'Cursor'; }
     else if (gm) { items = gemini.history(id).items || []; title = gm.title || title; folder = gm.cwd ? path.basename(gm.cwd) : ''; who = 'Gemini'; }
     else { const f = sessions.find(id); title = f.session.title || title; folder = f.project.name || ''; items = (await chatLib.readHistory(sessions.fileFor(id), { limit: 40 })).items || []; }
   } catch { throw fail(404, 'That chat can’t be read. It may have been deleted.'); }
@@ -803,7 +821,8 @@ function queueContext() {
   // picked when they're level.
   const inUse = codexActive();
   const codexList = c.codex.enabled ? [inUse, ...codexAll().filter(x => x !== inUse)].map(x => { const st = x.publicState(); return { id: x.ACCOUNT.id, name: x.ACCOUNT.name, kind: x.ACCOUNT.kind || 'chatgpt', usable: !!(st.signedIn && st.installed !== false) }; }) : [];
-  return { accounts, codex: codexList, usage: usage.snapshot() };
+  const cursorAccounts = c.cursor.enabled ? cursor.publicState().accounts.map(a => ({ id: a.id, name: a.name, usable: a.signedIn })) : [];
+  return { accounts, codex: codexList, cursor: cursorAccounts, usage: usage.snapshot() };
 }
 // Each task with why it's waiting (a queued one), for the page.
 function tasksView() {
@@ -836,9 +855,15 @@ async function runQueue(onlyId = null, force = false) {
   queueRunning = new Promise(r => { done = r; });
   try {
     let changed = false;
+    const checkedCursor = new Set();
     for (const t of taskList.slice()) {
       // Removed (or started) while an earlier one was starting: left alone.
       if (!taskList.includes(t) || t.state !== 'queued' || (onlyId && t.id !== onlyId)) continue;
+      if (t.provider === 'cursor' && (force || t.when !== 'at' || Date.parse(t.at) <= Date.now()) && !checkedCursor.has(t.accountId)) {
+        checkedCursor.add(t.accountId);
+        await cursor.ready(t.accountId || 'cursor', true).catch(() => null);
+        if (!taskList.includes(t) || t.state !== 'queued') continue;
+      }
       const ctx = queueContext();
       const r = tasksLib.readyAccount(force ? { ...t, when: 'now' } : t, ctx);
       if (!r.account) continue;
@@ -890,13 +915,14 @@ async function racesView() {
 // Split the work: one task, each taking its own part, told what the other is doing.
 const splitText = (task, mine, theirs, other) => `${task ? `The task: ${task}\n\n` : ''}You and ${other} are splitting this, each in your own copy of the project; both sets of changes are put together afterwards.\n\nYour part: ${mine}\n\n${other}'s part (leave it to them, and don't edit the files it needs): ${theirs}`;
 // Who races: any two of Claude, Codex and Gemini (Claude and Codex, unless said otherwise).
-const RACE_NAMES = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
+const RACE_NAMES = { cursor: 'Cursor', claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
 // What a partner may do follows the chat it works in: one chat's mode in another's terms. (Asking
 // first, in Claude, leaves the partner's own choice alone.)
 const MODE_FOLLOW = {
-  claude: { codex: codexLib.FROM_CLAUDE, gemini: geminiLib.FROM_CLAUDE },
-  codex: { claude: codexLib.TO_CLAUDE, gemini: { 'read-only': 'plan', agent: 'accept-edits', ask: 'accept-edits', full: 'full' } },
-  gemini: { claude: { plan: 'plan', 'accept-edits': 'acceptEdits', full: 'auto' }, codex: { plan: 'read-only', 'accept-edits': 'agent', full: 'full' } },
+  cursor: { claude: { ask: 'plan', plan: 'plan', agent: 'default', full: 'bypassPermissions' }, codex: { ask: 'read-only', plan: 'read-only', agent: 'ask', full: 'full' }, gemini: { ask: 'plan', plan: 'plan', agent: 'accept-edits', full: 'full' } },
+  claude: { cursor: { plan: 'plan', default: 'agent', acceptEdits: 'agent', dontAsk: 'full', bypassPermissions: 'full' }, codex: codexLib.FROM_CLAUDE, gemini: geminiLib.FROM_CLAUDE },
+  codex: { cursor: { 'read-only': 'ask', ask: 'agent', full: 'full', agent: 'agent' }, claude: codexLib.TO_CLAUDE, gemini: { 'read-only': 'plan', agent: 'accept-edits', ask: 'accept-edits', full: 'full' } },
+  gemini: { cursor: { plan: 'plan', 'accept-edits': 'agent', full: 'full' }, claude: { plan: 'plan', 'accept-edits': 'acceptEdits', full: 'auto' }, codex: { plan: 'read-only', 'accept-edits': 'agent', full: 'full' } },
 };
 const followMode = (fromKind, mode, toKind) => ((MODE_FOLLOW[fromKind] || {})[toKind] || {})[mode] || null;
 const racePair = who => (Array.isArray(who) && who.length === 2 && who[0] !== who[1] && who.every(w => RACE_NAMES[w]) ? who.slice() : ['claude', 'codex']);
@@ -910,6 +936,7 @@ async function startRace({ cwd, prompt, accountId, split, who, run }) {
   if (split && !parts) throw fail(400, 'Write each one’s part.');
   if (!text && !parts) throw fail(400, 'Write the task for both of them.');
   if (pair.includes('codex')) requireCodexSignedIn();
+  if (pair.includes('cursor')) await cursor.ready(run?.cursor?.account || cursor.defaultAccount());
   if (pair.includes('gemini')) { if (!gemini.publicState().checked) await gemini.refreshAccount().catch(() => null); requireGeminiReady(); }
   const c = config();
   const account = !pair.includes('claude') ? null : accountId && accountId !== 'auto' ? acc.findAccount(c, accountId) : tasksLib.readyAccount({ state: 'queued', provider: 'claude', accountId: 'auto', when: 'now' }, queueContext()).account;
@@ -1033,7 +1060,7 @@ showsPicturesArgs();
 // desktop app the default is its own browser; elsewhere it's Chrome, unless prefs.chromeInChats is false.
 // cwd: the chat's folder, for what it should know about it (Latitude's repo on Windows).
 // What the Subagents page shows: the saved choices, and what can be chosen.
-const subagentsView = v => ({ ...v, models: subagentsLib.MODELS.map(m => ({ value: m, label: subagentsLib.MODEL_LABEL[m] })), efforts: subagentsLib.EFFORTS, codexEfforts: subagentsLib.CODEX_EFFORTS, engines: subagentsLib.ENGINES.map(e => ({ value: e, label: subagentsLib.ENGINE_LABEL[e] })), starters: subagentsLib.STARTERS });
+const subagentsView = v => ({ ...v, models: subagentsLib.MODELS.map(m => ({ value: m, label: subagentsLib.MODEL_LABEL[m] })), efforts: subagentsLib.EFFORTS, codexEfforts: subagentsLib.CODEX_EFFORTS, engines: subagentsLib.ENGINES.filter(e => e !== 'cursor' || config().cursor.enabled || v.roster.some(a => a.engine === 'cursor')).map(e => ({ value: e, label: subagentsLib.ENGINE_LABEL[e] })), starters: subagentsLib.STARTERS });
 // Your subagents and the skill for assigning their models reach every chat as the app's own plugin (lib/subagents.js).
 function subagentArgs() {
   const dir = subagents.pluginDir();
@@ -1049,10 +1076,11 @@ async function openChatNow(c, body) {
   if (lead && !body.alone && !body.viaPartner) {
     const live = chats.bySession(lead);
     if (live) return attachedInfo(live);
-    if (isCodexId(lead) || isGeminiId(lead) || (() => { try { return !!sessions.find(lead); } catch { return false; } })()) return openChat(c, { ...body, sessionId: lead, viaPartner: true, provider: isCodexId(lead) ? 'codex' : isGeminiId(lead) ? 'gemini' : undefined });
+    if (isCodexId(lead) || isCursorId(lead) || isGeminiId(lead) || (() => { try { return !!sessions.find(lead); } catch { return false; } })()) return openChat(c, { ...body, sessionId: lead, viaPartner: true, provider: isCodexId(lead) ? 'codex' : isCursorId(lead) ? 'cursor' : isGeminiId(lead) ? 'gemini' : undefined });
   }
   // One that's running opens as itself, even before the lists have heard of it (a new chat, reopened at once).
   const already = (!body.mode || body.mode === 'resume') && body.sessionId ? chats.bySession(body.sessionId) : null;
+  if (already?.provider === 'cursor' && body.account && already.account.id !== body.account) throw fail(409, 'Resume this chat with its original Cursor account.');
   const info = already ? attachedInfo(already) : await openChatInner(c, body);
   // Its partner from an earlier run, if that's still running, is its partner again.
   try { const chat = chats.get(info.key); if (pairs.adopt(chat)) return { ...chat.info(), attached: info.attached, companionThread: info.companionThread }; } catch { /* not running */ }
@@ -1062,6 +1090,15 @@ async function openChatInner(c, body) {
   const START_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];   // the efforts a new chat can be asked to start on
   // The effort to use if none was chosen for this chat or its project (Companion's quick questions).
   const orEffort = /^(minimal|low|medium|high|xhigh|max|ultra)$/.test(String(body.defaultEffort || '')) ? body.defaultEffort : null;
+  if (body.provider === 'cursor' || (body.mode !== 'new' && isCursorId(body.sessionId))) {
+    const sessionId = body.mode === 'new' ? null : body.sessionId;
+    const row = cursor.row(sessionId);
+    const project = row || (body.mode === 'new' && (projectAt(body.cwd) || raceCopyAt(body.cwd) || aideProject(body.cwd)));
+    if (!project?.cwd) throw fail(404, 'Choose an existing project or Cursor chat.');
+    const chat = await openCursorFor(c, { cwd: project.cwd, sessionId, accountId: body.account, mode: body.permissionMode, model: body.model });
+    chat.aide = aide.isHere(chat.cwd);
+    return { ...chat.info(), attached: false };
+  }
   if (body.provider === 'gemini' || (body.mode !== 'new' && isGeminiId(body.sessionId))) {
     if (!gemini.publicState().checked) await gemini.refreshAccount().catch(() => null);
     requireGeminiReady();
@@ -1188,6 +1225,7 @@ async function openChatInner(c, body) {
 
 // Rules and tools: CLAUDE.md, AGENTS.md and GEMINI.md (for a project, or for every project), and each one's MCP servers.
 const GEMINI_HOME = () => path.join(os.homedir(), '.gemini');
+const cursorTools = cwd => config().cursor.enabled ? rulesLib.cursorServers(os.homedir(), cwd) : [];
 const geminiTools = () => (config().gemini.enabled ? rulesLib.geminiServers(path.join(GEMINI_HOME(), 'config', 'mcp_config.json')) : []);
 function rulesPathsFor(cwd) {
   if (!cwd) return rulesLib.rulesPaths({ claudeDir: config().mainConfigDir, codexHome: codexHomes.MAIN_HOME(), geminiHome: GEMINI_HOME() });
@@ -1217,7 +1255,7 @@ async function toolsFor(cwd) {
   const claudeJson = acc.mainStateFile(config());
   const claude = claudeJson ? rulesLib.claudeServers(claudeJson, p ? p.cwd : null) : [];
   const cx = config().codex.enabled ? await codexMcpList(p && p.exists ? p.cwd : null) : { list: [] };
-  return { servers: rulesLib.merged(claude, rulesLib.codexServers(cx.list), geminiTools()), codexError: cx.error || null, codexOn: config().codex.enabled, geminiOn: config().gemini.enabled };
+  return { servers: rulesLib.merged(claude, rulesLib.codexServers(cx.list), geminiTools(), cursorTools(p?.cwd)), cursorOn: config().cursor.enabled, codexError: cx.error || null, codexOn: config().codex.enabled, geminiOn: config().gemini.enabled };
 }
 // MCP sign-ins (lib/mcpauth.js): servers like Latitude's sign in with OAuth, once per Claude account and per
 // Codex account. Done through Claude Code's and Codex's own requests, so nothing needs a terminal.
@@ -1461,7 +1499,7 @@ async function startWork(body) {
 // A chat for a pull request, opened the way routines open theirs (so it's a chat like any other), with its
 // first message sent: Claude as the account asked for (else the main one), or Codex.
 // Which assistant a request asks for: Claude unless it says Codex or Gemini.
-const agentOf = v => (v === 'codex' || v === 'gemini' ? v : 'claude');
+const agentOf = v => (['codex', 'gemini', 'cursor'].includes(v) ? v : 'claude');
 async function startPrChat(opts) {
   const chat = await openPrChat(opts);
   await pairs.send(chat, opts.text);
@@ -1472,9 +1510,9 @@ async function openPrChat({ provider, account, cwd, sessionId = null, title, per
   // The model and effort chosen on Your work (empty: the assistant's own default). Only names that look like a
   // model or an effort get through; the chat itself checks them against what the assistant offers.
   const pick = (v, re) => (typeof v === 'string' && re.test(v.trim()) ? v.trim() : null);
-  model = pick(model, /^[\w.:[\]-]{1,80}$/);
+  model = pick(model, provider === 'cursor' ? cursorLib.modelId : /^[\w.:[\]-]{1,80}$/);
   effort = pick(effort, /^(minimal|low|medium|high|xhigh|max|ultra)$/);
-  const id = provider === 'gemini' ? 'gemini' : provider === 'codex'
+  const id = provider === 'cursor' ? (isCursorAccount(account) ? account : 'cursor') : provider === 'gemini' ? 'gemini' : provider === 'codex'
     ? (isCodexAccount(account) ? account : (c.codexActive && isCodexAccount(c.codexActive) ? c.codexActive : 'codex'))
     : (account && c.accounts.some(a => a.id === account) ? account : (c.accounts.find(a => a.isDefault) || c.accounts[0]).id);
   // (Codex calls looking without changing anything read-only; Claude and Gemini call it plan.)
@@ -1518,6 +1556,7 @@ function playtestBrief(p, spec, provider, at = new Date()) {
   if (browser === 'off') throw fail(409, 'Chats don’t get a browser now (Setup → Browser is set to Off). Turn it on, then start the playtest.');
   // Who can use which browser: Gemini has none here; the Chrome extension is Claude's own.
   if (provider === 'gemini') throw fail(400, 'Gemini can’t use a browser here. Choose Claude or Codex to playtest.');
+  if (provider === 'cursor' && browser === 'chrome') throw fail(409, 'Choose the built-in browser in Setup to playtest with Cursor.');
   if (provider === 'codex' && browser === 'chrome') throw fail(409, 'Codex can’t use your Chrome (the extension is Claude’s). Choose Claude, or set Setup → The browser chats use to the built-in one.');
   const reportPath = playtestLib.reportPathFor(p.cwd, spec, at, playtests.reportPaths(p.cwd));
   // Patch notes only from inside the project, links followed.
@@ -1663,17 +1702,24 @@ async function copyTool(name, to, cwd) {
   const claudeJson = acc.mainStateFile(config());
   const fromClaude = () => rulesLib.claudeServers(claudeJson || '', p ? p.cwd : null).find(x => x.name === name);
   const fromGemini = () => geminiTools().find(x => x.name === name);
-  if (to === 'gemini') {
+  const fromCursor = () => cursorTools(p?.cwd).find(x => x.name === name);
+  if (to === 'cursor') {
+    if (!config().cursor.enabled) throw fail(409, 'Turn on Cursor in Setup.');
+    if (fromCursor()) throw fail(409, 'Cursor already has this tool.');
+    const src = fromClaude() || fromGemini() || rulesLib.codexServers((await codexMcpList(p?.cwd)).list).find(x => x.name === name);
+    if (!src) throw fail(404, 'Tool not found.');
+    rulesLib.addCursorServer(os.homedir(), name, src.spec);
+  } else if (to === 'gemini') {
     if (!config().gemini.enabled) throw fail(409, 'Gemini is off. Turn it on in Setup first.');
-    let src = fromClaude();
+    let src = fromClaude() || fromCursor();
     if (!src) { const cx = await codexMcpList(p && p.exists ? p.cwd : null); src = rulesLib.codexServers(cx.list).find(x => x.name === name); }
     if (!src) throw fail(404, `Nothing has a tool called ${name}.`);
     const v = rulesLib.forGemini(src.spec, name);
     if (v.why) throw fail(400, v.why);
     const r = await agyMcp(v.args);
-    if (r.code !== 0) throw fail(500, `Gemini didn’t add it: ${(r.stderr || r.stdout).trim().split(/\r?\n/).pop() || `code ${r.code}`}`);
+    if (r.code !== 0) throw fail(500, `Gemini could not add ${name} (exit ${r.code}). Check the MCP configuration in Gemini.`);
   } else if (to === 'codex') {
-    const src = fromClaude() || fromGemini();
+    const src = fromClaude() || fromGemini() || fromCursor();
     if (!src) throw fail(404, `Claude Code has no tool called ${name}.`);
     const v = rulesLib.forCodex(src.spec);
     if (v.why) throw fail(400, v.why);
@@ -1683,7 +1729,7 @@ async function copyTool(name, to, cwd) {
     await s.request('config/mcpServer/reload', {}, 30000).catch(() => {});
   } else if (to === 'claude') {
     const cx = await codexMcpList(p && p.exists ? p.cwd : null);
-    const src = rulesLib.codexServers(cx.list).find(x => x.name === name) || fromGemini();
+    const src = rulesLib.codexServers(cx.list).find(x => x.name === name) || fromGemini() || fromCursor();
     if (!src) throw fail(404, cx.error || `Codex has no tool called ${name}.`);
     const v = rulesLib.forClaude(src.spec);
     if (v.why) throw fail(400, v.why);
@@ -1691,14 +1737,14 @@ async function copyTool(name, to, cwd) {
     const found = path.isAbsolute(c.claudeCommand) ? [c.claudeCommand] : await sys.whereIs(c.claudeCommand || 'claude');
     const exe = found.find(rulesLib.runnable);
     const json = JSON.stringify(v.value);
-    if (!exe) throw fail(409, `Claude Code here is a script, which this can’t run safely. Run this in a terminal instead:\n\nclaude mcp add-json ${name} '${json}' -s user`);
+    if (!exe) throw fail(409, `Set up ${name} in Claude Code, or select the Claude executable in Switcher Setup to copy it here.`);
     const env = { ...process.env };
     delete env.CLAUDE_CONFIG_DIR;
     if (c.prefs.cleanEnv) for (const k of sys.OVERRIDE_VARS) delete env[k];
     const r = await rulesLib.runDirect(exe, ['mcp', 'add-json', name, json, '-s', 'user'], { env, cwd: os.homedir() });
-    if (r.code !== 0) throw fail(500, `Claude Code didn’t add it: ${(r.stderr || r.stdout).trim().split(/\r?\n/).pop() || `code ${r.code}`}`);
-  } else throw fail(400, 'Copy it to Claude, Codex or Gemini.');
-  log(`Tools: copied ${name} to ${{ codex: 'Codex', gemini: 'Gemini' }[to] || 'Claude Code'}.`);
+    if (r.code !== 0) throw fail(500, `Claude Code could not add ${name} (exit ${r.code}). Check the MCP configuration in Claude Code.`);
+  } else throw fail(400, 'Choose Claude, Codex, Gemini or Cursor as the destination.');
+  log(`Tools: copied ${name} to ${{ codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor' }[to] || 'Claude Code'}.`);
   return { ...(await toolsFor(cwd)), copied: name, was: t.servers.find(x => x.name === name) || null };
 }
 
@@ -1796,7 +1842,7 @@ async function searchEveryChat(q, signal) {
   const found = await sessions.searchAsync(q, 60, { signal });
   const raw = mergeSessions().projects;
   agentIndex.request(raw.flatMap(p => p.sessions));
-  const others = await chatsearch.searchOthersAsync(raw, q, agentIndex.textOf, { signal });
+  const others = await chatsearch.searchOthersAsync(raw, q, id => agentIndex.textOf(id), { signal });
   const merged = chatsearch.mergeHits(chatsearch.underLeads(found.hits, chatPrefs.partners()), chatsearch.underLeads(others, chatPrefs.partners()), 60);
   return { ...found, hits: merged, progress: chatsearch.bothProgress(found.progress, agentIndex.progress) };
 }
@@ -1960,7 +2006,7 @@ function activityList() {
 // The folder a chat's relative file links are resolved against.
 function fileBase(q) {
   if (q.key) { try { return chats.get(q.key).cwd; } catch { /* not running any more */ } }
-  if (q.session) { try { return sessions.find(q.session).project.cwd; } catch { const cx = codexFind(q.session) || geminiRow(q.session); if (cx) return cx.cwd; } }
+  if (q.session) { try { return sessions.find(q.session).project.cwd; } catch { const cx = codexFind(q.session) || cursor.row(q.session) || geminiRow(q.session); if (cx) return cx.cwd; } }
   if (q.cwd) { const p = projectAt(q.cwd); if (p) return p.cwd; }
   return null;
 }
@@ -2087,7 +2133,7 @@ function stateFor() {
     dryRun: sys.DRY_RUN, appVersion: APP_VERSION, shell: SHELL, firstRun: FIRST_RUN, platform: process.platform,
     index: sessions.progress,
     codex: codexPublic(),
-    gemini: gemini.publicState(),
+    gemini: gemini.publicState(), cursor: cursor.publicState(),
     reopen: toReopen(),
     restart: restartState(), update: newBuildReady(), pid: process.pid,
   };
@@ -2098,6 +2144,7 @@ function stateFor() {
 // Chats that start on their own (lib/routines.js). They open the same way the chat window opens one.
 async function routineChat({ account, cwd, sessionId, permissionMode, model, effort, title, work = false }) {
   const c = config();
+  if (isCursorAccount(account)) return openCursorFor(c, { sessionId, cwd, accountId: account, mode: permissionMode, model, title });
   if (account === 'gemini') return openGeminiFor(c, { sessionId, cwd, mode: permissionMode, model, title });
   const folder = path.basename(cwd.replace(/[\\/]+$/, '')) || cwd;
   const live = sessionId && chats.bySession(sessionId);
@@ -2132,6 +2179,7 @@ const routines = routinesLib.createRoutines({
   // With Switcher Lite's "follow the use-next order" on, a routine runs on that plan instead.
   startChat: opts => routineChat({ ...opts, account: liteRoutes.routineAccount(opts.account) }),
   accountInfo: id => {
+    if (isCursorAccount(id)) return config().cursor.enabled ? { ...cursor.account(id), modes: [...new Set([cursorLib.defaultMode(config().prefs), ...cursorLib.MODES.map(m => m.value)])] } : null;
     if (id === 'gemini') return config().gemini.enabled ? { id, provider: 'gemini', name: 'Gemini', modes: geminiLib.MODES.map(m => m.value) } : null;
     if (isCodexAccount(id)) { const x = codexById(id); return x && { id, provider: 'codex', name: x.ACCOUNT.name, modes: codexLib.MODES.map(m => m.value) }; }
     const a = config().accounts.find(x => x.id === id);
@@ -2140,7 +2188,7 @@ const routines = routinesLib.createRoutines({
   // Usage right before a run, so a routine doesn't use up a nearly full window.
   usageFor: async raw => {
     const id = liteRoutes.routineAccount(raw);
-    if (id === 'gemini') return null;   // its plan's room isn't reported to other apps; it just runs
+    if (id === 'gemini' || isCursorAccount(id)) return null;   // its plan's room isn't reported to other apps; it just runs
     if (isCodexAccount(id)) { const x = await codexChecked(codexById(id)); if (!x) return null; await x.refreshUsage().catch(() => null); return { name: x.ACCOUNT.name, ...(usage.get(x.ACCOUNT.id) || {}) }; }
     const a = config().accounts.find(x => x.id === id);
     if (!a) return null;
@@ -2149,6 +2197,7 @@ const routines = routinesLib.createRoutines({
   },
   // A chat a routine started is named after it, so it's easy to spot in the lists.
   nameChat: async (chat, title) => {
+    if (chat.provider === 'cursor') { cursor.rename(chat.sessionId, title); broadcast('sessions'); return; }
     if (chat.provider === 'gemini') { gemini.rename(chat.sessionId, title); geminiRows.at = 0; broadcast('sessions'); return; }
     if (chat.provider === 'codex') { await (codexById(chat.account.id) || codex).rename(chat.sessionId, title); codexSessions(0); return; }
     for (let i = 0; i < 5; i++) {
@@ -2162,8 +2211,8 @@ function routineFromTask(t) {
   const c = config();
   const at = new Date(t.at), pad2 = n => String(n).padStart(2, '0');
   // (A routine runs as one account: "whichever has the most room" becomes your main Claude account, or the Codex one in use.)
-  const account = t.provider === 'gemini' ? 'gemini' : t.provider === 'codex' ? (isCodexAccount(t.accountId) ? t.accountId : c.codexActive || 'codex') : t.accountId && t.accountId !== 'auto' ? t.accountId : (mainAccount() || c.accounts[0] || {}).id;
-  const permissionMode = t.provider === 'gemini' ? 'accept-edits' : t.provider === 'codex' ? c.prefs.codexMode : c.prefs.claudeMode;
+  const account = t.provider === 'cursor' ? t.accountId || 'cursor' : t.provider === 'gemini' ? 'gemini' : t.provider === 'codex' ? (isCodexAccount(t.accountId) ? t.accountId : c.codexActive || 'codex') : t.accountId && t.accountId !== 'auto' ? t.accountId : (mainAccount() || c.accounts[0] || {}).id;
+  const permissionMode = t.provider === 'cursor' ? cursorLib.defaultMode(c.prefs) : t.provider === 'gemini' ? 'accept-edits' : t.provider === 'codex' ? c.prefs.codexMode : c.prefs.claudeMode;
   const first = (String(t.prompt).split('\n').find(l => l.trim()) || 'Routine').trim();
   return routines.create({
     name: first.length > 60 ? `${first.slice(0, 59)}…` : first, cwd: t.cwd, account, permissionMode, model: t.model || null, effort: t.effort || null, prompt: t.prompt, chat: { mode: 'new' }, nextAt: Date.parse(t.at),
@@ -2191,10 +2240,12 @@ const liteRoutes = createLiteRoutes({
   sessionsWithCodex: () => sessionsWithCodex(),
   activityList: () => activityList(),
   companionOf: id => chatPrefs.companionOf(id),
-  threadKind: id => (isCodexId(id) ? 'codex' : isGeminiId(id) ? 'gemini' : 'claude'),
+  threadKind: id => (isCodexId(id) ? 'codex' : isCursorId(id) ? 'cursor' : isGeminiId(id) ? 'gemini' : 'claude'),
   crewOf: id => chatPrefs.crewOf(id),
   modelDefault: provider => chatPrefs.defaultModel(provider),
   modelPreference: args => chatPrefs.get(args).model,
+  cursorAccounts: () => config().cursor.enabled ? cursor.publicState().accounts.map(({ id, name, signedIn }) => ({ id, name, signedIn })) : [],
+  cursorReady: () => cursor.publicState().enabled && cursor.publicState().accounts.some(a => a.signedIn), cursorModels: () => cursor.refreshModels(cursor.defaultAccount()),
   geminiReady: () => { const st = gemini.publicState(); return !!st.enabled && st.signedIn !== false && st.installed !== false; },
   geminiModels: () => gemini.refreshModels(),
   routinesList: () => routines.list(),
@@ -2203,7 +2254,7 @@ const liteRoutes = createLiteRoutes({
   // provider is said), starting a bug chat from a routine's findings, and the routines API.
   // A chat's recent replies, newest last, joined (for finding things a chat reported earlier, like its PR).
   recentReplies: async (id, provider, turns = 40) => {
-    const items = provider === 'gemini' || isGeminiId(id) ? gemini.history(id).items : provider === 'codex' || isCodexId(id) ? ((await codex.history(id, null, null)).items || []) : (await chatLib.readHistory(sessions.fileFor(id), { limit: 400 })).items;
+    const items = isCursorId(id) ? cursor.history(id).items : provider === 'gemini' || isGeminiId(id) ? gemini.history(id).items : provider === 'codex' || isCodexId(id) ? ((await codex.history(id, null, null)).items || []) : (await chatLib.readHistory(sessions.fileFor(id), { limit: 400 })).items;
     // Its words and the commands it ran (git push, gh pr …), which name its branch and PR.
     const texts = items.filter(it => it.kind === 'assistant').map(it => (it.blocks || []).map(b => (b.type === 'text' ? b.text : b.type === 'tool' && b.detailKind === 'command' && typeof b.detail === 'string' ? b.detail : '')).filter(Boolean).join('\n')).filter(Boolean);
     return texts.slice(-turns).join('\n\n').slice(-120000);
@@ -2211,8 +2262,8 @@ const liteRoutes = createLiteRoutes({
   titleContext: id => otherChatBlock({ id }),
   lastReply: async (id, provider) => {
     // The whole reply: a sweep can list many findings, and anything past a cut would be lost.
-    if (provider !== 'codex' && provider !== 'gemini' && !isGeminiId(id)) return lastReply(id, 60000);
-    const items = provider === 'gemini' || isGeminiId(id) ? (gemini.history(id).items || []) : ((await codex.history(id, null, null)).items || []);
+    if (provider !== 'codex' && provider !== 'gemini' && !isCursorId(id) && !isGeminiId(id)) return lastReply(id, 60000);
+    const items = isCursorId(id) ? cursor.history(id).items : provider === 'gemini' || isGeminiId(id) ? (gemini.history(id).items || []) : ((await codex.history(id, null, null)).items || []);
     for (let i = items.length - 1; i >= 0; i--) { const t = items[i].kind === 'assistant' ? (items[i].blocks || []).filter(b => b.type === 'text').map(b => b.text).join('\n\n').trim() : ''; if (t) return t.slice(0, 60000); }
     return '';
   },
@@ -2246,6 +2297,7 @@ const liteRoutes = createLiteRoutes({
   },
   // A bug chat Lite started gets its name once it has an id (as routines name theirs).
   nameChat: async (chat, title) => {
+    if (chat.provider === 'cursor') { cursor.rename(chat.sessionId, title); broadcast('sessions'); return; }
     if (chat.provider === 'gemini') { gemini.rename(chat.sessionId, title); geminiRows.at = 0; broadcast('sessions'); return; }
     if (chat.provider === 'codex') { await (codexById(chat.account.id) || codex).rename(chat.sessionId, title); codexSessions(0); return; }
     for (let i = 0; i < 5; i++) { try { sessions.rename(chat.sessionId, title); broadcast('sessions'); return; } catch { await new Promise(r => setTimeout(r, 2000)); } }
@@ -2259,7 +2311,7 @@ const liteRoutes = createLiteRoutes({
 
 // Things only the PC itself may do: quit the app, manage phone access, open windows on the PC that
 // a phone couldn't see.
-const LOCAL_ONLY = new Set(['/api/file/browser', '/api/file/editor', '/api/file/preview', '/api/codex/update', '/api/gemini/update', '/api/gemini/install', '/api/gemini/login', '/api/gemini/settings', '/api/claude/install', '/api/phone/firewall', '/api/tools/copy', '/api/quit', '/api/restart', '/api/shortcut', '/api/share-copy', '/api/project/pick', '/api/codex/install', '/api/update-claude', '/api/openclaw/archive', '/api/openclaw/send', '/api/routines/secret']);
+const LOCAL_ONLY = new Set(['/api/cursor/settings', '/api/cursor/login', '/api/cursor/check', '/api/cursor/logout', '/api/cursor/install', '/api/cursor/editor', '/api/cursor/mcp', '/api/file/browser', '/api/file/editor', '/api/file/preview', '/api/codex/update', '/api/gemini/update', '/api/gemini/install', '/api/gemini/login', '/api/gemini/settings', '/api/claude/install', '/api/phone/firewall', '/api/tools/copy', '/api/quit', '/api/restart', '/api/shortcut', '/api/share-copy', '/api/project/pick', '/api/codex/install', '/api/update-claude', '/api/openclaw/archive', '/api/openclaw/send', '/api/routines/secret']);
 
 async function handleApi(req, res, url, remote = false) {
   const c = config();
@@ -2297,6 +2349,7 @@ async function handleApi(req, res, url, remote = false) {
     // Switcher Lite asks with lite=1: what each step printed is left out (Lite never shows it, and it's
     // most of the size: one chat's page was 4 MB, 3.9 of it tool output).
     const slim = h => { if (q.get('lite')) for (const it of (h && h.items) || []) for (const b of it.blocks || []) if (b.type === 'tool') delete b.result; return h; };
+    if (q.get('provider') === 'cursor' || isCursorId(id)) return send(res, 200, slim(await cursor.page(id, q.get('until'), q.get('cursor'))));
     if (q.get('provider') === 'gemini' || (running && running.provider === 'gemini') || isGeminiId(id)) return send(res, 200, slim(gemini.history(id, q.get('until') || null)));
     // Codex: by its id, or because the page says so (a brand-new thread isn't in Codex's list yet).
     if (isCodexId(id) || q.get('provider') === 'codex' || (running && running.provider === 'codex')) return send(res, 200, slim(await codex.history(id, q.get('cursor'), q.get('until') || null)));
@@ -2429,9 +2482,9 @@ async function handleApi(req, res, url, remote = false) {
   if (route === 'GET /api/subagents') return send(res, 200, subagentsView(subagents.get()));
   if (route === 'GET /api/work/models') {
     const m = await liteRoutes.models(url.searchParams.get('fresh') === '1' ? { fresh: true } : undefined).catch(() => ({}));
-    const view = x => (x ? {
+    const view = (x, limit = 30) => (x ? {
       defaultModel: x.defaultModel || null, defaultEffort: x.defaultEffort || null, efforts: Array.isArray(x.efforts) ? x.efforts : [],
-      models: [...(x.models || []), ...(x.more || [])].filter(y => y && typeof y.value === 'string' && y.value && y.value !== 'default').slice(0, 30)
+      models: [...(x.models || []), ...(x.more || [])].filter(y => y && typeof y.value === 'string' && y.value && y.value !== 'default').slice(0, limit)
         .map(y => ({ value: y.value, label: String(y.label || y.value).slice(0, 60), note: String(y.note || '').slice(0, 120), efforts: Array.isArray(y.efforts) ? y.efforts.filter(e => typeof e === 'string') : [] })),
     } : null);
     let gem = null;
@@ -2441,7 +2494,12 @@ async function handleApi(req, res, url, remote = false) {
       const def = list.find(x => x.isDefault) || null;
       gem = list.length ? { defaultModel: def ? def.label : null, defaultEffort: null, efforts: [], models: list.slice(0, 30).map(x => ({ value: x.value, label: String(x.label || x.value).slice(0, 60), note: String(x.description || '').slice(0, 120), efforts: [] })) } : null;
     }
-    return send(res, 200, { claude: view(m.claude), codex: config().codex.enabled ? view(m.codex) : null, ollama: config().codex.enabled && m.ollama ? view(m.ollama) : null, gemini: gem });
+    const named = {};
+    if (config().cursor.enabled) await Promise.all(cursor.publicState().accounts.filter(a => a.id !== 'cursor' && a.signedIn).map(async a => {
+      const models = await cursor.refreshModels(a.id).catch(() => []);
+      named[a.id] = models.length ? view({ models, defaultModel: (models.find(x => x.isDefault) || models[0]).label }, models.length) : null;
+    }));
+    return send(res, 200, { ...named, claude: view(m.claude), codex: config().codex.enabled ? view(m.codex) : null, ollama: config().codex.enabled && m.ollama ? view(m.ollama) : null, gemini: gem, cursor: config().cursor.enabled ? view(m.cursor, Infinity) : null });
   }
   if (route === 'GET /api/linear/issue') return send(res, 200, await linear.issue(String(url.searchParams.get('id') || '')));
   if (route === 'GET /api/linear/status') return send(res, 200, await linear.status({ fresh: url.searchParams.get('fresh') === '1' }));
@@ -2466,7 +2524,7 @@ async function handleApi(req, res, url, remote = false) {
     const since = Math.max(Number(url.searchParams.get('since')) || 0, Date.now() - 2 * 864e5);
     const codexMarks = codexSessions().filter(x => x.updated >= since).map(x => ({ id: x.id, provider: 'codex', times: [x.updated] }));
     const geminiMarks = geminiSessions().filter(x => x.updated >= since).map(x => ({ id: x.id, provider: 'gemini', times: [x.updated] }));
-    return send(res, 200, { at: Date.now(), since, chats: [...sessions.activity(since).map(x => ({ ...x, provider: 'claude' })), ...codexMarks, ...geminiMarks] });
+    return send(res, 200, { at: Date.now(), since, chats: [...sessions.activity(since).map(x => ({ ...x, provider: 'claude' })), ...codexMarks, ...geminiMarks, ...cursor.list().filter(x => x.updated >= since).map(x => ({ id: x.id, provider: 'cursor', times: [x.updated] }))] });
   }
   if (route === 'GET /api/project/crest-result') {
     const p = projectAt(url.searchParams.get('cwd'));
@@ -2561,6 +2619,12 @@ async function handleApi(req, res, url, remote = false) {
     const messages = await codex.preview(cx.thread.id).catch(() => []);
     const s = { ...cx.session, folder: cx.folder, folderExists: cx.exists };
     return send(res, 200, { session: s, stats: { prompts: messages.filter(m => m.role === 'you').length, replies: messages.filter(m => m.role !== 'you').length, tools: 0, first: s.created ? new Date(s.created).toISOString() : null, models: s.model ? [s.model] : [], version: cx.thread.cliVersion ? `Codex ${cx.thread.cliVersion}` : null }, messages, running: false });
+  }
+  if (route === 'GET /api/session' && isCursorId(url.searchParams.get('id'))) {
+    const session = cursor.list().find(s => s.id === url.searchParams.get('id'));
+    if (!session) throw fail(404, 'Cursor chat not found.');
+    const { items } = cursor.history(session.id);
+    return send(res, 200, { session: { ...session, folder: path.basename(session.cwd), folderExists: fs.existsSync(session.cwd) }, stats: { prompts: items.filter(x => x.kind === 'user').length, replies: items.filter(x => x.kind === 'assistant').length, tools: items.flatMap(x => x.blocks || []).filter(x => x.type === 'tool').length, models: [] }, messages: cursor.preview(session.id), running: !!chats.bySession(session.id) });
   }
   if (route === 'GET /api/session' && isGeminiId(url.searchParams.get('id'))) {
     const g = geminiChat(url.searchParams.get('id'));
@@ -2729,7 +2793,7 @@ async function handleApi(req, res, url, remote = false) {
     }
     case '/api/tasks': {
       if (body.action === 'add') {
-        const t = tasksLib.validTask(body.task || {}, { projectAt, accounts: config().accounts, codex: codexAll().map(x => ({ id: x.ACCOUNT.id })), codexActive: codexActive().ACCOUNT.id });
+        const t = tasksLib.validTask(body.task || {}, { projectAt, accounts: config().accounts, codex: codexAll().map(x => ({ id: x.ACCOUNT.id })), codexActive: codexActive().ACCOUNT.id, cursor: config().cursor.enabled ? cursor.accounts() : [] });
         if (t.repeat) { const routine = routineFromTask(t); return send(res, 200, { routine, tasks: tasksView() }); }
         taskList.push(t); saveTasks();
         runQueue(t.id).catch(() => {});
@@ -2985,6 +3049,72 @@ async function handleApi(req, res, url, remote = false) {
       codexSessions(0);
       return send(res, 200, { codex: codexPublic(), usage: usage.snapshot() });
     }
+    case '/api/cursor/settings': {
+      if (typeof body.enabled === 'boolean') c.cursor.enabled = body.enabled;
+      if (body.addAccount) {
+        const slug = String(body.addAccount).trim().toLowerCase(), name = String(body.name || slug).trim().slice(0, 60);
+        if (!/^[a-z0-9]{1,32}$/.test(slug) || !name) throw fail(400, 'Use letters or digits for the account ID.');
+        if (c.cursor.accounts.some(a => a.id === 'cursor-' + slug)) throw fail(409, 'This Cursor account already exists.');
+        c.cursor.accounts.push({ id: 'cursor-' + slug, name });
+      }
+      if (body.removeAccount) {
+        const id = String(body.removeAccount);
+        if (!c.cursor.accounts.some(a => a.id === id)) throw fail(400, 'Choose a named Cursor account.');
+        if (chats.forAccount(id)) throw fail(409, 'Close this account’s Cursor chats before removing it.');
+        c.cursor.accounts = c.cursor.accounts.filter(a => a.id !== id);
+      }
+      save(); forgetMerged(); broadcast('accounts'); broadcast('sessions');
+      if (c.cursor.enabled && !body.removeAccount) await cursor.refreshAccount(body.addAccount ? 'cursor-' + String(body.addAccount).toLowerCase().trim() : 'cursor');
+      return send(res, 200, { cursor: cursor.publicState() });
+    }
+    case '/api/cursor/logout': {
+      if (body.account && body.account !== 'cursor') throw fail(400, 'Remove the named account in Setup.');
+      if (chats.forAccount('cursor')) throw fail(409, 'Close the primary account’s Cursor chats before signing out.');
+      if (sys.DRY_RUN) return send(res, 200, { dryRun: true, how: 'Cursor Agent', script: 'agent logout' });
+      const result = await cursorLib.run(cursorLib.spawnAgent, ['logout'], os.homedir(), 'cursor');
+      if (result.code !== 0) throw fail(409, 'Cursor Agent could not sign out.');
+      await cursor.refreshAccount('cursor');
+      return send(res, 200, { cursor: cursor.publicState() });
+    }
+    case '/api/cursor/check': {
+      await cursor.refreshAccount(body.account || 'cursor');
+      return send(res, 200, { cursor: cursor.publicState() });
+    }
+    case '/api/cursor/editor': {
+      const p = projectAt(body.cwd);
+      if (!p?.exists) throw fail(404, 'Choose an existing project.');
+      if (sys.DRY_RUN) return send(res, 200, { dryRun: true, how: 'Cursor editor' });
+      const exe = sys.IS_WIN ? [process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'cursor', 'Cursor.exe'), process.env.ProgramFiles && path.join(process.env.ProgramFiles, 'Cursor', 'Cursor.exe')].find(x => x && fs.existsSync(x)) : 'open';
+      if (!exe) throw fail(404, 'Install the Cursor editor to open this project in it.');
+      const result = await sys.spawnDetached(exe, sys.IS_WIN ? [p.cwd] : ['-a', 'Cursor', p.cwd]);
+      if (!result.ok) throw fail(500, 'Could not open the Cursor editor.');
+      return send(res, 200, { ok: true });
+    }
+    case '/api/cursor/install': {
+      if (cursorLib.binary()) return send(res, 200, { installed: true });
+      const script = sys.IS_WIN ? '@echo off\r\npowershell.exe -NoProfile -Command "irm \'https://cursor.com/install?win32=true\' | iex"\r\n' : '#!/bin/sh\ncurl -fsSL https://cursor.com/install | bash\n';
+      return send(res, 200, await sys.runInTerminal(c, os.homedir(), 'Install Cursor Agent', script));
+    }
+    case '/api/cursor/login':
+    case '/api/cursor/mcp': {
+      if (!c.cursor.enabled) throw fail(409, 'Turn on Cursor in Setup.');
+      let args = ['login'], cwd = os.homedir(), id = body.account || 'cursor';
+      cursor.account(id);
+      if (route.endsWith('/mcp')) {
+        if (!['login', 'enable', 'disable'].includes(body.action) || !rulesLib.NAME.test(body.name) || body.name.startsWith('-')) throw fail(400, 'Choose a configured Cursor MCP server.');
+        if (body.cwd) { const p = projectAt(body.cwd); if (!p?.exists) throw fail(404, 'Choose an existing project.'); cwd = p.cwd; }
+        if (!cursorTools(cwd).some(s => s.name === body.name)) throw fail(404, 'Cursor does not have that MCP server.');
+        args = ['mcp', body.action, body.name];
+      } else if (id !== 'cursor') throw fail(400, 'Named accounts use their own user API key.');
+      if (sys.DRY_RUN) return send(res, 200, { dryRun: true, how: 'Cursor Agent', script: 'agent ' + args.join(' ') });
+      if (args.includes('login')) {
+        cursor.beginLogin(args, cwd, id);
+        return send(res, 200, { started: true });
+      }
+      const result = await cursorLib.run(cursorLib.spawnAgent, args, cwd, id);
+      if (result.code !== 0) throw fail(409, 'Cursor could not change this MCP server. Check its configuration in Cursor.');
+      return send(res, 200, { done: true });
+    }
     case '/api/gemini/settings': {
       if (typeof body.enabled === 'boolean') c.gemini.enabled = body.enabled;
       if (body.command !== undefined) {
@@ -3062,6 +3192,7 @@ async function handleApi(req, res, url, remote = false) {
       return send(res, 200, { ...r, running });
     }
     case '/api/open': {
+      if (body.provider === 'cursor' || isCursorId(body.sessionId)) throw noCursorTerminal();
       if (body.provider === 'gemini' || isGeminiId(body.sessionId)) {
         const g = geminiChat(body.sessionId);
         if (!g.project.exists) throw fail(400, `The folder ${g.project.cwd} no longer exists, so this chat can’t be opened there.`);
@@ -3121,6 +3252,7 @@ async function handleApi(req, res, url, remote = false) {
       return send(res, 200, { ...r, note: prepareSummary(prepared) });
     }
     case '/api/new': {
+      if (body.provider === 'cursor') throw noCursorTerminal();
       if (body.provider === 'codex') {
         const inst = codexById(body.account) || codexActive();
         requireCodexSignedIn(inst);
@@ -3142,6 +3274,7 @@ async function handleApi(req, res, url, remote = false) {
       return send(res, 200, { ...r, note: prepareSummary(prepared) });
     }
     case '/api/command': {
+      if (body.provider === 'cursor' || isCursorId(body.sessionId)) throw noCursorTerminal();
       if (body.provider === 'gemini' || isGeminiId(body.sessionId)) {
         const g = geminiChat(body.sessionId);
         return send(res, 200, { command: sys.agyManualCommand(geminiLib.agyPath(c.gemini.command), g.project.cwd, g.session.id) });
@@ -3190,6 +3323,7 @@ async function handleApi(req, res, url, remote = false) {
       return send(res, 200, await sys.revealInExplorer(f.path, false));
     }
     case '/api/chat/rename': {
+      if (isCursorId(body.sessionId)) { const title = cursor.rename(body.sessionId, body.name); const live = chats.bySession(body.sessionId); if (live) live.title = title; broadcast('sessions'); return send(res, 200, { title }); }
       if (isGeminiId(body.sessionId)) {
         const title = gemini.rename(body.sessionId, body.name);
         const live = chats.bySession(body.sessionId); if (live) live.title = title;
@@ -3328,6 +3462,7 @@ async function handleApi(req, res, url, remote = false) {
       // Which browser chats get (lib/browser.js browserPref).
       if (body.browser !== undefined) { if (!['app', 'chrome', 'both', 'off'].includes(body.browser)) throw fail(400, 'Unknown choice.'); p.browser = body.browser; }
       if (body.claudeMode !== undefined) { if (!chatLib.MODES.includes(body.claudeMode)) throw fail(400, 'Unknown mode.'); p.claudeMode = body.claudeMode; }
+      if (body.cursorMode !== undefined) { if (!cursorLib.MODES.some(m => m.value === body.cursorMode)) throw fail(400, 'Unknown mode.'); p.cursorMode = body.cursorMode; }
       if (body.codexMode !== undefined) { if (!codexLib.MODES.some(m => m.value === body.codexMode)) throw fail(400, 'Unknown mode.'); p.codexMode = body.codexMode; }
       if (body.claudeCommand !== undefined) {
         const cmd = String(body.claudeCommand).trim();
@@ -3408,7 +3543,7 @@ async function handleApi(req, res, url, remote = false) {
 function aideRows() {
   const out = [];
   for (const p of sessions.scan().projects) if (aide.isHere(p.cwd)) for (const s of p.sessions) out.push({ id: s.id, title: s.title, provider: 'claude', updated: s.updated });
-  for (const t of [...codexSessions(), ...geminiSessions()]) if (aide.isHere(t.cwd)) out.push({ id: t.id, title: t.title, provider: t.provider, updated: t.updated });
+  for (const t of [...codexSessions(), ...geminiSessions(), ...cursor.list()]) if (aide.isHere(t.cwd)) out.push({ id: t.id, title: t.title, provider: t.provider, updated: t.updated });
   for (const ch of chats.chats.values()) {
     if (!ch.aide || !ch.sessionId || ch.state === 'ended') continue;
     const had = out.find(r => r.id.toLowerCase() === ch.sessionId.toLowerCase());
@@ -3417,7 +3552,7 @@ function aideRows() {
   }
   return out;
 }
-const aideReady = provider => (provider === 'codex' ? (s => !!(s.enabled && s.signedIn))(codexActive().publicState()) : provider === 'gemini' ? (s => !!(s.enabled && s.signedIn))(gemini.publicState()) : config().accounts.some(a => acc.publicAccount(cfg, a).signedIn));
+const aideReady = provider => (provider === 'cursor' ? !!(cursor.publicState().enabled && cursor.publicState().signedIn) : provider === 'codex' ? (s => !!(s.enabled && s.signedIn))(codexActive().publicState()) : provider === 'gemini' ? (s => !!(s.enabled && s.signedIn))(gemini.publicState()) : config().accounts.some(a => acc.publicAccount(cfg, a).signedIn));
 // What each assistant offers, for Companion's picker: Claude's and Codex's from the list Lite keeps (one
 // question to Claude Code, no message, at most every six hours), Gemini's from agy. Asked again at most
 // every ten minutes, and the page told only when the list has changed.
@@ -3426,7 +3561,7 @@ function aideModels() {
   // One that's signed in but hasn't said what it has: asked again sooner.
   const missing = (!aideModelList.claude && aideReady('claude')) || (!aideModelList.codex && aideReady('codex'));
   if (aide.on && Date.now() - aideModelsAt > (missing ? 10e3 : 10 * 60e3)) loadAideModels(missing);
-  return { claude: aideModelList.claude || null, codex: aideModelList.codex || null, gemini: gemini.models() };
+  return { claude: aideModelList.claude || null, codex: aideModelList.codex || null, gemini: gemini.models(), cursor: cursor.models() };
 }
 function loadAideModels(fresh) {
   aideModelsAt = Date.now();
@@ -3443,7 +3578,7 @@ function loadAideModels(fresh) {
 }
 const aideView = () => {
   const ms = aideModels();
-  return { on: aide.on, who: aide.who, alpha: aide.alpha, assistants: aideLib.PROVIDERS.map(p => ({ provider: p, name: aideLib.PROV_NAME[p], ok: aideReady(p), models: aideLib.modelsFor(p, ms[p]) })), groups: aide.view(aideRows()) };
+  return { on: aide.on, who: aide.who, alpha: aide.alpha, assistants: aideLib.PROVIDERS.filter(p => p !== 'cursor' || config().cursor.enabled).map(p => ({ provider: p, name: aideLib.PROV_NAME[p], ok: aideReady(p), models: aideLib.modelsFor(p, ms[p]) })), groups: aide.view(aideRows()) };
 };
 // The key, or a new question on the page: the chat to carry on in the group it belongs to, or a new one.
 async function aideOpen(c, body) {
@@ -3622,9 +3757,10 @@ async function commanderRead(id, count) {
   if (isCommanderId(id)) throw fail(400, 'That’s the Commander itself.');
   let p;
   if (isCodexId(id)) { const cx = codexFind(id); p = { session: { id: cx.thread.id, title: cx.session ? cx.session.title : 'Codex chat', folder: cx.folder }, messages: await codex.preview(cx.thread.id).catch(() => []) }; }
+  else if (isCursorId(id)) { const r = cursor.row(id); p = { session: { id, title: r.title, folder: path.basename(r.cwd) }, messages: cursor.preview(id) }; }
   else if (isGeminiId(id)) { const r = geminiRow(id); if (!r) throw fail(404, 'That Gemini chat isn’t in the list any more.'); p = { session: { id: r.id, title: r.title, folder: r.cwd ? path.basename(r.cwd) : null }, messages: gemini.preview(r.id) }; }
   else p = await sessions.preview(id);
-  const assistant = isCodexId(id) ? 'Codex' : isGeminiId(id) ? 'Gemini' : 'Claude';
+  const assistant = isCodexId(id) ? 'Codex' : isCursorId(id) ? 'Cursor' : isGeminiId(id) ? 'Gemini' : 'Claude';
   const x = activityList().find(y => y.sessionId && y.sessionId.toLowerCase() === p.session.id.toLowerCase());
   return {
     id: p.session.id, title: p.session.title, folder: p.session.folder, assistant, state: x ? stateWord(x) : 'not running',
@@ -3650,6 +3786,7 @@ async function chatForCommander(c, id) {
     sessions.recordLaunch(cx.thread.id, inst.ACCOUNT, 'app');
     return { chat, opened: true };
   }
+  if (isCursorId(id)) return { chat: await openCursorFor(c, { sessionId: id }), opened: true };
   if (isGeminiId(id)) {
     const r = geminiRow(id);
     if (!r) throw fail(404, 'That Gemini chat isn’t in the list any more.');
@@ -3705,7 +3842,7 @@ function commanderAnswer(id, { decision, requestId, reason }) {
   if (!p) throw fail(404, 'That request isn’t waiting any more.');
   if (p.event.questions) throw fail(400, 'That’s a multiple-choice question for the user; the Commander can’t answer it. Tell the user.');
   let what = (p.event.view && p.event.view.summary) || p.event.toolName;
-  if (/^(Write|Edit|MultiEdit|NotebookEdit|Read)$/.test(p.event.toolName) && what) what = path.basename(what);
+  if (/^(Write|Edit|MultiEdit|NotebookEdit|Read|Delete)$/.test(p.event.toolName) && what) what = path.basename(what);
   cmdNote(chat, `The Commander ${decision === 'allow' ? 'allowed' : 'denied'}: ${p.event.toolName}${what && what !== p.event.toolName ? ` (${what})` : ''}${reason ? `. Why: ${reason}` : ''}.`);
   chat.answer(rid, { decision, message: decision === 'deny' ? `From Commander: ${reason || 'Not now.'}` : '' });
   log(`Commander ${decision === 'allow' ? 'allowed' : 'denied'} ${p.event.toolName} in ${chat.sessionId}`);
@@ -3721,6 +3858,9 @@ async function openSubChat(c, pid) {
     const inst = codexForThread(pid); requireCodexSignedIn(inst);
     const pref = chatPrefs.get({ cwd, provider: 'codex' });
     chat = inst.open({ cfg: c, cwd, mode: pref.mode, model: modelFits(inst, pref.model) ? pref.model : null, effort: pref.effort, title: 'New Codex chat', folder });
+  } else if (isCursorId(pid)) {
+    const r = cursor.row(pid); cwd = r.cwd; folder = path.basename(cwd); title = r.title;
+    chat = await openCursorFor(c, { cwd, accountId: r.accountId });
   } else if (isGeminiId(pid)) {
     const r = geminiRow(pid);
     if (!r) throw fail(404, 'That Gemini chat isn’t in the list any more.');
@@ -3763,6 +3903,7 @@ function namingAccount(chat) {
   return c.accounts.find(a => { const p = acc.publicAccount(c, a); return p.signedIn && (!p.lock || p.lock.ok); }) || null;
 }
 async function renameChat(id, name) {
+  if (isCursorId(id)) { cursor.rename(id, name); broadcast('sessions'); return; }
   if (isGeminiId(id)) { const title = gemini.rename(id, name); const live = chats.bySession(id); if (live) live.title = title; geminiRows.at = 0; broadcast('sessions'); return; }
   if (isCodexId(id)) { await codex.rename(id, name); codexSessions(0); return; }
   for (let i = 0; ; i++) {
@@ -3784,7 +3925,7 @@ function nameAfterFirstReply(chat) {
 async function nameIdeas(id) {
   let title = '', folder = '';
   try {
-    const cx = codexFind(id), gm = !cx && isGeminiId(id) ? geminiRow(id) : null;
+    const cx = codexFind(id), gm = cursor.row(id) || (!cx && isGeminiId(id) ? geminiRow(id) : null);
     if (cx) { title = (cx.session && cx.session.title) || ''; folder = cx.folder || ''; }
     else if (gm) { title = gm.title || ''; folder = gm.cwd ? path.basename(gm.cwd) : ''; }
     else { const f = sessions.find(id); title = f.session.title || ''; folder = f.project.name || ''; }
@@ -3809,7 +3950,7 @@ async function startSideChat(c, parentId, text) {
   const nameIt = async (tries = 0) => {
     try {
       if (!chat.sessionId) throw new Error('no id yet');
-      if (chat.provider === 'codex') { await codex.rename(chat.sessionId, name); codexSessions(0); } else if (chat.provider === 'gemini') { gemini.rename(chat.sessionId, name); geminiRows.at = 0; broadcast('sessions'); } else { sessions.rename(chat.sessionId, name); broadcast('sessions'); }
+      if (chat.provider === 'codex') { await codex.rename(chat.sessionId, name); codexSessions(0); } else if (chat.provider === 'cursor') { cursor.rename(chat.sessionId, name); broadcast('sessions'); } else if (chat.provider === 'gemini') { gemini.rename(chat.sessionId, name); geminiRows.at = 0; broadcast('sessions'); } else { sessions.rename(chat.sessionId, name); broadcast('sessions'); }
     } catch { if (tries < 12) setTimeout(() => nameIt(tries + 1), 1500); }
   };
   nameIt();
@@ -3978,7 +4119,7 @@ async function checkLeftovers() {
   if (sys.DRY_RUN || shuttingDown || leftoverBusy) return;
   // Looked for in the first minutes after a start (they're from before it), and while any are still finishing.
   if (Date.now() - STARTED_AT > 3 * 60e3 && !leftovers.size) return;
-  const wanted = new Map(OPEN_LAST_TIME.filter(c => c.provider !== 'codex' && c.provider !== 'gemini').map(c => [String(c.sessionId).toLowerCase(), c]));
+  const wanted = new Map(OPEN_LAST_TIME.filter(c => !['codex', 'gemini', 'cursor'].includes(c.provider)).map(c => [String(c.sessionId).toLowerCase(), c]));
   if (!wanted.size) return;
   leftoverBusy = true;
   try {
@@ -4180,11 +4321,11 @@ async function handleChat(req, res, url, body, c, remote = false) {
       if (chat.aide && body.to && body.to !== 'me') throw fail(400, 'Companion’s chats have no partners: they can only use the web, and a partner could do more.');
       // "@chat[…]": other chats you brought in; their latest messages go along, before your words.
       if (Array.isArray(body.refs) && body.refs.length) text = (await Promise.all(body.refs.slice(0, 3).map(otherChatBlock))).join('') + text;
-      if (body.to === 'both' || body.to === 'all') { await pairs.sendBoth(lead, text, images, { accountId: body.account, kind: body.kind, kinds: Array.isArray(body.kinds) ? body.kinds.map(String).slice(0, 3) : null }); return send(res, 200, { ok: true }); }
+      if (body.to === 'both' || body.to === 'all') { await pairs.sendBoth(lead, text, images, { accountId: body.account, kind: body.kind, kinds: Array.isArray(body.kinds) ? body.kinds.map(String).slice(0, pairsLib.KINDS.length) : null }); return send(res, 200, { ok: true }); }
       // group: the ones you picked (Together), in order; the chat's own one may sit out. They take
       // turns, or with how: 'parallel' all start on it at once.
       if (body.to === 'group') {
-        const kinds = Array.isArray(body.kinds) ? body.kinds.map(String).slice(0, 3) : [];
+        const kinds = Array.isArray(body.kinds) ? body.kinds.map(String).slice(0, pairsLib.KINDS.length) : [];
         await (body.how === 'parallel' ? pairs.sendTogether : pairs.sendGroup)(lead, text, images, { accountId: body.account, kinds });
         return send(res, 200, { ok: true });
       }
@@ -4207,7 +4348,7 @@ async function handleChat(req, res, url, body, c, remote = false) {
     case '/api/chat/branch': {
       // A new chat from one of this chat's replies (lib/branch.js); the original stays as it is.
       const id = String(body.sessionId || '');
-      if (isCodexId(id) || isGeminiId(id)) throw fail(400, 'Branching works for Claude chats.');
+      if (isCodexId(id) || isCursorId(id) || isGeminiId(id)) throw fail(400, 'Branching works for Claude chats.');
       let f;
       try { f = sessions.find(id); } catch { throw fail(404, 'That chat’s file wasn’t found.'); }
       const r = branchSession(sessions.fileFor(id), String(body.mid || ''), crypto.randomUUID());
@@ -4225,7 +4366,7 @@ async function handleChat(req, res, url, body, c, remote = false) {
       const prov = lead.provider === 'codex' ? 'codex' : 'claude';
       const ctx = lead.sessionId ? await otherChatBlock({ id: lead.sessionId }).catch(() => '') : '';
       // (A Gemini chat's question goes to Claude, as your main account: "gemini" isn't a Claude account.)
-      const claudeAs = lead.provider === 'gemini' ? (mainAccount() || config().accounts[0] || {}).id : lead.account.id;
+      const claudeAs = ['gemini', 'cursor'].includes(lead.provider) ? (mainAccount() || config().accounts[0] || {}).id : lead.account.id;
       const info = await openChat(config(), { account: prov === 'codex' ? null : claudeAs, cwd: lead.cwd, mode: 'new', provider: prov, permissionMode: prov === 'codex' ? 'read-only' : 'plan' });
       const aside = chats.get(info.key);
       aside.aside = true; aside.title = `Aside: ${q.split('\n')[0].slice(0, 50)}`;
@@ -4360,6 +4501,7 @@ async function handleChat(req, res, url, body, c, remote = false) {
       // Moves a chat from the window to a terminal: stop it here, then resume it there as the same account.
       // Everything is checked before the chat is stopped, so a failure never leaves you with neither.
       const chat = chats.get(body.key);
+      if (chat.provider === 'cursor') throw noCursorTerminal();
       keepWorking.stop(keepOwnId(pairs.leadOf(chat)), 'off');
       const id = chat.sessionId;
       if (!id) throw fail(400, 'This chat hasn’t started yet, so there’s nothing to move. Send a message first.');
@@ -4388,6 +4530,7 @@ async function handleChat(req, res, url, body, c, remote = false) {
 // The chat a new sub-session is started from: any chat in the list, by id.
 function parentFor(id) {
   if (isCodexId(id)) return codexFind(id).thread.id;
+  if (isCursorId(id)) return id;
   if (isGeminiId(id)) { const r = geminiRow(id); if (!r) throw fail(404, 'That Gemini chat isn’t in the list any more.'); return r.id; }
   return sessions.find(id).session.id;
 }
@@ -4395,6 +4538,7 @@ function parentFor(id) {
 async function lastReply(id, max = 6000) {
   let items = [];
   if (isCodexId(id)) items = (await codex.history(id, null, null)).items || [];
+  else if (isCursorId(id)) items = cursor.history(id).items;
   else if (isGeminiId(id)) items = gemini.history(id).items;
   else items = (await chatLib.readHistory(sessions.fileFor(id), { limit: 30 })).items;
   for (let i = items.length - 1; i >= 0; i--) {
@@ -4729,7 +4873,7 @@ const pushLine = t => String(t || '').replace(/`{3}[\s\S]*?(`{3}|$)/g, ' ').repl
 function wantsToText(p) {
   if (p.question) return 'Has a question for you';
   if (p.detail) return `Wants to run: ${p.detail}`;
-  return p.summary ? `Wants to ${p.toolName === 'Edit' || p.toolName === 'Write' ? 'edit' : 'use'}: ${p.summary}` : `Wants to use ${p.toolName || 'a tool'}`;
+  return p.summary ? `Wants to ${p.toolName === 'Delete' ? 'delete' : p.toolName === 'Edit' || p.toolName === 'Write' ? 'edit' : 'use'}: ${p.summary}` : `Wants to use ${p.toolName || 'a tool'}`;
 }
 // The Android apps connected right now (each listens on /api/notify/stream while on your Wi-Fi).
 const appWatchers = new Set();   // { res, device }
@@ -5004,6 +5148,7 @@ if (restartFrom && process.send) process.send({ type: restartLib.READY, pid: pro
   // Chats carried over by the keeper first; the rest of the ones that were open are reopened.
   const keptIn = takeOverKept().catch(err => { log(`Keeper: ${err.message}`); return new Set(); });
   if (restarted && restarted.chats.length) Promise.all([accountsIn, keptIn]).then(([, taken]) => { const rest = restarted.chats.filter(c => !taken.has(String(c.sessionId).toLowerCase())); return rest.length ? reopenChats(rest, 'after the restart') : null; }).catch(err => log(`Couldn’t reopen chats after the restart: ${err.message}`));
+  if (config().cursor.enabled) setTimeout(() => { for (const a of cursor.accounts()) cursor.refreshAccount(a.id).catch(() => {}); }, 2500);
   if (config().gemini.enabled) setTimeout(() => { gemini.refreshAccount().then(() => broadcast('accounts')).catch(() => {}); }, 3000);
   if (config().codex.enabled) setTimeout(() => {
     codex.refreshAccount().then(() => codexSessions(0)).catch(() => {});

@@ -15,7 +15,7 @@ function rowHtml(c, { showProject = false, showStage = false, depth = 0 } = {}) 
   return `<div class="row ${depth ? 'sub kid' : par ? 'sub' : ''} ${isQuiet(c) ? 'is-quiet' : ''}" ${depth ? `style="--d:${depth}"` : ''} role="button" tabindex="-1" draggable="true" data-chat="${esc(c.id)}" data-cur="${esc(c.id)}" aria-selected="${S.sel.has(c.id)}">
     ${needs(c) ? '<span class="dot needs-dot" title="Needs you"></span>' : running(c) ? '<span class="live-dot" title="Running"></span>' : '<span></span>'}
     <span class="t"><b>${focusStar(c)}${esc(c.title)}</b>${sub ? `<small>${sub}</small>` : ''}</span>
-    <span class="side-tags">${c.fromRoutine ? `<span class="tag" title="Started by the routine “${esc(c.fromRoutine)}”">from ${esc(c.fromRoutine.slice(0, 24))}</span>` : ''}${ranTag}${kindTag(c)}${waitTag(c)}${c.provider === 'codex' ? '<span class="tag">Codex</span>' : c.provider === 'gemini' ? '<span class="tag">Gemini</span>' : ''}${showStage ? `<button class="stage" data-rowmenu="${esc(c.id)}" aria-haspopup="menu"><span class="dot" style="background:${st.c}"></span>${st.name}</button>` : ''}</span>
+    <span class="side-tags">${c.fromRoutine ? `<span class="tag" title="Started by the routine “${esc(c.fromRoutine)}”">from ${esc(c.fromRoutine.slice(0, 24))}</span>` : ''}${ranTag}${kindTag(c)}${waitTag(c)}${c.provider === 'codex' ? '<span class="tag">Codex</span>' : c.provider === 'cursor' ? '<span class="tag">Cursor</span>' : c.provider === 'gemini' ? '<span class="tag">Gemini</span>' : ''}${showStage ? `<button class="stage" data-rowmenu="${esc(c.id)}" aria-haspopup="menu"><span class="dot" style="background:${st.c}"></span>${st.name}</button>` : ''}</span>
     <span class="when">${ago(c.updated)}</span>
     <button class="iconbtn rmenu" data-rowmenu="${esc(c.id)}" aria-haspopup="menu" aria-label="Move or change">${IC.dots}</button>
   </div>`;
@@ -105,7 +105,7 @@ function deepHtml() {
   const mark = s => (terms.length ? esc(s).replace(new RegExp(`(${terms.map(t => esc(t)).join('|')})`, 'gi'), '<mark>$1</mark>') : esc(s));
   const rows = SR.hits.map(h => ({ h, c: chatBy.get(h.id) || S.chats.find(x => String(x.id).toLowerCase() === String(h.id).toLowerCase()) })).filter(x => x.c && !named.has(x.c.id)).slice(0, 40);
   return `<div class="group deep" id="deepBox">${head}${rows.map(({ h, c }) => `<button class="row recent-row deep-row" data-chat="${esc(c.id)}" data-cur="${esc(c.id)}" title="${esc(c.title)}">
-    <span class="t"><b>${esc(c.title)}</b><small>${esc(projOf(c).name)} · ${c.provider === 'codex' ? 'Codex' : c.provider === 'gemini' ? 'Gemini' : 'Claude'}${h.count > 1 ? ` · ${h.count} matches` : ''}</small>${h.snippet ? `<span class="snip">${mark(h.snippet)}</span>` : ''}</span>
+    <span class="t"><b>${esc(c.title)}</b><small>${esc(projOf(c).name)} · ${c.provider === 'codex' ? 'Codex' : c.provider === 'cursor' ? 'Cursor' : c.provider === 'gemini' ? 'Gemini' : 'Claude'}${h.count > 1 ? ` · ${h.count} matches` : ''}</small>${h.snippet ? `<span class="snip">${mark(h.snippet)}</span>` : ''}</span>
     <span class="when">${ago(recentAt(c))}</span><span aria-hidden="true">›</span></button>`).join('') || '<p class="hint-line">Nothing more inside chats.</p>'}</div>`;
 }
 // On a phone the search filters the sidebar as you type (going to a page of results took the box,
@@ -131,7 +131,7 @@ const recentChats = () => S.chats.filter(c => !c.auto && !c.routineRun).sort((a,
 function recentRow(c) {
   const p = projOf(c), archived = c.archived || c.desktopArchived || p.archived;
   return `<button class="row recent-row${archived ? ' recent-archived' : ''}" data-chat="${esc(c.id)}" data-cur="${esc(c.id)}" title="${esc(c.title)}">
-    <span class="t"><b>${esc(c.title)}</b><small>${esc(p.name)} · ${c.provider === 'codex' ? 'Codex' : c.provider === 'gemini' ? 'Gemini' : 'Claude'}${archived ? ' · Archived' : ''}</small></span>
+    <span class="t"><b>${esc(c.title)}</b><small>${esc(p.name)} · ${c.provider === 'codex' ? 'Codex' : c.provider === 'cursor' ? 'Cursor' : c.provider === 'gemini' ? 'Gemini' : 'Claude'}${archived ? ' · Archived' : ''}</small></span>
     <span class="when">${ago(recentAt(c))}</span><span aria-hidden="true">›</span></button>`;
 }
 function recentSection() {

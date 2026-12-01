@@ -12,18 +12,18 @@ const C = {
   ctx: { main: null, comp: null }, ctxWarned: {},
   // Files put back with Undo, for each one's next catch-up.
 };
-const PROV_NAME = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', openclaw: 'OpenClaw' };
+const PROV_NAME = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', gemini: 'Gemini', openclaw: 'OpenClaw' };
 const codexOK = () => !!(S.codex && S.codex.enabled && S.codex.signedIn);
 // The other assistant in this chat: the one working with it, else the one you picked, else the usual
 // one (Codex for Claude; Claude for Codex and for Gemini).
-const partnerProv = () => (C.comp && C.comp.provider) || (C.mate && C.mate !== C.provider ? C.mate : null) || (C.provider === 'claude' ? 'codex' : 'claude');
+const partnerProv = () => (C.comp && C.comp.provider) || (C.mate && C.mate !== C.provider ? C.mate : null) || ['claude', 'codex', 'gemini', 'cursor'].find(k => k !== C.provider && kindReady(k)) || (C.provider === 'claude' ? 'codex' : 'claude');
 // Whether an assistant can be brought in now.
-const kindReady = k => (k === 'codex' ? codexOK() : k === 'gemini' ? (typeof geminiReady === 'function' && geminiReady()) : !!(typeof current === 'function' && current() && canLaunch(current())));
+const kindReady = k => (k === 'cursor' ? cursorReady() : k === 'codex' ? codexOK() : k === 'gemini' ? (typeof geminiReady === 'function' && geminiReady()) : !!(typeof current === 'function' && current() && canLaunch(current())));
 const partnerOK = () => kindReady(partnerProv());
 // (Not in Companion: its chats are limited to the web, and a partner wouldn't be.)
-const duo = () => !C.watch && PAGE_ARGS.get('aide') !== '1' && PAGE_ARGS.get('aidepane') !== '1' && ['claude', 'codex', 'gemini'].includes(C.provider) && (partnerOK() || !!C.comp);
+const duo = () => !C.watch && PAGE_ARGS.get('aide') !== '1' && PAGE_ARGS.get('aidepane') !== '1' && ['claude', 'codex', 'gemini', 'cursor'].includes(C.provider) && (partnerOK() || !!C.comp);
 // The others that could be the partner instead.
-const otherMates = () => ['claude', 'codex', 'gemini'].filter(k => k !== C.provider && k !== partnerProv() && kindReady(k));
+const otherMates = () => ['claude', 'codex', 'gemini', 'cursor'].filter(k => k !== C.provider && k !== partnerProv() && kindReady(k));
 const provFor = src => (src === 'comp' ? partnerProv() : C.provider);
 const keyFor = src => (src === 'comp' ? C.comp && C.comp.key : C.key);
 // With three in a chat, 'comp' means whichever partner is in view at the moment. A card or bar belongs

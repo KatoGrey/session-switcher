@@ -10,7 +10,7 @@ const PERM_LABELS = {
   ask: 'Ask before acting', agent: 'Agent', 'read-only': 'Read only', full: 'Full access',
 };
 const permFam = provider => (provider === 'codex' ? 'codex' : 'claude');
-const permDefault = provider => { if (provider === 'gemini') return S.lite.permissions?.gemini || 'accept-edits'; const f = permFam(provider); return (S.lite.permissions && S.lite.permissions[f]) || (S.appPermissions && S.appPermissions[f]) || (f === 'claude' ? 'default' : 'agent'); };
+const permDefault = provider => { if (provider === 'cursor') return S.lite.permissions?.cursor || S.appPermissions?.cursor || 'agent'; if (provider === 'gemini') return S.lite.permissions?.gemini || 'accept-edits'; const f = permFam(provider); return (S.lite.permissions && S.lite.permissions[f]) || (S.appPermissions && S.appPermissions[f]) || (f === 'claude' ? 'default' : 'agent'); };
 
 /* ---------- Markdown, just enough (escaped first; links only to http(s)) ---------- */
 // Pictures a reply names: a Markdown image, a link or address ending in .png/.jpg/.gif/.webp, or a
@@ -275,7 +275,7 @@ async function openChatView(id, { key = null, provider = null, keepRead = false 
     if (CV.key) { const info = await api('/api/chat/attach', { key: CV.key }); if (seq !== openSeq) return; CV.info = info; until = info.bufferFrom || info.startedAt || null; CV.provider = info.provider; }
     const q = new URLSearchParams({ id, lite: '1' });
     if (until) q.set('until', until);
-    if (['codex', 'gemini'].includes(CV.provider)) q.set('provider', CV.provider);
+    if (['codex', 'gemini', 'cursor'].includes(CV.provider)) q.set('provider', CV.provider);
     const h = await api(`/api/chat/history?${q}`);
     if (seq !== openSeq) return;
     let items = h.items || [];
@@ -298,7 +298,7 @@ async function loadEarlier() {
   if (!CV.cursor || loadEarlier.busy) return;
   const id = CV.id, seq = openSeq;
   const q = new URLSearchParams({ id, cursor: CV.cursor, lite: '1' });
-  if (['codex', 'gemini'].includes(CV.provider)) q.set('provider', CV.provider);
+  if (['codex', 'gemini', 'cursor'].includes(CV.provider)) q.set('provider', CV.provider);
   loadEarlier.busy = true;
   let h; try { h = await api(`/api/chat/history?${q}`); } finally { loadEarlier.busy = false; }
   // You've moved to another chat since: these belong to the one you left.
@@ -823,7 +823,7 @@ function answersFrom(card, p) {
   }
   return out;
 }
-const wantsTo = name => ({ Bash: 'run a command', PowerShell: 'run a command', Edit: 'edit a file', MultiEdit: 'edit a file', Write: 'create or overwrite a file', WebFetch: 'open a web page', WebSearch: 'search the web', NotebookEdit: 'edit a notebook' })[name] || `use ${String(name || 'a tool').replace(/^mcp__(.+?)__/, '$1: ')}`;
+const wantsTo = name => ({ Bash: 'run a command', Delete: 'delete a file', PowerShell: 'run a command', Edit: 'edit a file', MultiEdit: 'edit a file', Write: 'create or overwrite a file', WebFetch: 'open a web page', WebSearch: 'search the web', NotebookEdit: 'edit a notebook' })[name] || `use ${String(name || 'a tool').replace(/^mcp__(.+?)__/, '$1: ')}`;
 
 /* ---------- the input bar ----------
    One box: what you type, the pictures and files going with it, and three quiet controls: + to add
@@ -867,7 +867,7 @@ function composerHtml({ fresh = false } = {}) {
 // chat last reported.
 const MD = prov => S.models?.[prov] || null;
 const modelsFor = prov => (MD(prov) ? [...MD(prov).models, ...MD(prov).more] : local.get(`models:${prov}`, []));
-const effortsFor = prov => (MD(prov) && MD(prov).efforts) || local.get(`efforts:${prov}`, prov === 'gemini' ? [] : prov === 'claude' ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['low', 'medium', 'high', 'xhigh']);
+const effortsFor = prov => (MD(prov) && MD(prov).efforts) || local.get(`efforts:${prov}`, ['gemini', 'cursor'].includes(prov) ? [] : prov === 'claude' ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['low', 'medium', 'high', 'xhigh']);
 function loadModels() { if (S.models || loadModels.p) return loadModels.p; loadModels.p = api('/api/lite/models').then(j => { S.models = j; if (S.view === 'newchat') paintNewChat(); else if (S.view === 'chat') paintBar(); }).catch(() => {}); return loadModels.p; }
 const defaultReplyModel = prov => S.modelDefaults?.[prov] || MD(prov)?.defaultValue || null;
 const selectedReplyModel = (prov, fresh = false) => {
@@ -883,7 +883,7 @@ function rememberModels(prov, info) {
   if (info && Array.isArray(info.models) && info.models.length) local.set(`models:${prov}`, info.models.map(m => ({ value: m.value, label: m.label })).slice(0, 30));
   if (info && Array.isArray(info.efforts) && info.efforts.length) local.set(`efforts:${prov}`, info.efforts);
 }
-const provNow = () => (S.view === 'newchat' ? NC.who : CV.provider === 'gemini' ? 'gemini' : CV.provider === 'codex' ? ((CV.info && /ollama/i.test(CV.info.accountName || '')) || (chatBy.get(CV.id) || {}).ollama ? 'ollama' : 'codex') : 'claude');
+const provNow = () => (S.view === 'newchat' ? NC.who : CV.provider === 'cursor' ? 'cursor' : CV.provider === 'gemini' ? 'gemini' : CV.provider === 'codex' ? ((CV.info && /ollama/i.test(CV.info.accountName || '')) || (chatBy.get(CV.id) || {}).ollama ? 'ollama' : 'codex') : 'claude');
 // The composer controls the assistant selected to answer, which can be a partner of this chat.
 const replyProv = () => S.view === 'chat' && toKind(CV.to) || provNow();
 function replyTarget() {
@@ -901,7 +901,7 @@ async function ensureReply(p) {
   const check = () => { if (S.view !== 'chat' || CV.id !== id || openSeq !== seq) throw new Error('The chat changed. Pick the assistant again here.'); };
   let lead = CV.info;
   if (!CV.key) {
-    lead = await api('/api/chat/open', { sessionId: id, mode: 'resume', ...(CV.inRepo ? { inRepo: true } : {}), provider: CV.provider, account: accountFor(provNow()) || (chatBy.get(id) || {}).accountId, permissionMode: COMP.perm || permDefault(CV.provider), ...(selectedReplyModel(provNow()) ? { model: selectedReplyModel(provNow()) } : {}) });
+    lead = await api('/api/chat/open', { sessionId: id, mode: 'resume', ...(CV.inRepo ? { inRepo: true } : {}), provider: CV.provider, account: (CV.provider === 'cursor' && (chatBy.get(id) || {}).accountId) || accountFor(provNow()) || (chatBy.get(id) || {}).accountId, permissionMode: COMP.perm || permDefault(CV.provider), ...(selectedReplyModel(provNow()) ? { model: selectedReplyModel(provNow()) } : {}) });
     check(); CV.key = lead.key; CV.info = lead; listen(lead.key);
   }
   await waitReadyFor(CV.key); check();
@@ -1024,7 +1024,7 @@ function toolsHtml({ fresh }) {
   const sendHint = `${sendLabel}${TOUCH() ? '' : ' (Enter)'}${busy && !TOUCH() ? ` · ${sendShortcut()} to steer` : ''}`;
   return `<button type="button" class="iconbtn att-btn" data-attach="1" aria-label="Add images or files" title="Add images or files (or paste, or drop)">+</button>
     <button type="button" class="model${!fresh && CV.to && CV.to !== 'chat' ? ' to-on' : ''}" data-barmodel="1" aria-haspopup="menu" title="Model, and who answers">${esc((model ? modelLabel(prov, model) : md0 && md0.defaultModel ? md0.defaultModel : 'Model'))}${!fresh && CV.to === 'parallel' ? ` ⇉ ${esc(toName('both'))}` : !fresh && CV.to === 'both' ? ` + ${esc(crewKindsLite().length > 1 ? 'All' : partnerName())}` : ''}${prov === 'codex' && ((info && info.fast) || (!info && COMP.fast)) ? ' ⚡' : ''}<span>▾</span></button>
-    ${prov !== 'gemini' || effortsFor(prov).length ? `<button type="button" class="model" data-bareffort="1" aria-haspopup="menu" title="Effort">${esc(effort ? cap(effort) : md0 && md0.defaultEffort ? cap(md0.defaultEffort) : 'Auto effort')}<span>▾</span></button>` : ''}
+    ${!['gemini', 'cursor'].includes(prov) || effortsFor(prov).length ? `<button type="button" class="model" data-bareffort="1" aria-haspopup="menu" title="Effort">${esc(effort ? cap(effort) : md0 && md0.defaultEffort ? cap(md0.defaultEffort) : 'Auto effort')}<span>▾</span></button>` : ''}
     <span class="bar-hint" id="barHint"></span>
     <button type="button" class="iconbtn gear" data-chatsettings="1" aria-label="Conversation settings" title="Conversation settings">${IC.gear}</button>
     ${busy ? '<button type="button" class="iconbtn stop-sm" data-stopchat="1" aria-label="Stop (⌘.)" title="Stop (⌘.)">■</button>' : ''}
@@ -1298,9 +1298,9 @@ async function sendInChat({ queued = null, delivery = 'queue' } = {}) {
       // with the gear), and on the model you picked if you did.
       // Claude picks up on the use-next Claude plan (else the account it last ran as); Codex on its own.
       const c = chatBy.get(id);
-      const claudeAcct = !['codex', 'gemini'].includes(provider) ? accountFor('claude') || (c && c.accountId) || null : null;
+      const claudeAcct = !['codex', 'cursor', 'gemini'].includes(provider) ? accountFor('claude') || (c && c.accountId) || null : null;
       // An Ollama chat goes back to the Ollama account (its thread isn't OpenAI's).
-      const info = await api('/api/chat/open', { sessionId: id, mode: 'resume', ...(inRepo ? { inRepo: true } : {}), ...(provider === 'gemini' ? { provider: 'gemini' } : provider === 'codex' ? { provider: 'codex', ...(c && c.ollama && c.accountId ? { account: c.accountId } : {}) } : {}), ...(claudeAcct ? { account: claudeAcct } : {}), ...(perm ? { permissionMode: perm } : {}), ...(model ? { model } : {}), ...(fast != null ? { fast: !!fast } : {}) });
+      const info = await api('/api/chat/open', { sessionId: id, mode: 'resume', ...(inRepo ? { inRepo: true } : {}), ...(['gemini', 'cursor'].includes(provider) ? { provider } : provider === 'codex' ? { provider: 'codex', ...(c && c.ollama && c.accountId ? { account: c.accountId } : {}) } : {}), ...(claudeAcct ? { account: claudeAcct } : {}), ...(perm ? { permissionMode: perm } : {}), ...(model ? { model } : {}), ...(fast != null ? { fast: !!fast } : {}) });
       key = info.key;
       if (here()) {
         CV.key = key; CV.info = info;
@@ -1320,8 +1320,8 @@ async function sendInChat({ queued = null, delivery = 'queue' } = {}) {
       // It stopped since Lite last looked (idle for a while, or the app restarted): started again, then sent.
       if (!(err.status === 409 || err.status === 404) || !/stopped|isn.t running|not running/i.test(err.message)) throw err;
       const c = chatBy.get(id);
-      const claudeAcct = !['codex', 'gemini'].includes(provider) ? accountFor('claude') || (c && c.accountId) || null : null;
-      const info = await api('/api/chat/open', { sessionId: id, mode: 'resume', ...(inRepo ? { inRepo: true } : {}), ...(provider === 'gemini' ? { provider: 'gemini' } : provider === 'codex' ? { provider: 'codex', ...(c && c.ollama && c.accountId ? { account: c.accountId } : {}) } : {}), ...(claudeAcct ? { account: claudeAcct } : {}), ...(perm ? { permissionMode: perm } : {}), ...(model ? { model } : {}), ...(fast != null ? { fast: !!fast } : {}) });
+      const claudeAcct = !['codex', 'cursor', 'gemini'].includes(provider) ? accountFor('claude') || (c && c.accountId) || null : null;
+      const info = await api('/api/chat/open', { sessionId: id, mode: 'resume', ...(inRepo ? { inRepo: true } : {}), ...(['gemini', 'cursor'].includes(provider) ? { provider } : provider === 'codex' ? { provider: 'codex', ...(c && c.ollama && c.accountId ? { account: c.accountId } : {}) } : {}), ...(claudeAcct ? { account: claudeAcct } : {}), ...(perm ? { permissionMode: perm } : {}), ...(model ? { model } : {}), ...(fast != null ? { fast: !!fast } : {}) });
       key = info.key;
       if (here()) { CV.key = key; CV.info = info; listen(key); }
       await waitReadyFor(key);
@@ -1443,9 +1443,9 @@ function keepDialog() {
 // One list of every model you have, grouped by who runs it. In New chat, picking one also picks
 // the plan (your use-next Claude or ChatGPT plan, or Ollama). In a chat, the same provider's models
 // switch in place; Claude and Codex answer in the same chat through its partners.
-const PROVS = [['claude', 'Claude'], ['codex', 'ChatGPT'], ['ollama', 'Ollama'], ['gemini', 'Gemini']];
+const PROVS = [['claude', 'Claude'], ['codex', 'ChatGPT'], ['ollama', 'Ollama'], ['gemini', 'Gemini'], ['cursor', 'Cursor']];
 const provName = p => (PROVS.find(x => x[0] === p) || [p, p === 'gemini' ? 'Gemini' : p])[1];
-const hasProv = p => (p === 'gemini' ? !!S.gemini : p === 'claude' ? plans().some(x => x.family === 'claude' && !x.broken) : p === 'codex' ? plans().some(x => x.family === 'chatgpt' && !x.broken) : plans().some(x => x.family === 'ollama' && !x.broken));
+const hasProv = p => (p === 'cursor' ? !!S.cursor : p === 'gemini' ? !!S.gemini : p === 'claude' ? plans().some(x => x.family === 'claude' && !x.broken) : p === 'codex' ? plans().some(x => x.family === 'chatgpt' && !x.broken) : plans().some(x => x.family === 'ollama' && !x.broken));
 // The models offered (Ryan's picks): five Claude models, and the current GPT ones (not GPT-5.6 or
 // the older GPT-6 Sol). Ollama lists whatever is pulled.
 const CLAUDE_PICKS = ['opus', 'fable', 'sonnet', 'haiku', 'claude-opus-4-8'];
@@ -1469,7 +1469,7 @@ function modelMenu(anchor) {
     const runList = here && running && info.models && info.models.length ? info.models.filter(m => m.value !== 'default') : null;
     const all = offered(p, runList || [...md0.models, ...md0.more]);
     const main = all, more = [];
-    const plan = p === 'ollama' || p === 'gemini' ? null : (here && info && planById(info.accountId)) || useNext(p === 'claude' ? 'claude' : 'chatgpt');
+    const plan = ['ollama', 'gemini', 'cursor'].includes(p) ? null : (here && info && planById(info.accountId)) || useNext(p === 'claude' ? 'claude' : 'chatgpt');
     const sub = inChat && !here ? p === 'ollama' || provNow() === 'ollama' ? 'starts a new chat there' : 'answers in this chat' : p === 'ollama' ? 'no plan limits' : plan ? `${plan.label} · ${plan.left}%` : '';
     return `<div class="ph">${provName(p)}${sub ? ` · ${esc(sub)}` : ''}${here && defaultReplyModel(p) ? ` · default ${esc(modelLabel(p, defaultReplyModel(p)))}` : ''}</div>${main.map(m => item(p, m)).join('')}${more.length ? `<details class="pop-more"><summary>More ${provName(p)} models</summary>${more.map(m => item(p, m)).join('')}</details>` : ''}`;
   };
@@ -1543,15 +1543,16 @@ function settingsMenu(anchor) {
     return true;
   };
   // Gemini's permission modes also apply before its first message.
-  if (provNow() === 'gemini') {
+  if (['cursor', 'gemini'].includes(provNow())) {
+    const provider = provNow();
     const running = S.view === 'chat' && CV.key && CV.info;
-    const modes = (running && CV.info.modes) || [{ value: 'plan', label: 'Plan only' }, { value: 'accept-edits', label: 'Edit files' }, { value: 'full', label: 'Full access' }];
-    const def = permDefault('gemini');
+    const modes = (running && CV.info.modes) || (provider === 'cursor' ? [{ value: 'full', label: 'Full access' }, { value: 'agent', label: 'Agent' }, { value: 'plan', label: 'Plan' }, { value: 'ask', label: 'Ask' }] : [{ value: 'plan', label: 'Plan only' }, { value: 'accept-edits', label: 'Edit files' }, { value: 'full', label: 'Full access' }]);
+    const def = permDefault(provider);
     const cur = (running && CV.info.permissionMode) || COMP.perm || def;
-    return pop(anchor, `<div class="ph">Gemini · without asking, it may</div>${modes.map(m => `<button data-v="${esc(m.value)}" role="menuitemradio" aria-checked="${m.value === cur}">${esc(m.label)}${m.value === def ? '<small>your default</small>' : ''}</button>`).join('')}<hr><button data-v="__default">Make “${esc((modes.find(m => m.value === cur) || {}).label || cur)}” my default</button>${follow}`,
+    return pop(anchor, `<div class="ph">${provName(provider)} permissions</div>${modes.map(m => `<button data-v="${esc(m.value)}" role="menuitemradio" aria-checked="${m.value === cur}">${esc(m.label)}${m.value === def ? '<small>your default</small>' : ''}</button>`).join('')}<hr><button data-v="__default">Make “${esc((modes.find(m => m.value === cur) || {}).label || cur)}” my default</button>${follow}`,
       v => {
         if (setFollow(v)) return undefined;
-        if (v === '__default') return wrap(setLook)({ permissions: { gemini: cur } }).then(() => toast('Gemini permission default saved.'));
+        if (v === '__default') return wrap(setLook)({ permissions: { [provider]: cur } }).then(() => toast('Permission default saved.'));
         const label = (modes.find(m => m.value === v) || {}).label || v;
         if (running) return wrap(async () => { await api('/api/chat/mode', { key: CV.key, mode: v }); CV.info.permissionMode = v; toast(`This chat: ${label}.`); })();
         COMP.perm = v; toast(`This chat will start in ${label}.`); return undefined;
@@ -1579,7 +1580,8 @@ function settingsMenu(anchor) {
 // quick: the chat goes in Quick, running in the folder of the project last picked.
 const NC = { project: null, who: 'claude', account: null, quick: local.get('ncQuick', false) };
 function accountFor(who) {
-  if (who === 'gemini') return 'gemini';
+  if (who === 'cursor') return (S.view === 'newchat' && NC.account) || S.cursorAccounts?.find(a => a.signedIn)?.id || 'cursor';
+  if (who === 'gemini') return who;
   if (who === 'ollama') { const o = plans().find(p => p.family === 'ollama' && !p.broken); return o ? o.id : null; }
   if (S.view === 'newchat' && NC.who === who && NC.account) return NC.account;
   const p = useNext(who === 'claude' ? 'claude' : 'chatgpt');
@@ -1593,7 +1595,7 @@ function accountMenu(anchor) {
     return `<div class="ph">${title}</div>${row(who, 'auto', `Use next${nx ? ` · ${nx.label}` : ''}`, nx ? `${nx.left}%` : '', NC.who === who && !NC.account)}${ps.map(p => row(who, p.id, p.label, `${p.left}% · ${wd(p.resetsAt) || ''}`, NC.who === who && NC.account === p.id)).join('')}`;
   };
   const ol = plans().find(p => p.family === 'ollama' && !p.broken);
-  pop(anchor, `${group('claude', 'claude', 'Claude')}<hr>${group('codex', 'chatgpt', 'ChatGPT (Codex)')}${ol ? `<hr>${row('ollama', 'auto', 'Ollama', 'no plan limits', NC.who === 'ollama')}` : ''}${S.gemini ? `<hr>${row('gemini', 'auto', 'Gemini', 'Google models', NC.who === 'gemini')}` : ''}`, v => {
+  pop(anchor, `${group('claude', 'claude', 'Claude')}<hr>${group('codex', 'chatgpt', 'ChatGPT (Codex)')}${ol ? `<hr>${row('ollama', 'auto', 'Ollama', 'no plan limits', NC.who === 'ollama')}` : ''}${S.cursor ? `<hr>${(S.cursorAccounts || []).filter(a => a.signedIn).map(a => row('cursor', a.id, a.name, 'Cursor subscription', NC.who === 'cursor' && accountFor('cursor') === a.id)).join('')}` : ''}${S.gemini ? `<hr>${row('gemini', 'auto', 'Gemini', 'Google models', NC.who === 'gemini')}` : ''}`, v => {
     const [who, id] = v.split(':');
     if (who !== NC.who) { COMP.model = null; COMP.effort = null; COMP.perm = null; }
     NC.who = who; NC.account = id === 'auto' ? null : id;

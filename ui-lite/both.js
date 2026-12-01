@@ -4,7 +4,7 @@
    on this chat first), or to all of them in turn. The partners' replies show in this chat's feed,
    named. */
 
-const NAME_OF = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
+const NAME_OF = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', gemini: 'Gemini' };
 // The open chat's running partners, by key: { key, prov, es, live, busy }.
 const PARTNERS = new Map();
 // What the rest of the page reads: whether any partner is working, the words of the one replying,
@@ -15,12 +15,12 @@ const PARTNER = {
   get key() { return PARTNERS.size ? [...PARTNERS.keys()][0] : null; },
   prov: null,
 };
-const selfKind = () => (provNow() === 'codex' || provNow() === 'ollama' ? 'codex' : provNow() === 'gemini' ? 'gemini' : 'claude');
+const selfKind = () => (provNow() === 'codex' || provNow() === 'ollama' ? 'codex' : provNow() === 'cursor' ? 'cursor' : provNow() === 'gemini' ? 'gemini' : 'claude');
 const partnerProv = () => { const p = [...PARTNERS.values()].find(x => x.live || x.busy); return (p && p.prov) || PARTNER.prov || (selfKind() === 'claude' ? 'codex' : 'claude'); };
 const partnerName = () => NAME_OF[partnerProv()];
 const selfName = () => NAME_OF[selfKind()];
 // The others that can answer in this chat: the ones you have (a Claude or ChatGPT plan, Gemini set up).
-const crewKindsLite = () => ['claude', 'codex', 'gemini'].filter(k => k !== selfKind() && (k === 'gemini' ? !!S.gemini : hasProv(k)));
+const crewKindsLite = () => ['claude', 'codex', 'gemini', 'cursor'].filter(k => k !== selfKind() && (k === 'gemini' ? !!S.gemini : hasProv(k)));
 // "partner" (from before there could be several) means the chat's last partner.
 const toKind = to => (to === 'partner' ? partnerProv() : String(to || '').startsWith('partner:') ? to.slice(8) : null);
 const toName = to => (to === 'parallel' ? 'At once' : to === 'both' ? (crewKindsLite().length > 1 ? 'All' : 'Both') : to && to !== 'chat' ? NAME_OF[toKind(to)] : selfName());

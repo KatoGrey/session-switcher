@@ -6,8 +6,8 @@
    carries the id of the request it was drawn for, and only that id is ever answered. A card says so when the
    request was answered somewhere else meanwhile, and a call that fails leaves its buttons working. */
 const Decision = (() => {
-  const WHO = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', openclaw: 'OpenClaw' };
-  const VERB = { Bash: 'run a command', PowerShell: 'run a command', Edit: 'edit a file', MultiEdit: 'edit a file', NotebookEdit: 'edit a notebook', Write: 'create or overwrite a file', WebFetch: 'open a web page', WebSearch: 'search the web' };
+  const WHO = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', gemini: 'Gemini', openclaw: 'OpenClaw' };
+  const VERB = { Bash: 'run a command', PowerShell: 'run a command', Edit: 'edit a file', MultiEdit: 'edit a file', NotebookEdit: 'edit a notebook', Write: 'create or overwrite a file', Delete: 'delete a file', WebFetch: 'open a web page', WebSearch: 'search the web' };
   const verb = tool => VERB[tool] || (window.CMDR_TOOLS && window.CMDR_TOOLS[tool]) || `use ${tool || 'a tool'}`;
   const SKIPPED = 'The user skipped the question.';
   const STALE = 'Already answered: that request isn’t waiting any more, so nothing was changed.';

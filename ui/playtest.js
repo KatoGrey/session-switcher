@@ -120,7 +120,7 @@ function ptFill(spec, who = null) {
   $('ptReport').innerHTML = (v.reports || []).map(x => `<label class="lt-chip"><input type="checkbox" value="${esc(x.id)}"${rep.includes(x.id) ? ' checked' : ''}> ${esc(x.label)}</label>`).join('');
   $('ptExtra').value = s.extra || '';
   // Who can play: the ones with a browser here (Gemini has none; your Chrome's extension is Claude's alone).
-  const can = (PT.view && PT.view.browser) === 'chrome' ? ['claude'] : ['claude', 'codex'];
+  const can = (PT.view && PT.view.browser) === 'chrome' ? ['claude'] : ['claude', 'codex', 'cursor'];
   const start = ptWhoStart(PT.cwd, who);
   if (!can.some(p => String(start.who).startsWith(p))) Object.assign(start, { who: canLaunch(current()) ? `claude:${S.acct}` : Who.pickFor('claude'), model: '', effort: '' });
   Who.mount($('ptWho'), { value: start, providers: can, labels: { who: 'Who plays' } });

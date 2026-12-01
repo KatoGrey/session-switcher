@@ -157,7 +157,7 @@ function connRender() {
   // in follow once every account has answered, redrawn on their own.
   if (!$('cnTools')) box.innerHTML = `<h4 class="cn-h" id="cnGitHubH">GitHub</h4><div id="cnGitHub" class="gh-box" tabindex="-1" role="group" aria-labelledby="cnGitHubH">${ghHtml(PRS.gh, { inConnections: true })}</div>
     <h4 class="cn-h" id="cnLinearH">Linear</h4><div class="gh-box" id="cnLinear" tabindex="-1" role="group" aria-labelledby="cnLinearH">${linearLine()}</div>
-    <h4 class="cn-h">Tools that sign in (MCP)</h4><div id="cnTools"></div>`;
+    ${S.cursor?.enabled ? '<h4 class="cn-h">Cursor</h4><button class="btn sm" data-cn="rules">Manage Cursor MCP servers and sign-ins</button>' : ''}<h4 class="cn-h">Tools that sign in (MCP)</h4><div id="cnTools"></div>`;
   const tools = $('cnTools'), d = Conn.data;
   if (!d) { tools.innerHTML = connScopeLine() + (Conn.err ? `<p class="rd-state warn">${esc(Conn.err)}</p><div class="d-row"><button class="btn" data-cn="refresh">Try again</button></div>` : '<p class="loading">Asking each of your accounts which tools it can use…</p>'); return; }
   for (const a of d.accounts || []) a.isMain = a.provider === 'claude' && !!(S.accounts || []).find(x => x.id === a.accountId && x.isDefault);
@@ -230,6 +230,7 @@ function mcpSkip(accountId, name) { try { localStorage.setItem(mcpSkipKey(accoun
 
 // /mcp in a chat: its own servers, as its Claude Code (or Codex) has them right now.
 async function openChatMcp(src = 'main') {
+  if (provFor(src) === 'cursor') return openRules(C.info?.cwd || null, 'tools');
   const key = keyFor(src);
   if (!key) { toast('This chat isn’t running. Start it again first.'); return; }
   const d = connDialog();

@@ -249,7 +249,7 @@ document.addEventListener('pointerover', e => {
   clearTimeout(aheadTimer);
   if (!el || e.pointerType === 'touch') return;
   const id = el.dataset.chat || el.dataset.navchat;
-  aheadTimer = setTimeout(() => { const [s] = sessionById(id); if (s && !liveOf(id)) prefetchHistory(id, ['codex', 'gemini'].includes(s.provider) ? s.provider : 'claude'); }, 180);
+  aheadTimer = setTimeout(() => { const [s] = sessionById(id); if (s && !liveOf(id)) prefetchHistory(id, ['codex', 'gemini', 'cursor'].includes(s.provider) ? s.provider : 'claude'); }, 180);
 });
 function historyPage(params) {
   const q = params.toString(), was = HistAhead.get(q);
@@ -495,6 +495,7 @@ async function begin(info, { mode = 'resume', sessionId = null, cwd = null, pare
   if (gen !== C.gen) return;
   setTarget('main', false);
   $c('chat').classList.toggle('codex', C.provider === 'codex');
+  $c('chat').classList.toggle('cursor', C.provider === 'cursor');
   $c('chat').classList.toggle('gemini', C.provider === 'gemini');
   const [s, p] = findSession(C.sessionId);
   noteLastChat(C.sessionId, (s && s.title) || info.title, p && p.name);
@@ -545,9 +546,9 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
   const prov = provider || (known && known.provider) || 'claude';
   // One chat per project: a new Codex chat where a Claude chat is open (or the other way round) adds
   // that one to the open chat instead, unless you'd rather have a separate chat. Esc does neither.
-  if (mode === 'new' && cwd && !separate && prov !== 'gemini') {
+  if (mode === 'new' && cwd && !separate && !['cursor', 'gemini'].includes(prov)) {
     const same = d => String(d || '').replace(/[\\/]+$/, '').toLowerCase();
-    const here = S.activity.find(x => x.source === 'app' && !x.parentKey && x.phase !== 'ended' && same(x.cwd) === same(cwd) && (x.provider || 'claude') !== prov && x.provider !== 'gemini');
+    const here = S.activity.find(x => x.source === 'app' && !x.parentKey && x.phase !== 'ended' && same(x.cwd) === same(cwd) && (x.provider || 'claude') !== prov && !['cursor', 'gemini'].includes(x.provider));
     if (here) {
       const name = PROV_NAME[prov];
       const join = await window.appConfirm(`Add ${name} to “${here.title || 'the open chat'}”?\n\nThat chat is already open in this project. ${name} joins it and reads everything in it, so the work stays in one place.`, { ok: `Add ${name} to it`, cancel: `Start a separate ${name} chat`, escape: null });
@@ -567,7 +568,7 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
   let info;
   try {
     // A Codex chat asked for as one of your Codex accounts (its account menu) runs as that one.
-    info = await api('/api/chat/open', { account: prov === 'codex' && accountId && codexAcct(accountId) ? accountId : a.id, sessionId, cwd, mode, force, provider: prov, parent: mode === 'new' ? parent : null, ...(mode === 'new' && model ? { model } : {}), ...(mode === 'new' && effort ? { effort } : {}) });
+    info = await api('/api/chat/open', { account: prov === 'cursor' ? (cursorAcct(accountId) ? accountId : null) : prov === 'codex' && accountId && codexAcct(accountId) ? accountId : a.id, sessionId, cwd, mode, force, provider: prov, parent: mode === 'new' ? parent : null, ...(mode === 'new' && model ? { model } : {}), ...(mode === 'new' && effort ? { effort } : {}) });
   } catch (err) {
     if (seq !== openSeq) return undefined;
     if (['codex-signin', 'codex-missing', 'gemini-signin', 'gemini-missing'].includes(err.reason)) { toast(err.message, 9000); return undefined; }
@@ -603,7 +604,7 @@ async function watch({ sessionId, source = 'terminal' }) {
   reset();
   C.watch = { sessionId, source }; C.sessionId = sessionId;
   const [s, p] = findSession(sessionId);
-  C.provider = s && ['codex', 'gemini', 'openclaw'].includes(s.provider) ? s.provider : 'claude';
+  C.provider = s && ['codex', 'gemini', 'cursor', 'openclaw'].includes(s.provider) ? s.provider : 'claude';
   window.ChatReading?.start();
   const oc = C.provider === 'openclaw';
   if (oc) PROV_NAME.openclaw = String(s.agentName || 'OpenClaw').replace(/[<>&"']/g, '');   // it's shown as HTML
@@ -907,17 +908,17 @@ document.addEventListener('DOMContentLoaded', () => {
         { glyph: '⧉', label: 'Open a copy here', hint: 'keeps the original', run: () => openChatView({ sessionId: C.watch.sessionId, mode: 'fork' }) },
         '-',
         ...chatHeadItems(),
-        { label: 'Copy terminal command', run: async () => { const r = await api('/api/command', { account: S.acct, sessionId: C.watch.sessionId }); return copyText(r.command, 'Copied the command.'); } },
+        ...(C.provider === 'cursor' ? [] : [{ label: 'Copy terminal command', run: async () => { const r = await api('/api/command', { account: S.acct, sessionId: C.watch.sessionId }); return copyText(r.command, 'Copied the command.'); } }]),
       ] : [
         ...chatHeadItems().filter(x => x === '-' || !/^Stop this chat/.test(x.label)),
         '-',
-        { glyph: '➤', label: 'Move to a terminal', hint: 'same account', disabled: !C.sessionId, why: 'Send a message first', run: async () => {
+        ...(C.provider === 'cursor' ? [] : [{ glyph: '➤', label: 'Move to a terminal', hint: 'same account', disabled: !C.sessionId, why: 'Send a message first', run: async () => {
           if (!(await window.appConfirm('Continue this chat in a terminal?\n\nIt stops here and resumes in a terminal window as the same account.', { ok: 'Move it' }))) return;
           const key = C.key; closeChatView(); const r = await api('/api/chat/to-terminal', { key });
           toast(r.dryRun ? `Would open a ${r.how}:\n${r.script}` : `Continuing in a ${r.how}.`, 7000);
         } },
         { label: 'Copy terminal command', disabled: !C.sessionId, run: async () => { const r = await api('/api/command', { account: C.info.accountId, sessionId: C.sessionId }); return copyText(r.command, 'Copied the command.'); } },
-        '-',
+        '-']),
         stopItem(),
       ]));
       default: return undefined;
@@ -1102,6 +1103,7 @@ function chatHeadItems() {
     ...(id && window.orgItems ? ['-', ...window.orgItems(id)] : []),
     { label: 'Browse this chat’s folder', run: () => openFile('.') },
     ...(C.info && C.info.cwd ? [{ glyph: '§', label: 'Rules and tools…', hint: 'one set for all of them', run: () => openRules(C.info.cwd) }] : []),
+    ...(!C.watch && C.provider === 'cursor' ? [{ glyph: '⚿', label: 'Cursor MCP tools…', run: () => openRules(C.info?.cwd || null, 'tools') }] : []),
     ...(!C.watch && C.state !== 'ended' && (C.provider === 'claude' || C.provider === 'codex') ? [{ glyph: '⚿', label: 'Tools and sign-ins…', hint: '/mcp: this chat’s MCP servers', run: () => openChatMcp('main') }, { glyph: '⇄', label: 'Make a pull request…', hint: '/pr: push this work and open the PR', run: () => makePrFromChat('main') }] : []),
     ...(!C.watch && C.state !== 'ended' ? ['-', stopItem()] : []),
   ];
@@ -1126,7 +1128,7 @@ function tidyChatMenu(anchor, all) {
     '-',
     ...keep, ...carry, ...fresh, ...aside, ...sub('◆', 'Review the changes', 'read-only', reviews), ...run,
     '-',
-    ...win, ...focus, ...sub('↳', 'Groups and sub-sessions', '', org), ...sub('❧', 'Save or copy the chat', '', save), ...sub('⋯', 'More', 'summarize, its folder, rules, a terminal…', rest), ...done,
+    ...win, ...focus, ...sub('↳', 'Groups and sub-sessions', '', org), ...sub('❧', 'Save or copy the chat', '', save), ...sub('⋯', 'More', C.provider === 'cursor' ? 'its folder, rules…' : 'summarize, its folder, rules, a terminal…', rest), ...done,
     '-',
     ...stop,
   ];

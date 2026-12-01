@@ -73,7 +73,7 @@ async function fixes(filter) {
     const c = (s.chats || []).find(x => String(x.id).toLowerCase() === id);
     if (!c) throw new Error('That chat isn’t in Switcher’s list.');
     const info = await api('/api/chat/open', { sessionId: c.id, mode: 'resume', ...(c.provider === 'codex' ? { provider: 'codex', ...(c.ollama && c.accountId ? { account: c.accountId } : {}) } : (c.accountId ? { account: c.accountId } : {})),
-      permissionMode: permissionArg || (c.provider === 'codex' ? 'full' : 'bypassPermissions') });
+      permissionMode: permissionArg || (c.provider === 'codex' || c.provider === 'cursor' ? 'full' : 'bypassPermissions') });
     await api('/api/chat/send', { key: info.key, text });
     return console.log('Reopened the chat and sent.');
   }

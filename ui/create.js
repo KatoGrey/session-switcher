@@ -9,10 +9,11 @@ async function loadPrompts() { try { const j = await api('/api/prompts'); S.prom
 // The Codex prompt that makes a cover picture, if there is one.
 const coverPrompt = () => S.prompts.find(x => x.id === 'cover' || x.id === 'keyart') || null;
 // Who a prompt runs in, and whether it can just now.
-const promptProv = pr => (pr.provider === 'codex' || pr.provider === 'gemini' ? pr.provider : 'claude');
+const promptProv = pr => (['codex', 'cursor', 'gemini'].includes(pr.provider) ? pr.provider : 'claude');
 function promptRuns(pr) {
   const prov = promptProv(pr), a = current();
   if (prov === 'codex') return { prov, hint: 'runs in Codex', ok: codexReady(), why: 'Sign in to Codex first' };
+  if (prov === 'cursor') return { prov, hint: 'runs in Cursor', ok: cursorReady(), why: 'Sign in to Cursor in Setup' };
   if (prov === 'gemini') return { prov, hint: 'runs in Gemini', ok: geminiReady(), why: 'Sign in to Gemini first (Setup → Gemini)' };
   return { prov, hint: '', ok: canLaunch(a), why: a.lockMessage || `Sign in to ${a.name} first` };
 }
@@ -46,7 +47,7 @@ function openPromptEditor() {
           { empty: 'No ready-made sets came with this copy of Session Switcher.', action: { label: 'Add prompts from a file…', run: importPrompts } });
       }
       if (act === 'save') {
-        const list = [...$('pdList').querySelectorAll('.pd-item')].map(el => ({ id: el.dataset.id, title: el.querySelector('.pd-t').value, text: el.querySelector('.pd-x').value, provider: ['codex', 'gemini'].includes(el.querySelector('.pd-p').value) ? el.querySelector('.pd-p').value : undefined }));
+        const list = [...$('pdList').querySelectorAll('.pd-item')].map(el => ({ id: el.dataset.id, title: el.querySelector('.pd-t').value, text: el.querySelector('.pd-x').value, provider: ['codex', 'gemini', 'cursor'].includes(el.querySelector('.pd-p').value) ? el.querySelector('.pd-p').value : undefined }));
         S.prompts = (await api('/api/prompts', { prompts: list })).prompts;
         toast(`Saved ${plural(S.prompts.length, 'prompt')}.`, 2000);
         $('promptDlg').dataset.dirty = '';
@@ -113,7 +114,7 @@ async function closePromptEditor() {
 }
 function promptRow(pr) {
   return `<div class="pd-item" data-id="${esc(pr.id || '')}"><div class="pd-top"><input class="pd-t" value="${esc(pr.title)}" placeholder="Name, like “Balance pass”" maxlength="80" aria-label="Prompt name">
-    <select class="pd-p" aria-label="Runs in"><option value="claude" ${promptProv(pr) === 'claude' ? 'selected' : ''}>Claude</option><option value="codex" ${pr.provider === 'codex' ? 'selected' : ''}>Codex</option>${(S.gemini && S.gemini.enabled) || pr.provider === 'gemini' ? `<option value="gemini" ${pr.provider === 'gemini' ? 'selected' : ''}>Gemini</option>` : ''}</select>
+    <select class="pd-p" aria-label="Runs in"><option value="claude" ${promptProv(pr) === 'claude' ? 'selected' : ''}>Claude</option><option value="codex" ${pr.provider === 'codex' ? 'selected' : ''}>Codex</option>${(S.gemini && S.gemini.enabled) || pr.provider === 'gemini' ? `<option value="gemini" ${pr.provider === 'gemini' ? 'selected' : ''}>Gemini</option>` : ''}${S.cursor?.enabled || pr.provider === 'cursor' ? `<option value="cursor" ${pr.provider === 'cursor' ? 'selected' : ''}>Cursor</option>` : ''}</select>
     <button class="icon" data-pd="remove" aria-label="Remove this prompt">✕</button></div>
     <textarea class="pd-x" rows="3" placeholder="What to ask. {project} and {date} fill in automatically." aria-label="Prompt text">${esc(pr.text)}</textarea></div>`;
 }
@@ -216,6 +217,7 @@ function npRenderAs() {
     return { v: a.id, ring: ringOf(a), name: a.name, sub: why, ok };
   });
   if (S.codex && S.codex.enabled) opts.push({ v: 'codex', ring: codexRing(S.codex.id), name: S.codex.name || 'Codex', sub: codexReady() ? (usageLine(S.codex.id, { short: true }) || (S.codex.kind === 'ollama' ? 'Ollama' : 'ChatGPT')) : 'Sign in to Codex first', ok: codexReady(), codex: true });
+  if (S.cursor?.enabled) for (const a of S.cursor.accounts) opts.push({ v: a.id, ring: 'var(--cursor)', name: a.id === 'cursor' ? 'Cursor' : 'Cursor · ' + a.name, sub: a.email || 'Cursor subscription', ok: a.signedIn });
   if (S.gemini && S.gemini.enabled) opts.push({ v: 'gemini', ring: 'var(--gemini)', name: 'Gemini', sub: geminiReady() ? 'Your Google AI plan' : 'Sign in to Gemini first', ok: geminiReady() });
   opts.push({ v: 'none', name: 'Don’t start a chat yet', sub: NP.mode === 'new' ? 'Just make the folder and open the project' : 'Just open the project', ok: true, none: true });
   const pick = (canLaunch(cur) && cur.id) || (opts.find(o => o.ok) || {}).v;
@@ -256,7 +258,8 @@ async function npSubmit(useExisting) {
   toast(`${r.created ? 'Created' : 'Added'} ${name}.`, 2500);
   const initialText = pr ? fillPrompt(pr.text, name) : '';
   if (as === 'none') return go('folder', r.cwd);
-  if (as === 'codex' || as === 'gemini') return ChatUI.open({ cwd: r.cwd, mode: 'new', provider: as, initialText });
+  if (cursorAcct(as)) return ChatUI.open({ cwd: r.cwd, mode: 'new', provider: 'cursor', accountId: as, initialText });
+  if (['codex', 'gemini'].includes(as)) return ChatUI.open({ cwd: r.cwd, mode: 'new', provider: as, initialText });
   return ChatUI.open({ cwd: r.cwd, mode: 'new', accountId: as, initialText });
 }
 
@@ -278,6 +281,7 @@ const ncProjects = () => S.projects.filter(p => p.exists !== false && p.cwd !== 
 const ncWho = () => [
   { v: 'claude', name: 'Claude', on: S.accounts.some(canLaunch), why: 'Sign in to a Claude account first' },
   ...(S.codex && S.codex.enabled ? [{ v: 'codex', name: 'Codex', on: codexReady(), why: S.codex.installed === false ? 'Install Codex first (Setup)' : 'Sign in to Codex first' }] : []),
+  ...(S.cursor?.enabled ? [{ v: 'cursor', name: 'Cursor', on: cursorReady(), why: 'Sign in to Cursor in Setup' }] : []),
   ...(S.gemini && S.gemini.enabled ? [{ v: 'gemini', name: 'Gemini', on: geminiReady(), why: S.gemini.installed === false ? 'Install the Antigravity CLI first (Setup → Gemini)' : 'Sign in to Gemini first (Setup → Gemini)' }] : []),
 ];
 // cwd: the project to start on (else the one you're in or on, else the one used last).
@@ -355,14 +359,14 @@ function ncRenderWho() {
   const val = o => (o.account === 'room' ? ':room' : o.account);
   $('ncAsWrap').hidden = opts.filter(o => o.account !== 'room').length < 2;
   const had = opts.some(o => val(o) === NC.as && o.ok) ? NC.as : null;
-  const was = had || (NC.prov === 'claude' ? (canLaunch(current()) ? S.acct : (opts.find(o => o.ok && o.account !== 'room') || {}).account) : S.codex && S.codex.id);
+  const was = had || (NC.prov === 'claude' ? (canLaunch(current()) ? S.acct : (opts.find(o => o.ok && o.account !== 'room') || {}).account) : NC.prov === 'cursor' ? opts.find(o => o.ok)?.account : S.codex && S.codex.id);
   $('ncAs').innerHTML = opts.map(o => `<option value="${esc(val(o))}" ${val(o) === was ? 'selected' : ''} ${o.ok ? '' : 'disabled'}${o.account === 'room' ? ' title="Whichever has the most left when the chat starts"' : ''}>${esc(o.short)}${o.ok ? '' : ` · ${esc(o.why.toLowerCase())}`}</option>`).join('');
   ncRenderModel();
   ncRenderCrew();
   ncSync();
 }
 // The account a new chat would start as (Codex's Ollama accounts have their own models).
-const ncAccount = () => (NC.prov === 'codex' ? (NC.as && NC.as !== ':room' ? NC.as : S.codex && S.codex.id) : NC.prov === 'claude' ? (NC.as && NC.as !== ':room' ? NC.as : S.acct) : 'gemini');
+const ncAccount = () => (NC.prov === 'cursor' ? NC.as || $('ncAs')?.value || 'cursor' : NC.prov === 'codex' ? (NC.as && NC.as !== ':room' ? NC.as : S.codex && S.codex.id) : NC.prov === 'claude' ? (NC.as && NC.as !== ':room' ? NC.as : S.acct) : 'gemini');
 function ncRenderModel() {
   // As last time, the presets (Quick, Balanced, Deep, Max), then every model it has (pickwho.js), with an effort for a
   // model that offers a choice. Until the models are known, a remembered one stays as it is.
@@ -388,7 +392,7 @@ function ncRenderCrew() {
 function ncSync() { const who = ncWho().find(w => w.v === NC.prov); $('ncGo').disabled = !NC.cwd || !who || !who.on; }
 async function ncStart() {
   if ($('ncGo').disabled) return;
-  const cwd = NC.cwd, prov = NC.prov, chosen = $('ncAsWrap').hidden ? null : $('ncAs').value, initialText = $('ncText').value;
+  const cwd = NC.cwd, prov = NC.prov, chosen = $('ncAsWrap').hidden && prov !== 'cursor' ? null : $('ncAs').value, initialText = $('ncText').value;
   // Most room: worked out now, whatever it was when the dialog opened.
   const as = chosen === ':room' ? Who.accountFor(`${prov}:room`) : chosen;
   store('nc-prov', prov);
@@ -401,7 +405,7 @@ async function ncStart() {
   $('ncDlg').close();
   if (prov === 'codex' && as && S.codex && as !== S.codex.id) await setCodexActive(as);
   const was = C.key;
-  await ChatUI.open({ cwd, mode: 'new', ...(prov === 'claude' ? (as && as !== S.acct ? { accountId: as } : {}) : { provider: prov }), ...(run.model ? { model: run.model } : {}), ...(run.effort ? { effort: run.effort } : {}), initialText });
+  await ChatUI.open({ cwd, mode: 'new', ...(prov === 'claude' ? (as && as !== S.acct ? { accountId: as } : {}) : { provider: prov, ...(prov === 'cursor' && as ? { accountId: as } : {}) }), ...(run.model ? { model: run.model } : {}), ...(run.effort ? { effort: run.effort } : {}), initialText });
   // A preset whose model wasn't known yet: put on as soon as the new chat knows its models (chat-live.js applyStartPreset).
   if (run.preset && ChatUI.isOpen() && C.key !== was) { C.startPreset = { key: C.key, id: run.preset }; applyStartPreset(); }
   if (crew.length && ChatUI.isOpen() && C.key !== was) {

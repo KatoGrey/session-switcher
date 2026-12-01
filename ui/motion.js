@@ -55,7 +55,7 @@ function renderLive(force) {
     const title = $('secWork').querySelector('.sec-fold > span:not(.sf-c):not(.sec-n)');
     if (title) title.textContent = W.length ? voice('At work') : 'Open chats';
     setSecCount('await', A.length); setSecCount('work', W.length + Q.length); setSecCount('recent', 0); setSecCount('projects', S.projects.filter(p => p.cwd !== cmdrSet().cwd).length); setSecCount('groups', S.org.groups.length); setSecCount('queue', (S.tasks || []).length); setSecCount('races', (S.races || []).length);
-    patch($('dials'), [...dials, ...(S.gemini && S.gemini.enabled ? [{ gm: true }] : [])], x => (x.gm ? 'gemini' : x.cx ? `cx:${x.cx.id}` : x.a.id), x => (x.gm ? geminiAcct() : x.cx ? codexAcctCard(x.cx) : claudeAcct(x.a)));
+    patch($('dials'), [...dials, ...(S.cursor?.enabled ? S.cursor.accounts.map(cu => ({ cu })) : []), ...(S.gemini && S.gemini.enabled ? [{ gm: true }] : [])], x => (x.cu ? x.cu.id : x.gm ? 'gemini' : x.cx ? `cx:${x.cx.id}` : x.a.id), x => (x.cu ? cursorAccountCard(x.cu) : x.gm ? geminiAcct() : x.cx ? codexAcctCard(x.cx) : claudeAcct(x.a)));
     renderJump();
   }
   tick();
@@ -105,7 +105,7 @@ function renderFolder() {
   const prov = S.prov;
   const list = prov ? p.sessions.filter(x => provOf(x) === prov) : p.sessions;
   // Looking at one kind of chat: a link to the others here (Claude Code's first).
-  const otherProv = prov ? ['claude', 'codex', 'gemini', 'openclaw'].find(v => v !== prov && p.sessions.some(x => provOf(x) === v)) : null;
+  const otherProv = prov ? ['claude', 'codex', 'gemini', 'cursor', 'openclaw'].find(v => v !== prov && p.sessions.some(x => provOf(x) === v)) : null;
   const other = otherProv ? p.sessions.filter(x => provOf(x) === otherProv).length : 0;
   const otherName = otherProv ? PROV_TITLE[otherProv] : '', otherWord = otherProv === 'openclaw' ? 'session' : 'chat';
   const today = midnight();
@@ -119,7 +119,7 @@ function renderFolder() {
       : art && codexReady() ? `<button class="wp-hint" data-prompt="${esc(art.id)}">Make a cover image with Codex</button>` : '')
     : '';
   const heroH = `<div class="wp-art" style="view-transition-name:world-banner">${worldArt(p, w, '', false)}</div><span class="wp-shade" aria-hidden="true"></span>
-    <div class="wp-in"><p class="eyebrow ${prov || ''}">${prov === 'codex' ? 'Codex chats in this project' : prov === 'gemini' ? 'Gemini chats in this project' : prov === 'claude' ? 'Claude Code chats in this project' : prov === 'openclaw' ? 'OpenClaw sessions in this project' : 'Project'}</p><h1>${esc(p.name)}</h1></div>${hint}`;
+    <div class="wp-in"><p class="eyebrow ${prov || ''}">${prov === 'codex' ? 'Codex chats in this project' : prov === 'gemini' ? 'Gemini chats in this project' : prov === 'cursor' ? 'Cursor chats in this project' : prov === 'claude' ? 'Claude Code chats in this project' : prov === 'openclaw' ? 'OpenClaw sessions in this project' : 'Project'}</p><h1>${esc(p.name)}</h1></div>${hint}`;
   const subH = `${briefHtml(p)}<div class="wp-where"><p class="f-path">${esc(p.cwd)}${p.exists ? '' : ' (this folder no longer exists)'}</p>
       <p class="f-meta">${esc(meta[0].toUpperCase() + meta.slice(1))}.${esc(todayLine)}${other ? ` <button class="linkish" data-view="folder" data-cwd="${esc(p.cwd)}" data-prov="${otherProv}">${other === 1 ? `1 ${otherName} ${otherWord}` : `${other} ${otherName} ${otherWord}s`} here too</button>` : ''}</p></div>
     <div class="wp-tools">${saga ? `<button class="btn quiet sm" data-project-crest="${esc(p.cwd)}" ${p.exists ? '' : 'disabled'}>Project crest…</button>` : ''}<button class="btn quiet sm" data-act="browse" ${p.exists ? '' : 'disabled'}>Browse files</button><button class="btn quiet sm" data-act="reveal" ${p.exists ? '' : 'disabled'}>Open folder</button>${saga ? `<button class="btn quiet sm" data-act="pin">${pinned ? 'Unpin from the sidebar' : 'Pin to the sidebar'}</button>` : ''}</div>`;
@@ -160,7 +160,7 @@ function renderWorldBody() {
   const set = h => { if (fresh || box._h !== h) { box.innerHTML = h; box._h = h; } };
   if (S.worldTab === 'chats') {
     const prov = S.prov;
-    const n = { claude: 0, codex: 0, gemini: 0, openclaw: 0 }; for (const x of p.sessions) n[provOf(x)]++;
+    const n = { claude: 0, codex: 0, gemini: 0, cursor: 0, openclaw: 0 }; for (const x of p.sessions) n[provOf(x)]++;
     const kinds = Object.keys(n).filter(k => n[k]);
     const byProv = prov ? p.sessions.filter(x => provOf(x) === prov) : p.sessions;
     // A long list gets a box to narrow it (not in Imperial and Rebel, whose page stays as it is).
@@ -272,7 +272,7 @@ function go(view, folder, prov) {
   if (view === 'folder' && folder !== undefined && folder !== S.folder) S.worldTab = 'chats';
   // The state changes now; the page redraws inside the transition.
   S.view = view; if (folder !== undefined) S.folder = folder;
-  if (view === 'folder') S.prov = ['claude', 'codex', 'gemini', 'openclaw'].includes(prov) ? prov : null;
+  if (view === 'folder') S.prov = ['claude', 'codex', 'gemini', 'cursor', 'openclaw'].includes(prov) ? prov : null;
   const run = () => {
     setNavOpen(false);
     if (window.ChatUI && ChatUI.isOpen()) ChatUI.close(true);

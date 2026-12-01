@@ -65,7 +65,7 @@ function targetsNow() {
 // isn't drawn again).
 function joinBoth(root, toPartner, own, at) {
   const me = toPartner ? provNow() : C.provider;
-  const kindOfMsg = el => (el.classList.contains('to-partner') ? ['codex', 'claude', 'gemini'].find(k => el.classList.contains(`to-${k}`)) || partnerProv() : C.provider);
+  const kindOfMsg = el => (el.classList.contains('to-partner') ? ['codex', 'claude', 'gemini', 'cursor'].find(k => el.classList.contains(`to-${k}`)) || partnerProv() : C.provider);
   for (let prev = root.lastElementChild, n = 0; prev && n < 8; prev = prev.previousElementSibling, n++) {
     // (One marked for turns, "to Claude, then Codex", is a single message, not one to join.)
     if (!prev.classList.contains('umsg') || (prev.classList.contains('to-both') && !prev._to)) continue;
@@ -74,7 +74,7 @@ function joinBoth(root, toPartner, own, at) {
     if ((RAW.get(prev) || '').trim() !== own.trim() || Math.abs((prev._at || 0) - at) > 120000) continue;
     to.add(me); prev._to = to;
     prev.classList.remove('to-partner', 'to-codex', 'to-claude', 'to-gemini'); prev.classList.add('to-both');
-    const order = C.sentGroup && [...to].every(k => C.sentGroup.includes(k)) ? C.sentGroup.filter(k => to.has(k)) : [C.provider, ...['claude', 'codex', 'gemini'].filter(k => k !== C.provider)].filter(k => to.has(k));
+    const order = C.sentGroup && [...to].every(k => C.sentGroup.includes(k)) ? C.sentGroup.filter(k => to.has(k)) : [C.provider, ...['claude', 'codex', 'gemini', 'cursor'].filter(k => k !== C.provider)].filter(k => to.has(k));
     const label = `to ${order.map(k => PROV_NAME[k]).join(' & ')}${C.sentHow === 'parallel' ? ' · at the same time' : ''}`, tag = prev.querySelector('.to-tag');
     if (tag) tag.textContent = label;
     else prev.insertAdjacentHTML('afterbegin', `<span class="to-tag">${label}</span>`);

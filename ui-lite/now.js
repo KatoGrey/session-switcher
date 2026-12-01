@@ -42,7 +42,7 @@ function needsRow(x) {
   let ask;
   const p = (x.pending || [])[0];
   if (p && p.question) ask = `<span class="q">Asks you a question${x.pending.length > 1 ? ` (and ${x.pending.length - 1} more)` : ''}.</span><button class="btn prime" data-open="${esc(x.sessionId || '')}">Open to answer</button>`;
-  else if (p && x.key) ask = `<code>${esc(p.detail || p.summary || p.toolName)}</code><button class="btn prime" data-perm="allow" data-key="${esc(x.key)}" data-req="${esc(p.requestId)}">Allow <kbd>a</kbd></button>${p.canAlways ? `<button class="btn" data-perm="always" data-key="${esc(x.key)}" data-req="${esc(p.requestId)}">Always allow</button>` : ''}<button class="btn" data-perm="deny" data-key="${esc(x.key)}" data-req="${esc(p.requestId)}">Deny <kbd>d</kbd></button>`;
+  else if (p && x.key) ask = `<code>${esc(p.detail || (p.toolName === 'Delete' && p.summary ? `Delete ${p.summary}` : p.summary) || p.toolName)}</code><button class="btn prime" data-perm="allow" data-key="${esc(x.key)}" data-req="${esc(p.requestId)}">Allow <kbd>a</kbd></button>${p.canAlways ? `<button class="btn" data-perm="always" data-key="${esc(x.key)}" data-req="${esc(p.requestId)}">Always allow</button>` : ''}<button class="btn" data-perm="deny" data-key="${esc(x.key)}" data-req="${esc(p.requestId)}">Deny <kbd>d</kbd></button>`;
   else if (p) ask = `<span class="q">Wants to use ${esc(p.toolName)}. It’s running in another app, so answer it there.</span>`;
   else {
     // A reply: two small lines, + for all of it; the reply box stays folded until you tap Reply.
@@ -76,9 +76,12 @@ function waitRow(c) {
     <button class="iconbtn rmenu" data-rowmenu="${esc(c.id)}" aria-haspopup="menu" aria-label="Move or change">${IC.dots}</button></div>`;
 }
 
+// A Cursor routine: its named account, or just Cursor for the main sign-in.
+const cursorRunsOn = id => { const a = (S.cursorAccounts || []).find(x => x.id === id); return a && id !== 'cursor' ? `Cursor · ${a.name}` : 'Cursor'; };
 function routineRunsOn(r) {
   // Routines that follow the order take the use-next plan of their family when they run.
   if (r.provider === 'gemini' || r.account === 'gemini') return 'Gemini';
+  if (r.provider === 'cursor' || /^cursor(-|$)/.test(r.account || '')) return cursorRunsOn(r.account);
   const fam = r.provider === 'codex' ? 'chatgpt' : 'claude';
   const pinned = planById(r.account);
   if (pinned && pinned.family === 'ollama') return 'Ollama';

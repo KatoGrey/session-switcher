@@ -105,7 +105,7 @@ function openChatFromNav(id) {
   if (!s) return live?.key && live.state !== 'ended' ? ChatUI.openKey(live.key) : toast('That chat isn’t in the list any more.');
   if (live) return ChatUI.open({ sessionId: s.id });
   if (isRunning(s.id)) return ChatUI.watch({ sessionId: s.id, source: 'terminal' });
-  return inApp() ? ChatUI.open({ sessionId: s.id }) : openDrawer(s.id);
+  return opensHere(s) ? ChatUI.open({ sessionId: s.id }) : openDrawer(s.id);
 }
 
 async function api(p, body) {
@@ -276,9 +276,9 @@ async function setCodexActive(id) {
   S.codex = r.codex; renderAll();
 }
 const GEMINI_RING = '#c38ae0';
-const ringById = id => { if (id === 'gemini') return GEMINI_RING; if (codexAcct(id)) return codexRing(id); const a = S.accounts.find(x => x.id === id); return a ? ringOf(a) : 'var(--ash-2)'; };
+const ringById = id => { if (cursorAcct(id)) return 'var(--cursor)'; if (id === 'gemini') return GEMINI_RING; if (codexAcct(id)) return codexRing(id); const a = S.accounts.find(x => x.id === id); return a ? ringOf(a) : 'var(--ash-2)'; };
 // A Claude account, or Codex shown as an account (for headers and the usage chip).
-const acctById = id => (id === 'gemini' && S.gemini ? { id: 'gemini', name: 'Gemini', email: null, plan: 'Google AI plan', signedIn: !!S.gemini.signedIn, gemini: true } : codexAcct(id) ? (x => ({ id: x.id, name: x.name, email: x.email, plan: x.plan, signedIn: x.signedIn, codex: true }))(codexAcct(id)) : S.accounts.find(x => x.id === id) || null);
+const acctById = id => (cursorAcct(id) || (id === 'gemini' && S.gemini ? { id: 'gemini', name: 'Gemini', email: null, plan: 'Google AI plan', signedIn: !!S.gemini.signedIn, gemini: true } : codexAcct(id) ? (x => ({ id: x.id, name: x.name, email: x.email, plan: x.plan, signedIn: x.signedIn, codex: true }))(codexAcct(id)) : S.accounts.find(x => x.id === id) || null));
 const codexReady = () => !!(S.codex && S.codex.enabled && S.codex.signedIn);
 const isCodex = s => !!(s && s.provider === 'codex');
 // Gemini (Google's Antigravity CLI): its own chats, in their projects with the rest.
@@ -299,8 +299,15 @@ function geminiQuotaCell() {
 }
 // An OpenClaw agent's session (a Discord channel, a cron run…): listed with the rest, read-only here.
 const isOpenClaw = s => !!(s && s.provider === 'openclaw');
-const provOf = s => (isCodex(s) ? 'codex' : isGemini(s) ? 'gemini' : isOpenClaw(s) ? 'openclaw' : 'claude');
-const PROV_TITLE = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', openclaw: 'OpenClaw' };
+const cursorReady = () => !!(S.cursor?.enabled && S.cursor.accounts?.some(a => a.signedIn));
+const cursorAcct = id => S.cursor?.accounts?.find(a => a.id === id);
+const provOf = s => (s?.provider === 'cursor' ? 'cursor' : isCodex(s) ? 'codex' : isGemini(s) ? 'gemini' : isOpenClaw(s) ? 'openclaw' : 'claude');
+// The same rule as lib/cursor-chat.js defaultMode.
+const cursorDefault = () => S.prefs.cursorMode || (S.prefs.claudeMode === 'bypassPermissions' ? 'full' : 'agent');
+const CURSOR_MODE_NAMES = { full: 'Full access', agent: 'Agent', plan: 'Plan', ask: 'Ask (read only)' };
+// Where a chat opens: in this window, unless you chose terminals (Setup). Cursor's always open here.
+const opensHere = s => inApp() || s?.provider === 'cursor';
+const PROV_TITLE = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openclaw: 'OpenClaw' };
 const canLaunch = a => !!a && a.signedIn && a.lock.ok;
 const isRunning = id => !!S.running[String(id).toLowerCase()];
 function highlight(text, q) {
@@ -607,7 +614,7 @@ async function loadState(pre) {
   const j = pre || await api('/api/state');
   Boot.raw.state = j;
   if (!readChatFocus(j.chatFocus, !!pre) && S.chatFocus) Boot.raw.state.chatFocus = S.chatFocus;
-  S.accounts = j.accounts; S.dryRun = j.dryRun; S.platform = j.platform; S.prefs = j.prefs; S.index = j.index; S.appVersion = j.appVersion; S.shell = j.shell || null; S.firstRun = !!j.firstRun; S.codex = j.codex || null; S.gemini = j.gemini || null; S.reopen = j.reopen || []; S.restart = j.restart || { pending: false }; S.update = !!j.update; S.pid = j.pid || null;
+  S.accounts = j.accounts; S.dryRun = j.dryRun; S.platform = j.platform; S.prefs = j.prefs; S.index = j.index; S.appVersion = j.appVersion; S.shell = j.shell || null; S.firstRun = !!j.firstRun; S.codex = j.codex || null; S.gemini = j.gemini || null; S.cursor = j.cursor || null; S.reopen = j.reopen || []; S.restart = j.restart || { pending: false }; S.update = !!j.update; S.pid = j.pid || null;
   const saved = store('acct');
   if (!S.accounts.some(a => a.id === S.acct)) S.acct = S.accounts.some(a => a.id === saved) ? saved : S.accounts[0].id;
 }

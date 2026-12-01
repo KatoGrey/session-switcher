@@ -1,8 +1,8 @@
 {
   "name": "session-switcher",
   "productName": "Session Switcher",
-  "version": "6.18.4",
-  "description": "Every Claude Code and Codex chat on this computer, in one place, as whichever account you choose.",
+  "version": "6.18.5-cursor.4",
+  "description": "Develop with Claude Code, Codex, Gemini, and Cursor Agent in a shared project workspace.",
   "author": "KatoGrey",
   "license": "UNLICENSED",
   "private": true,

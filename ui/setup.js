@@ -16,7 +16,7 @@ function renderSetup(j) {
   const p = j.prefs, R = window.REMOTE;
   const t = (k, label, text, local) => `<label class="toggle"><input type="checkbox" ${local ? `data-local="${k}"` : `data-pref="${k}"`} ${(local ? Local[k] : p[k]) ? 'checked' : ''}><span><b>${label}</b><span>${text}</span></span></label>`;
   $('setupBody').innerHTML = `
-    <nav class="setup-toc" aria-label="Sections"><a href="#st-health">Health</a><a href="#st-places">${S.platform === 'win32' ? 'This PC and connections' : 'Connections'}</a><a href="#st-alerts">Alerts</a><a href="#st-prefs">Preferences</a>${R ? '' : '<a href="#st-companion">Companion</a>'}<a href="#st-codex">Codex</a>${R ? '' : '<a href="#st-gemini">Gemini</a><a href="#st-home">Home PC</a>'}<a href="#st-phone">Phone</a>${window.desktop ? '<a href="#st-desktop">Desktop app</a>' : ''}${R ? '' : '<a href="#st-pccheck">PC check-up</a><a href="#st-problems">Problems</a>'}<a href="#st-app">App</a></nav>
+    <nav class="setup-toc" aria-label="Sections"><a href="#st-health">Health</a><a href="#st-places">${S.platform === 'win32' ? 'This PC and connections' : 'Connections'}</a><a href="#st-alerts">Alerts</a><a href="#st-prefs">Preferences</a>${R ? '' : '<a href="#st-companion">Companion</a>'}<a href="#st-codex">Codex</a>${R ? '' : '<a href="#st-gemini">Gemini</a><a href="#st-cursor">Cursor</a><a href="#st-home">Home PC</a>'}<a href="#st-phone">Phone</a>${window.desktop ? '<a href="#st-desktop">Desktop app</a>' : ''}${R ? '' : '<a href="#st-pccheck">PC check-up</a><a href="#st-problems">Problems</a>'}<a href="#st-app">App</a></nav>
     ${R ? `<p class="ph-note st-pc-only">Some setup can only be done on the PC itself: ${S.platform === 'win32' ? 'Gemini, Your home PC, Companion, Problems and speed, and most of This PC’s fixes' : 'Gemini, Your home PC, Companion, and Problems and speed'}. Open Setup there for those.</p>` : ''}
     ${startHtml(j)}
     <ul class="checks" id="st-health">${j.checks.map(c => `<li class="check ${c.state}"><span class="st" aria-label="${c.state}"></span><span><b>${esc(c.label)}</b><span class="dt">${esc(c.detail)}</span></span>
@@ -47,6 +47,10 @@ function renderSetup(j) {
         <select id="prefCodexMode" data-pref="codexMode">
           ${[['full', 'Full access: never asks'], ['agent', 'Agent: asks before going outside the project'], ['ask', 'Ask before acting'], ['read-only', 'Read only']].map(([v, l]) => `<option value="${v}" ${(p.codexMode || 'full') === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select></div>
+      ${S.cursor?.enabled ? `<div class="field"><label for="prefCursorMode">New Cursor chats start in</label>
+        <select id="prefCursorMode" data-pref="cursorMode">
+          ${[['full', 'Full access: never asks'], ['agent', 'Agent: edits freely, asks before deletes and commands'], ['plan', 'Plan only'], ['ask', 'Ask: read only']].map(([v, l]) => `<option value="${v}" ${cursorDefault() === v ? 'selected' : ''}>${l}</option>`).join('')}
+        </select><small>Until you choose, it’s Full access when Claude’s is Skip all checks.</small></div>` : ''}
       <div class="field"><label for="prefBrowser">The browser chats use</label>
         <select id="prefBrowser" data-pref="browser">
           ${(S.shell ? [['both', 'Both: the one built into this app, and your Chrome'], ['app', 'The browser built into this app, beside the chat (Claude and Codex)'], ['chrome', 'Your Chrome, through the Claude extension (Claude only)'], ['off', 'None']] : [['chrome', 'Your Chrome, through the Claude extension'], ['off', 'None']]).map(([v, l]) => `<option value="${v}" ${(['app', 'chrome', 'both', 'off'].includes(p.browser) && (S.shell || !['app', 'both'].includes(p.browser)) ? p.browser : S.shell ? (p.chromeInChats === false ? 'app' : 'both') : p.chromeInChats === false ? 'off' : 'chrome') === v ? 'selected' : ''}>${l}</option>`).join('')}
@@ -83,6 +87,7 @@ function renderSetup(j) {
       <div class="field"><label>Rules and tools</label><div class="row2"><span class="rd-hint">Write rules once for all of them (CLAUDE.md and AGENTS.md), and give each one the other’s MCP tools.</span><button class="btn" data-fix="rules">Rules and tools…</button></div></div>
     </div>
     ${geminiHtml()}
+    ${cursorSetupHtml()}
     ${window.REMOTE ? '' : `<p class="d-h" id="st-helpers">Subagents</p><div class="prefs"><div class="field"><label>Helpers a chat hands work to</label><div class="row2"><span class="rd-hint">Which assistant, model and effort each subagent runs on (a fast scout for look-ups, a careful reviewer, Codex for a second opinion).</span><button class="btn" data-fix="subagents">Subagents…</button></div></div></div>`}
     ${homeSetupHtml()}
     ${window.REMOTE ? `<p class="d-h" id="st-phone">This phone</p><div class="prefs"><p class="ph-note">You’re using Session Switcher on your PC from this phone.</p><div id="pushBox"></div>
@@ -112,7 +117,7 @@ function renderSetup(j) {
 const SETUP_GROUPS = [
   ['health', 'Health', ['st-health', 'st-pccheck', 'st-problems']],
   ['general', 'General', ['st-alerts', 'st-prefs']],
-  ['assistants', 'Assistants', ['st-codex', 'st-gemini', 'st-helpers']],
+  ['assistants', 'Assistants', ['st-codex', 'st-gemini', 'st-cursor', 'st-helpers']],
   ['connections', 'Connections', ['st-places']],
   ['devices', 'Devices', ['st-phone', 'st-home', 'st-desktop', 'st-lite']],
   ['companion', 'Companion', ['st-companion']],
@@ -160,6 +165,50 @@ $('setupBody').addEventListener('keydown', e => {
   e.preventDefault(); all[n].focus(); showSetupGroup(all[n].dataset.sgTab);
 });
 /* ---------- Gemini (Google's Antigravity CLI) ---------- */
+function cursorSetupHtml() {
+  if (window.REMOTE) return '';
+  const c = S.cursor || {};
+  const rows = (c.accounts || []).map(a => `<div class="gm-st"><b>${esc(a.name)}</b> · ${esc(a.signedIn ? a.email || 'Signed in' : a.error || (a.checked ? 'Signed out' : 'Checking sign-in…'))}
+    ${a.id !== 'cursor' ? `<small>Key from <code>SWITCHER_CURSOR_${esc(a.id.slice(7).toUpperCase())}_KEY</code></small>` : ''}
+    <button class="btn quiet sm" data-cu="check" data-account="${esc(a.id)}">Check</button>
+    ${a.id !== 'cursor' ? `<button class="btn quiet sm" data-cu="remove" data-account="${esc(a.id)}">Remove</button>` : a.signedIn ? '<button class="btn quiet sm" data-cu="logout">Sign out</button>' : ''}</div>`).join('');
+  const flow = (c.login || []).filter(x => !x.tool).slice(-1)[0];
+  return `<p class="d-h" id="st-cursor">Cursor</p><div class="st-body">
+    <label class="toggle"><input type="checkbox" data-cu-enable ${c.enabled ? 'checked' : ''}><span><b>Use Cursor Agent</b><span>Run Cursor in your projects using your Cursor subscription.</span></span></label>
+    ${c.enabled ? `${rows}<div class="pb-actions">
+    ${c.installed === false ? '<button class="btn" data-cu="install">Install Cursor Agent</button>' : '<button class="btn" data-cu="login">Sign in with Cursor</button>'}
+    <label>Account ID <input id="cuAccountId" maxlength="32" placeholder="work" autocomplete="off"></label><button class="btn quiet" data-cu="add">Add account using an API key</button>
+    <button class="btn quiet" data-cu="tools">MCP tools</button></div>
+    ${flow ? `<p role="status">${esc({ waiting: 'Waiting for Cursor browser sign-in…', failed: 'Sign-in did not finish. Try again.', complete: 'Cursor sign-in finished.' }[flow.status])}</p>` : ''}` : ''}</div>`;
+}
+document.addEventListener('change', wrap(async e => {
+  if (!e.target.matches('[data-cu-enable]')) return;
+  await api('/api/cursor/settings', { enabled: e.target.checked });
+  await reload(); await loadHealth(true);
+}));
+document.addEventListener('click', wrap(async e => {
+  const b = e.target.closest('[data-cu]'); if (!b) return;
+  const action = b.dataset.cu;
+  if (action === 'tools') return openRules(null, 'tools');
+  if (action === 'logout' && !await appConfirm('Sign the primary Cursor account out of Cursor Agent on this computer?', { ok: 'Sign out', cancel: 'Cancel' })) return;
+  if (action === 'remove') {
+    if (!await appConfirm('Remove this Cursor profile from Switcher? Re-add the same ID and account to resume its saved chats.', { ok: 'Remove profile', cancel: 'Cancel' })) return;
+    await api('/api/cursor/settings', { removeAccount: b.dataset.account });
+  } else if (action === 'add') {
+    const slug = $('cuAccountId').value.trim();
+    if (!slug) return;
+    await api('/api/cursor/settings', { addAccount: slug.trim(), name: slug.trim() });
+  } else {
+    b.disabled = true;
+    try {
+      const result = await api('/api/cursor/' + action, { account: b.dataset.account || 'cursor' });
+      if (result.dryRun) return reportLaunch(result);
+      if (action === 'login') toast('Finish sign-in in your browser, then click Check.');
+      if (action === 'install') toast('After installation, click Check.');
+    } finally { b.disabled = false; }
+  }
+  await reload(); await loadHealth(true);
+}));
 function geminiHtml() {
   if (window.REMOTE) return '';
   const g = S.gemini || { enabled: false };

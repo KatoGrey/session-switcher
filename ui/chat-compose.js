@@ -257,7 +257,7 @@ function restoreUnsent(ev) {
 function promptsMenu(anchor) {
   if (!S.prompts.length) return openPromptEditor();
   return showMenu(anchor, [
-    ...S.prompts.map(pr => ({ label: pr.title, hint: (pr.provider === 'codex' || pr.provider === 'gemini') && C.provider !== pr.provider ? `written for ${PROV_NAME[pr.provider]}` : '', run: () => insertPrompt(pr) })),
+    ...S.prompts.map(pr => ({ label: pr.title, hint: ['codex', 'gemini', 'cursor'].includes(pr.provider) && C.provider !== pr.provider ? `written for ${PROV_NAME[pr.provider]}` : '', run: () => insertPrompt(pr) })),
     '-',
     { label: 'Edit prompts…', run: openPromptEditor },
   ]);
@@ -305,7 +305,7 @@ function renderSlash() {
     : [];
   const prompts = S.prompts.filter(pr => !q || pr.id.startsWith(q) || words(pr.title).some(w => w.startsWith(q)) || pr.title.toLowerCase().startsWith(q));
   // The app's own, after Claude's: /mcp opens the chat's tools and sign-ins, /pr makes a pull request.
-  const ownOk = !C.watch && (C.target || 'main') === 'main' && (C.provider === 'claude' || C.provider === 'codex');
+  const ownOk = !C.watch && (C.target || 'main') === 'main' && ['claude', 'codex', 'cursor'].includes(C.provider);
   const own = ownOk ? [
     ...(!q || 'mcp'.startsWith(q) || ['tools', 'sign', 'login', 'connect'].some(w => w.startsWith(q)) ? [{ name: 'mcp', description: 'This chat’s tools (MCP servers): sign in, connect again', kind: 'app' }] : []),
     ...(!q || 'pr'.startsWith(q) || ['pull', 'push', 'request'].some(w => w.startsWith(q)) ? [{ name: 'pr', hint: '[ticket, draft…]', description: 'Make a pull request of this chat’s work, the way the repo asks', kind: 'app' }] : []),
@@ -313,7 +313,7 @@ function renderSlash() {
     ...(!q || 'work'.startsWith(q) ? [{ name: 'work', description: 'Your Linear issues and PR workspace', kind: 'app' }] : []),
     ...(!q || 'slack'.startsWith(q) || ['post', 'share', 'announce', 'tell'].some(w => w.startsWith(q)) ? [{ name: 'slack', hint: '[what to say]', description: 'A Slack post about this chat’s pull request: ask for a review or let people know', kind: 'app' }] : []),
   ] : [];
-  cmds.push(...own.filter(o => !cmds.some(c => c.name === o.name)));
+  cmds.push(...own.filter(o => (C.provider !== 'cursor' || o.name === 'mcp') && !cmds.some(c => c.name === o.name)));
   Slash.items = [...cmds.map(c => ({ cmd: c })), ...prompts];
   if (!Slash.items.length) return closeSlash();
   Slash.sel = Math.min(Slash.sel, Slash.items.length - 1);
@@ -342,7 +342,7 @@ function mentionAt() {
   if (C.watch || ta.selectionStart !== ta.selectionEnd) return null;
   const before = ta.value.slice(0, ta.selectionStart);
   const m = before.match(/(^|[\s(“"'[])@([^\s@"]{0,80})$/);
-  if (!m || /^(codex|claude|gemini|both|all)$/i.test(m[2])) return null;
+  if (!m || /^(codex|claude|gemini|cursor|both|all)$/i.test(m[2])) return null;
   return { q: m[2], start: before.length - m[2].length - 1, end: before.length };
 }
 function mentionFiles() {
@@ -428,7 +428,7 @@ function welcome(cwd) {
   const p = cwd && S.projects.find(x => x.cwd === cwd);
   const w = cwd && S.worlds[cwd];
   const art = w && w.banner ? `<img src="${esc(imageSrc(w.banner, cwd))}" alt="" onerror="this.closest('.c-welcome')?.classList.remove('has-art'); this.parentElement.remove()">` : '';   // a banner that won't load leaves the plain welcome
-  const chips = S.prompts.filter(pr => (pr.provider !== 'codex' && pr.provider !== 'gemini') || C.provider === pr.provider).slice(0, 8)
+  const chips = S.prompts.filter(pr => !['codex', 'gemini', 'cursor'].includes(pr.provider) || C.provider === pr.provider).slice(0, 8)
     .map(pr => `<button type="button" class="chip" data-c="chip" data-pid="${esc(pr.id)}">${esc(pr.title)}</button>`).join('');
   $c('cFeed').insertAdjacentHTML('beforeend', `<div class="c-welcome ${art ? 'has-art' : ''}">${art ? `<div class="cw-art">${art}</div>` : ''}
       <div class="cw-in"><p class="cw-k">A new ${PROV_NAME[C.provider] || 'Claude'} chat in</p><h2>${esc(p ? p.name : C.folder || 'this folder')}</h2>
@@ -529,7 +529,7 @@ async function sendMessage() {
   if (!text.trim() && !C.attachments.length && !ready.length) return;
   if (ready.length) text = `${text.replace(/\s+$/, '')}${text.trim() ? '\n\n' : ''}${ready.map(f => `Attached file: \`${f.rel}\` (${f.kind}, ${sizeText(f.size)})`).join('\n')}`;
   // /model and /effort switch without sending.
-  const ownCmd = n => (C.provider === 'claude' || C.provider === 'codex') && !(C.provider === 'claude' && Cmds.list.some(c => c.name === n));
+  const ownCmd = n => (C.provider === 'claude' || C.provider === 'codex' || (C.provider === 'cursor' && n === 'mcp')) && !(C.provider === 'claude' && Cmds.list.some(c => c.name === n));
   if (/^\/mcp\s*$/i.test(text.trim()) && !C.attachments.length && ownCmd('mcp')) { clear(); await openChatMcp('main'); return; }
   if (/^\/work\s*$/i.test(text.trim()) && !C.attachments.length && ownCmd('work')) { clear(); go('work'); return; }
   const crossReview = text.trim().match(/^\/(?:cross-review|cross-model-pr-review)(?:\s+(\S+))?$/i);
@@ -540,7 +540,7 @@ async function sendMessage() {
   // "/pr" (and what to add, if anything): this chat makes a pull request of its work.
   const pr = text.trim().match(/^\/pr(?:\s+([\s\S]{1,1500}))?$/i);
   if (pr && !C.attachments.length && ownCmd('pr') && C.state !== 'ended') { clear(); if (pr[1]) await api('/api/chat/make-pr', { key: C.key, note: pr[1] }); else await makePrFromChat('main'); return; }
-  const sw = text.trim().match(/^\/(model|effort)\s+(.{1,60})$/i);
+  const sw = text.trim().match(/^\/(model|effort)\s+(.{1,160})$/i);
   if (sw && !C.attachments.length) { clear(); await quickSwitch(sw[1].toLowerCase(), sw[2].trim()); return; }
   // "@codex …", "@gemini …", "@claude …" sends just this message to that one; "@both" or "@all" to all of them.
   let target = duo() && (C.target === 'comp' || C.target === 'both' || C.target === 'plan') ? C.target : 'main';
@@ -550,7 +550,7 @@ async function sendMessage() {
   // "/plan …": plan first (one drafts, the other checks, you pick who builds).
   const pl = duo() && text.match(/^\s*\/plan\s+/i);
   if (pl) { target = 'plan'; text = text.slice(pl[0].length); }
-  const at = duo() && text.match(/^\s*@(codex|claude|gemini|both|all)\b[:,]?\s*/i);
+  const at = duo() && text.match(/^\s*@(codex|claude|gemini|cursor|both|all)\b[:,]?\s*/i);
   if (at) {
     const w = at[1].toLowerCase(), all = w === 'both' || w === 'all';
     // @ another of the assistants: it's the one you write to (it joins, if it isn't in yet).
