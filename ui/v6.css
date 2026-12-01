@@ -904,3 +904,12 @@
 }
 /* Home's box: the assistant picker shows its whole choice ("Claude · whichever has the most room") when there's room. */
 @media (min-width:981px) { :root.v6:not([data-family]) .v6-l-who select { max-width: 360px; } }
+/* Home's Recent chats in the narrow column: the title takes the line (two lines if it needs them) and its tags go
+   under it, instead of the title being cut to a word or two beside them. A project's live chips have room for a
+   chat's whole title. */
+:root.v6:not([data-family]) .v6-side ul.rows .r-top { flex-wrap: wrap; row-gap: 4px; }
+:root.v6:not([data-family]) .v6-side ul.rows .r-title { flex: 1 1 100%; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+:root.v6:not([data-family]) .wp-now .wn-chat { max-width: 440px; }
+/* Home's Recent chats is a preview in the narrow column: the four latest (All recent chats, at its head, has the rest),
+   so the column doesn't run far past the other and leave a gap above Your projects. */
+:root.v6:not([data-family]) .v6-side #recentList > .row:nth-child(n+5) { display: none; }
