@@ -762,3 +762,12 @@
 :root.v6:not([data-family]).look-fade::view-transition-old(root) { animation: none; }
 :root.v6:not([data-family]).look-fade::view-transition-new(root) { animation: v6-reveal .8s var(--v6-ease-out) both; }
 @keyframes v6-reveal { from { clip-path: circle(0 at var(--look-x, 50%) var(--look-y, 50%)); } to { clip-path: circle(150vmax at var(--look-x, 50%) var(--look-y, 50%)); } }
+/* Who's speaking, at a glance: the rule beside each reply takes its assistant's colour, and while one is replying,
+   light pours down it and fades, again and again (scale and opacity only). */
+@media (min-width:981px) {
+  :root.v6:not([data-family]) .chat .turn::before { background: linear-gradient(180deg, color-mix(in srgb, var(--who-c, var(--claude)) 34%, transparent), transparent 92%); }
+  :root.v6:not([data-family]) body.motion .chat .turn.live::after { content: ''; position: absolute; left: 2px; top: 24px; bottom: 4px; width: 3px; border-radius: 3px; pointer-events: none;
+    background: linear-gradient(180deg, var(--who-c, var(--claude)), transparent); box-shadow: 0 0 12px color-mix(in srgb, var(--who-c, var(--claude)) 55%, transparent);
+    transform-origin: top; animation: v6-pour 2.2s var(--v6-ease-out) infinite; }
+}
+@keyframes v6-pour { 0% { transform: scaleY(0); opacity: .95; } 70% { transform: scaleY(1); opacity: .75; } 100% { transform: scaleY(1); opacity: 0; } }
