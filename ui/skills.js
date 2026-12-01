@@ -14,7 +14,10 @@ const Skills = (() => {
   const CHIPS = [['all', 'All'], ['on', 'On'], ['manual', 'Manual'], ['off', 'Off'], ['unused', 'Unused 30 days'], ['scripts', 'Has scripts']];
   const st = { tab: 'installed', data: null, err: null, loading: false, q: '', chip: 'all', group: store('sk-group') === 'assistant' ? 'assistant' : 'pack',
     fold: new Set(JSON.parse(store('sk-fold') || '[]')), discover: null, results: null, searchQ: '', searching: false, updates: null, drawer: null, skipped: new Set(JSON.parse(store('sk-skipped') || '[]')) };
-  const cwdNow = () => (S.view === 'folder' ? S.folder : null);
+  const cwdNow = () => (S.view === 'folder' ? S.folder : S.view === 'skills' ? st.cwd : null);
+  // Where the Skills page was opened from: that project's own skills are listed too, and changes go to them.
+  const fromHere = () => (window.ChatUI && ChatUI.isOpen() && typeof C === 'object' && C && C.cwd ? C.cwd : S.view === 'folder' ? S.folder : null);
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-view="skills"]')) st.cwd = fromHere(); }, true);
   const enc = encodeURIComponent;
 
   /* ---------- data ---------- */
@@ -31,7 +34,7 @@ const Skills = (() => {
         const note = document.querySelector('.sk-notice'), fresh = noticeHtml(st.data);
         if (note) { if (fresh) note.outerHTML = fresh; else note.remove(); }
         const rows = new Set([...document.querySelectorAll('.sk-row[data-row]')].map(r => r.dataset.row));
-        if (packSig(st.data) !== table.dataset.packs || rows.size !== shown().length || shown().some(s => !rows.has(s.name))) { table.innerHTML = tableHead(st.data) + groupsHtml(st.data); table.dataset.packs = packSig(st.data); }
+        if (st.group === 'assistant' || packSig(st.data) !== table.dataset.packs || rows.size !== shown().length || shown().some(s => !rows.has(s.name))) { table.innerHTML = tableHead(st.data) + groupsHtml(st.data); table.dataset.packs = packSig(st.data); }
         else for (const s of shown()) patchRow(s.name);
       } else draw();
     }
@@ -45,6 +48,8 @@ const Skills = (() => {
   const skillsOf = () => (st.data ? st.data.skills : []);
   const packOf = id => (st.data && st.data.packs || []).find(p => p.id === id);
   const isOn = s => s.mode !== 'off' && WHO.some(w => s.per[w] === 'on');
+  // What there is to check: the warnings in the health list (the summary's own count may be 'ok' when there are none).
+  const toCheck = d => (d && d.health ? d.health.filter(h => h.level === 'warn').length : 0);
   const used30 = s => (s.used && s.used.count30) || 0;
   // A pack's newest release from the last update check, unless it's skipped, pinned or already there.
   const tagOf = v => (v && typeof v === 'object' ? v.tag || String(v.commit || '').slice(0, 7) : v || '');
@@ -92,7 +97,7 @@ const Skills = (() => {
     const n = readyUpdates().length;
     page.innerHTML = `<div class="sk" data-tab="${st.tab}">
       <header class="sk-hd">
-        <div><h1>Skills</h1><p>Know-how your assistants pick up when a task calls for it.</p></div>
+        <div><h1>Skills</h1><p>Know-how your assistants pick up when a task calls for it.${st.cwd ? ` <span class="sk-scope">With <b>${esc(((S.projects || []).find(p => p.cwd === st.cwd) || {}).name || st.cwd)}</b>’s own skills <button type="button" class="linkish" data-sk="unscope">Just yours</button></span>` : ''}</p></div>
         <div class="sk-hd-r">
           <div class="sk-seg" role="tablist" aria-label="Skills">${[['installed', 'Installed'], ['discover', 'Discover'], ['updates', `Updates${n ? ` <span class="sk-n">${n}</span>` : ''}`]].map(([k, l]) => `<button type="button" role="tab" aria-selected="${st.tab === k}" data-sk-tab="${k}">${l}</button>`).join('')}<span class="sk-seg-ind" aria-hidden="true"></span></div>
           <button type="button" class="btn prime" data-sk="add" aria-haspopup="menu">＋ Add skill</button>
@@ -124,7 +129,7 @@ const Skills = (() => {
       <div><small>Skills on</small><b>${Roll.num('sk:on', s.on)} <span class="sfx">of ${s.total}</span></b></div>
       <div><small>Adds to every chat</small><b>about ${(s.tokensPerChat / 1000).toFixed(1)}k <span class="sfx">tokens</span></b><span class="sk-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Share of a typical budget"><i style="--w:${pct}%"></i></span></div>
       <div><small>Used this week</small>${s.usage && s.usage.scanning && !s.usedThisWeek ? '<b class="sk-counting">Counting… <span class="sfx">reading your chats</span></b>' : `<b>${Roll.num('sk:used', s.usedThisWeek)} <span class="sfx">time${s.usedThisWeek === 1 ? '' : 's'}, in ${s.chatsThisWeek} chat${s.chatsThisWeek === 1 ? '' : 's'}</span></b>`}</div>
-      <div><small>Health</small>${s.health ? `<b class="warn">${s.health} to check</b><button class="btn sm" data-sk="fix" aria-haspopup="menu">Review</button>` : '<b class="ok">All good</b>'}${s.checking ? `<span class="sk-checking">Checking ${s.checking} skill${s.checking === 1 ? '' : 's'}…</span>` : ''}</div>
+      <div><small>Health</small>${toCheck(d) ? `<b class="warn">${toCheck(d)} to check</b><button class="btn sm" data-sk="fix" aria-haspopup="menu">Review</button>` : '<b class="ok">All good</b>'}${s.checking ? `<span class="sk-checking">Checking ${s.checking} skill${s.checking === 1 ? '' : 's'}…</span>` : ''}</div>
     </section>`;
   }
   // The one thing most worth knowing: a problem first, then an update that's ready, then a tip.
@@ -140,7 +145,7 @@ const Skills = (() => {
   async function fixIt(id) {
     const h = (st.data && st.data.health || []).find(x => x.id === id); if (!h || !h.fix) return;
     try {
-      const r = await api('/api/skills/fix', h.fix);
+      const r = await api('/api/skills/fix', { ...h.fix, name: h.fix.name || h.name || undefined, cwd: h.fix.cwd || cwdNow() });
       toast(r && r.fixed === false ? 'Nothing needed fixing.' : 'Fixed.', 6000, r && r.undo ? { label: 'Undo', run: async () => { await api('/api/skills/undo', { id: r.undo }); await load({ soft: true }); } } : null);
       load({ soft: true });
     } catch (err) { toast(`Couldn’t fix it: ${err.message}`, 6000); }
@@ -277,10 +282,15 @@ const Skills = (() => {
     let dw = $('skDrawer');
     if (!dw) { dw = document.createElement('aside'); dw.id = 'skDrawer'; dw.className = 'sk-drawer'; dw.setAttribute('aria-label', 'Skill details'); dw.tabIndex = -1; document.body.appendChild(dw); }
     const s = skillsOf().find(x => x.name === name);
-    dw.innerHTML = drawerHtml(s, null); requestAnimationFrame(() => dw.classList.add('on'));
+    const bare = say => `<header class="sk-dh"><div><h2>${esc(name)}</h2></div><div class="sk-dh-r"><button class="sk-x" data-sk="close" aria-label="Close">✕</button></div></header><div class="sk-dbody"><div class="sk-dw-more">${say}</div></div>`;
+    dw.innerHTML = s ? drawerHtml(s, null) : bare('<div class="sk-loading"><span></span><span></span><span></span></div>'); requestAnimationFrame(() => dw.classList.add('on'));
     dw.focus({ preventScroll: true });
-    try { const d = await api(`/api/skills/detail?name=${enc(name)}${cwdNow() ? `&cwd=${enc(cwdNow())}` : ''}`); if (st.drawer === name) dw.innerHTML = drawerHtml(d, d); }
-    catch (err) { if (st.drawer === name) dw.querySelector('.sk-dw-more').innerHTML = `<p class="sk-none">Couldn’t read its details: ${esc(err.message)}</p>`; }
+    try { const d = await api(`/api/skills/detail?name=${enc(name)}${cwdNow() ? `&cwd=${enc(cwdNow())}` : ''}`); st.detail = d; if (st.drawer === name) dw.innerHTML = drawerHtml(d, d); }
+    catch (err) {
+      if (st.drawer !== name) return;
+      const say = err.status === 404 || /isn’t installed|No such skill|unknown/i.test(err.message) ? `<p class="sk-none">“${esc(name)}” isn’t installed any more.</p>` : `<p class="sk-none">Couldn’t read its details: ${esc(err.message)}</p>`;
+      const more = dw.querySelector('.sk-dw-more'); if (more) more.innerHTML = say; else dw.innerHTML = bare(say);
+    }
   }
   function closeDrawer() { const dw = $('skDrawer'); st.drawer = null; if (dw) dw.classList.remove('on'); }
   function drawerHtml(s, d) {
@@ -369,6 +379,7 @@ const Skills = (() => {
       dlg.close(); dlg.classList.remove('done');
       const first = [...r.picked][0];
       toast(r.update ? 'Updated. New chats will use it.' : 'Added. New chats will use them.', 8000, first ? { label: 'Try it', run: () => tryIt(first) } : null);
+      if (res && res.undo) setTimeout(() => toast(r.update ? 'Changed your mind?' : 'Didn’t mean to?', 8000, { label: 'Undo', run: async () => { await api('/api/skills/undo', { id: res.undo }); await load(); toast(r.update ? 'Back to the version you had.' : 'Taken away again.', 4000); } }), 400);
       if (res && res.undo) st.lastUndo = res.undo;
       st.tab = 'installed'; await load();
     } catch (err) { btn.disabled = false; btn.classList.remove('busy'); btn.textContent = 'Try again'; toast(`Couldn’t add them: ${err.message}. Nothing was changed.`, 7000); }
@@ -385,22 +396,23 @@ const Skills = (() => {
     } catch (err) { st.data = JSON.parse(before); draw(); toast(`Couldn’t change it: ${err.message}`, 6000); }
   }
   function patchRow(name) {
-    const row = document.querySelector(`.sk-row[data-row="${CSS.escape(name)}"]`), s = skillsOf().find(x => x.name === name);
-    if (row && s) { const t = document.createElement('div'); t.innerHTML = rowHtml(s); const fresh = t.firstElementChild; row.className = fresh.className; row.innerHTML = fresh.innerHTML; }
+    const s = skillsOf().find(x => x.name === name);
+    if (s) for (const row of document.querySelectorAll(`.sk-row[data-row="${CSS.escape(name)}"]`)) { const t = document.createElement('div'); t.innerHTML = rowHtml(s); const fresh = t.firstElementChild; row.className = fresh.className; row.innerHTML = fresh.innerHTML; }
     if (st.drawer === name) openDrawerSoft(name);
   }
-  function openDrawerSoft(name) { const dw = $('skDrawer'), s = skillsOf().find(x => x.name === name); if (!dw || !s) return; const keep = dw.querySelector('.sk-dw-more')?.innerHTML; dw.innerHTML = drawerHtml(s, null); if (keep) dw.querySelector('.sk-dw-more').innerHTML = keep; }
+  function openDrawerSoft(name) { const dw = $('skDrawer'), s = findSkill(name); if (!dw || !s) return; const keep = dw.querySelector('.sk-dw-more')?.innerHTML; dw.innerHTML = drawerHtml(s, null); if (keep) dw.querySelector('.sk-dw-more').innerHTML = keep; }
+  const findSkill = name => skillsOf().find(x => x.name === name) || (st.detail && st.detail.name === name ? st.detail : null);
   function setToggle(name, w, on) {
-    const s = skillsOf().find(x => x.name === name); if (!s) return;
-    change('/api/skills/toggle', { name, assistant: w, on }, `${name} ${on ? 'on' : 'off'} for ${NAME[w]}.`, () => { s.per[w] = on ? 'on' : 'off'; });
+    const s = findSkill(name); if (!s) return;
+    change('/api/skills/toggle', { name, assistant: w, on, cwd: cwdNow() }, `${name} ${on ? 'on' : 'off'} for ${NAME[w]}.`, () => { s.per[w] = on ? 'on' : 'off'; });
   }
   function setMode(name, mode) {
-    const s = skillsOf().find(x => x.name === name); if (!s || s.mode === mode) return;
-    change('/api/skills/mode', { name, mode }, `${name}: ${(MODES.find(m => m[0] === mode) || [])[1]}.`, () => { s.mode = mode; });
+    const s = findSkill(name); if (!s || s.mode === mode) return;
+    change('/api/skills/mode', { name, mode, cwd: cwdNow() }, `${name}: ${(MODES.find(m => m[0] === mode) || [])[1]}.`, () => { s.mode = mode; });
   }
   async function remove(name) {
     try {
-      const r = await api('/api/skills/remove', { name });
+      const r = await api('/api/skills/remove', { name, cwd: cwdNow() });
       closeDrawer();
       toast(`${name} moved to the trash. It’s kept for 30 days.`, 8000, { label: 'Undo', run: async () => { await api('/api/skills/restore', { id: r.trashId }); await load(); } });
       load();
@@ -425,7 +437,7 @@ const Skills = (() => {
       { label: 'Try it…', run: () => tryIt(name) },
       ...(s.editable ? [{ label: 'Edit with Claude', run: () => editIt(name) }] : []),
       '-',
-      { label: 'Open its folder', run: () => api('/api/skills/reveal', { name }).catch(() => { navigator.clipboard.writeText(s.path); toast('Its location is copied: paste it into File Explorer.', 4000); }) },
+      { label: 'Open its folder', run: () => api('/api/skills/reveal', { name, cwd: cwdNow() }).catch(() => { navigator.clipboard.writeText(s.path); toast('Its location is copied: paste it into File Explorer.', 4000); }) },
       { label: 'Copy its location', run: () => { navigator.clipboard.writeText(s.path); toast('Copied.', 1500); } },
       ...(s.origin === 'plugin' ? [] : ['-', { label: 'Remove…', danger: true, run: () => remove(name) }]),
     ]);
@@ -475,7 +487,7 @@ const Skills = (() => {
   }
   function renderNavPip() {
     const b = document.querySelector('.nav-skills'); if (!b) return;
-    const issues = (st.data && st.data.summary && st.data.summary.health) || readyUpdates().length;
+    const issues = toCheck(st.data) || readyUpdates().length;
     b.classList.toggle('pip', !!issues);
   }
 
@@ -498,7 +510,7 @@ const Skills = (() => {
     const op = t.closest('[data-sk-open]'); if (op) return openDrawer(op.dataset.skOpen);
     const tr = t.closest('[data-sk-try]'); if (tr) return tryIt(tr.dataset.skTry);
     const ed = t.closest('[data-sk-edit]'); if (ed) return editIt(ed.dataset.skEdit);
-    const rs = t.closest('[data-sk-restore]'); if (rs) return api('/api/skills/restore', { id: rs.dataset.skRestore }).then(() => { toast('Restored.', 3000); load(); });
+    const rs = t.closest('[data-sk-restore]'); if (rs) return api('/api/skills/restore', { id: rs.dataset.skRestore }).then(() => { toast('Restored.', 3000); load(); }).catch(err => toast(`Couldn’t restore it: ${err.message}`, 7000));
     const cp = t.closest('[data-sk-copy]'); if (cp) { navigator.clipboard.writeText(cp.dataset.skCopy); toast('Copied. Paste it into a terminal, then restart the app so chats can see the tool.', 6000); return; }
     const cc = t.closest('[data-sk-chat]'); if (cc) { closeDrawer(); return ChatUI.open({ sessionId: cc.dataset.skChat }); }
     const pi = t.closest('[data-sk-pick]'); if (pi) { const r = st.review; if (pi.checked) r.picked.add(pi.dataset.skPick); else r.picked.delete(pi.dataset.skPick); refreshReviewFoot(); return; }
@@ -512,6 +524,7 @@ const Skills = (() => {
       const k = a.dataset.sk;
       if (k === 'add') return addMenu(a);
       if (k === 'reload') return load();
+      if (k === 'unscope') { st.cwd = null; draw(); return load(); }
       if (k === 'clear') { st.q = ''; st.chip = 'all'; return draw(); }
       if (k === 'close') return closeDrawer();
       if (k === 'rclose') return $('skReview').close();
@@ -534,8 +547,10 @@ const Skills = (() => {
   document.addEventListener('change', e => { if (e.target.id === 'skGroup') { st.group = e.target.value; store('sk-group', st.group); draw(); } });
   document.addEventListener('keydown', e => {
     if (e.target.id === 'skFind' && e.key === 'Enter' && e.target.value.trim()) { e.preventDefault(); return search(e.target.value.trim()); }
-    if (st.drawer && e.key === 'Escape' && !$('skReview')?.open) { closeDrawer(); e.stopPropagation(); return; }
-    if (S.view !== 'skills' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Something on top (a menu, a dialog, a chat) has the keys to itself: Escape closes that first, not the drawer.
+    const onTop = () => { const m = $('menu'); return (m && !m.hidden) || !!document.querySelector('dialog[open]') || document.body.classList.contains('chat-open'); };
+    if (st.drawer && e.key === 'Escape' && !onTop()) { closeDrawer(); e.stopPropagation(); return; }
+    if (S.view !== 'skills' || onTop() || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === '/' && st.tab === 'installed') { e.preventDefault(); $('skQ')?.focus(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const rows = [...document.querySelectorAll('.sk-group:not(.folded) .sk-row[data-row]')]; if (!rows.length) return;
@@ -561,7 +576,7 @@ const Skills = (() => {
     if (!e.target.closest('[data-cs-skills]')) return;
     e.preventDefault(); e.stopPropagation();
     if (typeof closeSlash === 'function') closeSlash();
-    go('skills');
+    st.cwd = fromHere(); go('skills');
   }, true);
   // A reply's "Used <skill>" chip opens that skill's details, over whatever page you're on.
   document.addEventListener('click', e => {
@@ -569,5 +584,5 @@ const Skills = (() => {
     e.preventDefault(); e.stopPropagation();
     (st.data ? Promise.resolve() : load()).then(() => openDrawer(chip.dataset.skill));
   }, true);
-  return { render, load, whoDots, open: () => go('skills'), add: anchor => { go('skills'); setTimeout(() => addMenu(anchor || document.querySelector('[data-sk="add"]') || document.body), 60); }, find: q => { go('skills'); setTimeout(() => (q ? search(q) : (st.tab = 'discover', loadDiscover(), draw(), $('skFind')?.focus())), 60); }, checkUpdates: () => { go('skills'); st.tab = 'updates'; setTimeout(checkUpdates, 60); }, openDrawer, review: openReview };
+  return { render, load, whoDots, open: () => { st.cwd = fromHere(); go('skills'); }, add: anchor => { go('skills'); setTimeout(() => addMenu(anchor || document.querySelector('[data-sk="add"]') || document.body), 60); }, find: q => { go('skills'); setTimeout(() => (q ? search(q) : (st.tab = 'discover', loadDiscover(), draw(), $('skFind')?.focus())), 60); }, checkUpdates: () => { go('skills'); st.tab = 'updates'; setTimeout(checkUpdates, 60); }, openDrawer, review: openReview };
 })();

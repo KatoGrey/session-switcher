@@ -632,3 +632,8 @@
 @media (prefers-reduced-motion: reduce) { :root.v6:not([data-family]) .v6-nav-ind { transition: none; } }
 /* Who a message went to ("to Codex", "from Commander"): sentence case, the interface font. */
 :root.v6:not([data-family]) .to-tag { font: 650 11.5px/1 var(--f-ui); letter-spacing: .01em; text-transform: none; }
+/* A row's Open button: always readable (it only gains its frame when you point at the row), so it never looks
+   switched off, in light themes especially. And no shadow under a project's title on a light page. */
+:root.v6:not([data-family]) .wp-body .r-go, :root.v6:not([data-family]) #page ul.rows .r-go .btn { opacity: 1; color: var(--parch-2); }
+:root.v6:not([data-family]) .wp-body .row:is(:hover, :focus-within) .r-go, :root.v6:not([data-family]) #page ul.rows .row:is(:hover, :focus-within) .r-go .btn { color: var(--parch); }
+:root.v6:not([data-family])[data-mode="light"] .wp-hero h1 { text-shadow: none; }

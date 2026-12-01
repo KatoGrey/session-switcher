@@ -99,6 +99,18 @@ module.exports = [
       t.check('a pack added with npx skills says to update it there, without Pin', await b.eval(`const m = [...document.querySelectorAll('#menu button')]; return m.some(x => /npx skills/.test(x.textContent) && x.disabled) && !m.some(x => /Pin/.test(x.textContent))`));
       await key(b, 'Escape', 'Escape', 27); await sleep(200);
 
+      // A menu over the drawer has the keys: Escape closes the menu, then the drawer.
+      await b.eval(`Skills.openDrawer('humanizer'); return 1`); await sleep(1200);
+      await b.eval(`document.querySelector('#skDrawer [data-sk-menu]').click(); return 1`); await sleep(300);
+      await key(b, 'Escape', 'Escape', 27); await sleep(300);
+      t.check('Escape closes a menu over the drawer first', await b.eval(`return document.getElementById('menu').hidden && document.getElementById('skDrawer').classList.contains('on')`));
+      await key(b, 'Escape', 'Escape', 27); await sleep(400);
+      t.check('and then the drawer', await b.eval(`return !document.getElementById('skDrawer').classList.contains('on')`));
+      // A chip for a skill that's gone says so instead of an empty drawer.
+      await b.eval(`Skills.openDrawer('no-such-skill'); return 1`); await sleep(1200);
+      t.check('a skill that isn’t installed any more says so', await b.eval(`return /isn’t installed any more/.test(document.getElementById('skDrawer').textContent)`));
+      await key(b, 'Escape', 'Escape', 27); await sleep(400);
+
       // In a chat: a reply that used a skill says which, and the chip opens it.
       const chip = await b.eval(`return skillChip({ name: 'Skill', meta: { skill: 'humanizer' } })`);
       t.check('a reply that used a skill gets a “Used …” chip', /Used humanizer/.test(chip) && /data-skill="humanizer"/.test(chip), chip);
@@ -115,6 +127,14 @@ module.exports = [
       await key(b, 'Enter', 'Enter', 13); await sleep(1200);
       t.check('a search flags the look-alike', await b.eval(`return [...document.querySelectorAll('.sk-res')].some(r => /101-skills/.test(r.textContent) && /Look-alike/.test(r.textContent))`));
       await t.shot(b, 'discover');
+
+      // Opened from a project's page, the project's own skills come with it, and you can go back to just yours.
+      await b.eval(`go('folder', S.projects[0].cwd); return 1`); await sleep(800);
+      await b.eval(`document.querySelector('#nav .nav-skills').click(); return 1`); await sleep(1200);
+      const scope = await b.eval(`return document.querySelector('.sk-scope')?.textContent || ''`);
+      t.check('opened from a project, the page says its own skills are in the list', scope.includes(await b.eval(`return S.projects[0].name`)), scope);
+      await b.eval(`document.querySelector('[data-sk="unscope"]').click(); return 1`); await sleep(600);
+      t.check('and Just yours goes back to every project', await b.eval(`return !document.querySelector('.sk-scope')`));
 
       // Ctrl+K reaches it, also from Imperial (whose sidebar stays as it is).
       await b.eval(`Look.set({ theme: 'imperial' }); go('hub'); return 1`); await sleep(900);

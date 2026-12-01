@@ -52,7 +52,7 @@ const V6Home = (() => {
     slot.innerHTML = html();
     const ta = $('v6LText'), s = saved();
     grow(ta);
-    if (typeof Who === 'object') Who.mount($('v6LWho'), { value: { who: s.who, model: s.model, effort: s.effort }, labels: { who: 'Who', model: 'Model', effort: 'Effort' }, onChange: r => remember({ who: r.who, model: r.model || '', effort: r.effort || '' }) });
+    if (typeof Who === 'object') Who.mount($('v6LWho'), { value: { who: s.who, model: s.model, effort: s.effort }, labels: { who: 'Who', model: 'Model', effort: 'Effort' }, onChange: () => { const raw = $('v6LWho')._who || {}; remember({ who: raw.who, model: raw.model || '', effort: raw.effort || '' }); } });
     if (focused) { ta.focus({ preventScroll: true }); if (caret) ta.setSelectionRange(caret[0], caret[1]); }
   }
   function remember(part) { store('v6-launch', JSON.stringify({ ...saved(), ...part })); }
@@ -65,8 +65,10 @@ const V6Home = (() => {
     if (!cwd) return pickProject($('v6LProj'));
     const r = Who.read($('v6LWho'));
     if (!r) return toast('Sign in to an assistant first (Setup → Assistants).', 5000);
-    const run = /^preset:/.test(r.model || '') ? { preset: r.model.slice(7) } : { ...(r.model ? { model: r.model } : {}), ...(r.effort ? { effort: r.effort } : {}) };
-    remember({ cwd, who: r.who, model: r.model || '', effort: r.effort || '' });
+    // A preset the assistant's models can't be matched to yet comes back as { preset }: the chat puts it on once it knows them.
+    const run = r.preset ? { preset: r.preset } : { ...(r.model ? { model: r.model } : {}), ...(r.effort ? { effort: r.effort } : {}) };
+    const raw = $('v6LWho')._who || {};
+    remember({ cwd, who: r.who, model: raw.model || '', effort: raw.effort || '' });
     btn.classList.add('busy');
     try {
       draft = ''; store('v6-launch-draft', '');
