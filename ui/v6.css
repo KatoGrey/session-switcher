@@ -671,3 +671,13 @@
 :root.v6:not([data-family]) .menu button:hover:not(:disabled), :root.v6:not([data-family]) .menu button:focus-visible { background: var(--v6-press); }
 :root.v6:not([data-family]) .menu .hint { font: 450 12px/1.35 var(--f-ui); font-style: normal; color: var(--ash-2); }
 :root.v6:not([data-family]) .menu hr { border-top-color: var(--v6-line); }
+/* Recent chats in Home's narrow right column: the title gets the width, with when and which account under it. */
+:root.v6:not([data-family]) .v6-side ul.rows > .row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "what go" "when go"; gap: 3px 8px; padding: 10px 12px; }
+:root.v6:not([data-family]) .v6-side ul.rows .r-what { grid-area: what; min-width: 0; }
+:root.v6:not([data-family]) .v6-side ul.rows .r-when { grid-area: when; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 2px 10px; text-align: left; }
+:root.v6:not([data-family]) .v6-side ul.rows .r-when .r-date { display: none; }
+:root.v6:not([data-family]) .v6-side ul.rows .r-go { grid-area: go; align-self: center; }
+:root.v6:not([data-family]) .v6-side ul.rows .r-title { font-size: 14px; }
+/* Your projects at the foot of Home: lit cards, rising in. */
+:root.v6:not([data-family]) #atlas > [data-k] { border-radius: var(--v6-r-lg); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); transition: transform var(--v6-dur-m) var(--v6-spring), box-shadow var(--v6-dur-m); }
+:root.v6:not([data-family]) #atlas > [data-k]:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-3), 0 18px 40px -18px rgb(0 0 0 / .6); }

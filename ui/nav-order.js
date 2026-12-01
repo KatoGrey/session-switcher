@@ -107,7 +107,7 @@ $('nav').addEventListener('pointerdown', e => {
 });
 // Whether the sidebar should wait to be redrawn: while a section is pressed (briefly: a press that never ends doesn't
 // freeze it) or being dragged.
-const navDragHolds = () => !!NavDrag.d && (NavDrag.d.on || Date.now() - NavDrag.d.t0 < 1500);
+const navDragHolds = () => (!!NavDrag.d && (NavDrag.d.on || Date.now() - NavDrag.d.t0 < 1500)) || (typeof NavChatDrag === 'object' && NavChatDrag.holds());   // (a chat in Active now too: ui/nav-chat-drag.js)
 function navDragStart(d) {
   d.sec = $('nav').querySelector(`.nav-sec[data-navsec="${d.k}"]`);
   if (!d.sec) { NavDrag.d = null; return false; }

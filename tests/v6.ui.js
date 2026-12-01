@@ -159,4 +159,46 @@ module.exports = [
       t.check('with the new design off, the hub has no box and no columns', await b.eval(`return !document.getElementById('v6Launch') && !document.querySelector('.v6-cols') && !!document.getElementById('secAwait')`));
     },
   },
+  {
+    name: 'new design: Active now in the sidebar',
+    // In the new design the sidebar stays beside a chat instead of the chat window's own list, so its Active now does
+    // what that list does: drag a chat into a new place (the same order the list keeps), Esc to put it back, and
+    // right-click for Pin and Close.
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 1400 });
+      await sleep(700);
+      await b.eval(`V6.set(true); S.navFold.delete('open'); renderNav(); return 1`); await sleep(500);
+      await b.eval(`ChatUI.open({ sessionId: ${JSON.stringify(require('./demo').ID['s-bard'])} }); return 1`); await sleep(2200);
+      const ROW = '#nav .nav-sec[data-navsec="active"] > .nav-chat[data-navopen]';
+      const names = () => b.eval(`return [...document.querySelectorAll(${JSON.stringify(ROW)})].map(x => (x.querySelector('.ni-t') || x).textContent.trim().slice(0, 30))`);
+      const at = i => b.eval(`const el = document.querySelectorAll(${JSON.stringify(ROW)})[${i}]; el.scrollIntoView({ block: 'nearest' }); const q = el.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]`);
+      const before = await names();
+      t.check('Active now lists the open chats beside the chat', before.length >= 3, before);
+      const mouse = (type, x, y, buttons) => b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+      const from = await at(before.length - 1), to = await at(0);
+      await mouse('mouseMoved', from[0], from[1], 0); await mouse('mousePressed', from[0], from[1], 1);
+      for (let i = 1; i <= 10; i++) { await mouse('mouseMoved', from[0], from[1] + (to[1] - 10 - from[1]) * i / 10, 1); await sleep(30); }
+      await sleep(200);
+      const mid = await b.eval(`return { lifted: !!document.querySelector('#nav .nav-chat-dragging'), room: document.querySelectorAll('#nav .nav-chat-room').length }`);
+      t.check('while dragging, the chat lifts and the others make room', mid.lifted && mid.room === before.length - 1, mid);
+      await mouse('mouseReleased', from[0], to[1] - 10, 0); await sleep(700);
+      const after = await names();
+      t.check('dragging moves it to the top', after[0] === before.at(-1) && after.length === before.length, [before, after]);
+      t.check('without opening it', await b.eval(`return ChatUI.isOpen() && String(ChatUI.sessionId()).toLowerCase() === ${JSON.stringify(require('./demo').ID['s-bard'].toLowerCase())}`));
+      t.check('and the chat window’s list keeps the same order', await b.eval(`return JSON.parse(localStorage.getItem('railOrder') || '[]').length >= ${before.length}`));
+      // Esc while dragging puts it back.
+      const e0 = await names(), p0 = await at(0);
+      await mouse('mouseMoved', p0[0], p0[1], 0); await mouse('mousePressed', p0[0], p0[1], 1);
+      for (let i = 1; i <= 6; i++) { await mouse('mouseMoved', p0[0], p0[1] + i * 20, 1); await sleep(30); }
+      await b.key('Escape', 'Escape', 27); await sleep(150);
+      await mouse('mouseReleased', p0[0], p0[1] + 120, 0); await sleep(600);
+      t.check('Esc puts it back', JSON.stringify(await names()) === JSON.stringify(e0), await names());
+      // Right-click: the same Pin and Close as the chat window's list.
+      const p1 = await at(1);
+      await b.click(p1[0], p1[1], 'right'); await sleep(300);
+      const items = await b.eval(`return [...document.querySelectorAll('#menu .m-l')].map(x => x.firstChild.textContent.trim())`);
+      t.check('right-click offers Pin and Close', items.includes('Pin to the sidebar') && items.includes('Close'), items);
+      await b.key('Escape', 'Escape', 27);
+    },
+  },
 ];

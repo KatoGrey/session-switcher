@@ -202,6 +202,9 @@ mark{background:rgb(var(--c-d9bf74) / .26);color:var(--parch);border-radius:2px;
 .hub2:not([data-family]) .nav-sec-dragging{background:var(--vellum);box-shadow:var(--st-shadow-lg),inset 0 0 0 1px var(--seam-2)}
 body.motion .nav-sec-room,body.motion .nav-sec-settling{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
 body.nav-dragging,body.nav-dragging *{cursor:grabbing!important;user-select:none}
+/* A chat in Active now, being dragged into a new place (ui/nav-chat-drag.js). */
+.nav-chat-dragging{position:relative;z-index:5;background:var(--vellum-3)!important;box-shadow:0 12px 28px -10px rgb(var(--c-000000) / .6),inset 0 0 0 1px var(--seam-2)}
+body.motion .nav-chat-room,body.motion .nav-chat-settling{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
 /* A section with a heading moved to the top doesn't bring its dividing line and gap with it. */
 .nav-scroll > .nav-sec:first-child > .nav-h,.nav-scroll > .nav-sec:first-child > .nav-hrow > .nav-h{border-top-color:transparent;margin-top:4px}
 /* The sidebar's width, dragged at its edge (ui/nav-order.js): wide screens only, wherever the sidebar shows; not in

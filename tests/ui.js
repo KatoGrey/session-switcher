@@ -414,6 +414,8 @@ module.exports = [
     async run(t) {
       const calls = [];
       const b = await t.open({ seen: (p, url, body) => calls.push([p, body]) });
+      // (The classic layout: in the new layout and the new design the sidebar stays instead, tested in tests/v6.ui.js.)
+      await b.eval(`if (typeof V6 === 'object') V6.set(false); Shell.setNext(false); return 1`); await sleep(300);
       await b.eval(`ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} }); return 1`); await sleep(2500);
       // (A row's name, without the Draft label that sits beside it, hidden when there's no draft.)
       const names = list => b.eval(`return [...document.querySelectorAll('#${list} .ri-n')].map(x => [...x.childNodes].filter(n => !(n.classList && n.classList.contains('draft-badge'))).map(n => n.textContent).join('').trim().slice(0, 18))`);
