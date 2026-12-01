@@ -927,3 +927,46 @@
 :root.v6:not([data-family]) .pb-check.bad { color: var(--parch); }
 :root.v6:not([data-family]) .pb-check.bad::before { background: var(--ember); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ember) 22%, transparent); }
 :root.v6:not([data-family]) .pb-check .pb-mark { display: none; }
+
+/* ═══════════════════════════════════════ Checkboxes and radio buttons ═══════════════════════════════════════
+   Drawn in the theme's ink instead of the system's grey squares: an empty rounded square (a circle for a choice of
+   one), filled with ink and a cut-out tick when on. The same in every dialog and page. Checkboxes hidden on purpose
+   (a card that is itself the choice) are left as they are. Each keeps its own place and spacing. */
+:root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input) {
+  appearance: none; -webkit-appearance: none; box-sizing: border-box; width: 16px; height: 16px; min-width: 16px; padding: 0; flex: none;
+  display: inline-grid; place-content: center; vertical-align: -3px; cursor: pointer;
+  border: 1.5px solid color-mix(in srgb, var(--parch) 36%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--abyss) 55%, transparent);
+  transition: background-color var(--v6-dur-s), border-color var(--v6-dur-s), box-shadow var(--v6-dur-s); }
+:root.v6:not([data-family]) input[type="radio"]:not(.np-opt input, .sp-kind input, .rc-mode input) { border-radius: 50%; }
+:root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input):hover,
+:root.v6:not([data-family]) label:hover > input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input) { border-color: color-mix(in srgb, var(--parch) 62%, transparent); }
+/* On: ink, with the tick cut out of it (it shows the surface behind, so it's right in light and dark). */
+:root.v6:not([data-family]) input[type="checkbox"]:checked:not(.np-opt input, .sp-kind input, .rc-mode input) { background: var(--parch); border-color: var(--parch); }
+:root.v6:not([data-family]) input[type="checkbox"]:not(.np-opt input, .sp-kind input, .rc-mode input)::before { content: ''; width: 10px; height: 10px; background: var(--abyss); transform: scale(0); transition: transform var(--v6-dur-s) var(--v6-spring);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.6 5.3 4 7.6l4.4-5' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.6 5.3 4 7.6l4.4-5' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+:root.v6:not([data-family]) input[type="checkbox"]:checked:not(.np-opt input, .sp-kind input, .rc-mode input)::before { transform: scale(1); }
+:root.v6:not([data-family]) input[type="checkbox"]:indeterminate:not(.np-opt input, .sp-kind input, .rc-mode input) { background: var(--parch); border-color: var(--parch); }
+:root.v6:not([data-family]) input[type="checkbox"]:indeterminate:not(.np-opt input, .sp-kind input, .rc-mode input)::before { -webkit-mask: none; mask: none; width: 8px; height: 2px; border-radius: 1px; transform: none; }
+:root.v6:not([data-family]) input[type="radio"]:checked:not(.np-opt input, .sp-kind input, .rc-mode input) { border-color: var(--parch); }
+:root.v6:not([data-family]) input[type="radio"]:not(.np-opt input, .sp-kind input, .rc-mode input)::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--parch); transform: scale(0); transition: transform var(--v6-dur-s) var(--v6-spring); }
+:root.v6:not([data-family]) input[type="radio"]:checked:not(.np-opt input, .sp-kind input, .rc-mode input)::before { transform: scale(1); }
+:root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input):focus-visible { outline: 2px solid color-mix(in srgb, var(--focus) 80%, transparent); outline-offset: 2px; }
+:root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input):disabled { opacity: .4; cursor: default; }
+@media (pointer: coarse) { :root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input) { width: 20px; height: 20px; min-width: 20px; } }
+
+/* Connections: a sign-in's details (its scopes, "your own key") in the interface face; the tools' note the size of the
+   rest of the dialog. Dialog introductions are one size everywhere. */
+:root.v6:not([data-family]) .gh-who small { font: 450 12px/1.4 var(--f-ui); letter-spacing: 0; color: var(--ash); }
+:root.v6:not([data-family]) .rd-intro { font: 450 13.5px/1.55 var(--f-ui); color: var(--parch-2); }
+:root.v6:not([data-family]) .cn-yes { color: var(--ready, #7fb88a); }
+/* New chat's "With": one joined control, like the other choices of one. */
+:root.v6:not([data-family]) .nc-seg { gap: 2px; padding: 3px; border: 1px solid var(--v6-line-2); border-radius: 10px; background: var(--vellum); }
+:root.v6:not([data-family]) .nc-seg button { border: 0; border-radius: 7px; padding: 6px 14px; font: 600 13px/1.2 var(--f-ui); color: var(--ash); background: none; transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
+:root.v6:not([data-family]) .nc-seg button:hover:not(:disabled) { background: none; color: var(--parch-2); }
+:root.v6:not([data-family]) .nc-seg button[aria-pressed="true"] { background: var(--vellum-3); color: var(--parch); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .25); }
+/* The Commander's accounts: the name in the interface face like every other choice. */
+:root.v6:not([data-family]) .cmdr-acct b, :root.v6:not([data-family]) .cmdr-acct strong { font: 650 14px/1.3 var(--f-ui); letter-spacing: 0; }
+/* Headings inside a dialog's body (the review sheet's 1 Skills, 2 Where, the shortcuts' groups) are section labels in
+   the interface face; the serif is for the dialog's own title. */
+:root.v6:not([data-family]) dialog :is(.sk-rv-body, .rd-body, .tk-body, .setup-body, .keys-body, .sk-dbody) h3 { font: 650 14px/1.3 var(--f-ui); letter-spacing: -.005em; }
