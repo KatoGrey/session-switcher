@@ -330,6 +330,11 @@
   html.layout-next.hub2:not([data-family]) body.chat-open .nav .nav-i:not(.nav-chat)[aria-current="true"]{background:none;box-shadow:none;font-weight:inherit;color:var(--parch-2)}
   html.layout-next.hub2:not([data-family]) body.chat-open .nav .nav-chat[aria-current="true"]{background:var(--vellum-2);color:var(--parch);box-shadow:var(--st-hi),inset 0 0 0 1px var(--seam)}
 }
+/* Up to 1320 pixels the side panel slides out over the chat instead of taking a column (styles.css), so the chat
+   keeps the whole width: no empty column where the panel would be. */
+@media (min-width:981px) and (max-width:1320px){
+  html.layout-next.hub2:not([data-family]) body:not(.pane):not(.solo) .chat:not(.split){grid-template-columns:minmax(0,1fr)}
+}
 
 /* ================= one decision control (ui/decision.js) =================
    A permission request or a simple question, the same on a hub card and in the chat. In the Studio face: the facts

@@ -65,6 +65,9 @@ window.ChatReading = (() => {
       if (!a.touched) toBottom();
       await settle();
       if (valid(a) && !a.touched && !unseen) toBottom();
+      // Parts of a long chat are drawn as they come into view, which can grow it after that: a few frames later, the
+      // rest of the way if it still isn't at the end (unless you've scrolled meanwhile).
+      for (let i = 0; i < 8 && valid(a) && !a.touched && !unseen && !nearBottom(); i++) { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); if (valid(a) && !a.touched) toBottom(); }
       return;
     }
     // History may end before the saved message: that message is in the live replay. A crew's

@@ -758,7 +758,17 @@ function syncJump() {
   b.innerHTML = `<span aria-hidden="true">↓</span>${unseen ? `${unseen} new` : 'Latest'}`;
   b.classList.toggle('has-new', unseen > 0);
 }
-function jumpLatest() { window.ChatReading?.cancel(); const s = scroller(); s.scrollTo({ top: s.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); unseen = 0; syncJump(); }
+function jumpLatest() {
+  window.ChatReading?.cancel(); const s = scroller();
+  s.scrollTo({ top: s.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); unseen = 0; syncJump();
+  // Older parts of a long chat are drawn as they come into view, so the chat grows while it scrolls and a scroll aimed
+  // at its old end can stop short: when it settles, it goes the rest of the way (a few times at most).
+  // (What comes into view is drawn a frame or two after the scroll settles, so it looks again then.)
+  let tries = 0;
+  const check = () => { if (nearBottom() || ++tries > 4) return; s.scrollTo({ top: s.scrollHeight }); later(); };
+  const later = () => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(check, 60)));
+  s.addEventListener('scrollend', later, { once: true });
+}
 
 /* ---------- export to Markdown ---------- */
 function chatMarkdown() {

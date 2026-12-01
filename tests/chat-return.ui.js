@@ -36,7 +36,8 @@ function fixture() {
 async function waitFor(b, expr, ms = 12000) {
   const until = Date.now() + ms;
   while (Date.now() < until) { if (await b.eval(`return !!(${expr})`)) return true; await sleep(100); }
-  throw new Error(`Timed out waiting for ${expr}`);
+  const why = await b.eval(`const s = document.getElementById('cScroll'); return s ? { top: Math.round(s.scrollTop), h: s.scrollHeight, ch: s.clientHeight, ov: getComputedStyle(s).overflowY } : null`).catch(() => null);
+  throw new Error(`Timed out waiting for ${expr} ${JSON.stringify(why)}`);
 }
 async function open(b, sid = id) { await b.eval(`await ChatUI.open({ sessionId: ${JSON.stringify(sid)} }); return 1`); await waitFor(b, '!ChatReading.holding()'); }
 const place = n => `const s = scroller(), el = document.querySelector('[data-mid="read-${n}"] .md p'); s.dispatchEvent(new WheelEvent('wheel', { bubbles: true })); s.scrollTop += el.getBoundingClientRect().top - s.getBoundingClientRect().top + 12; ChatReading.capture(); return el.getBoundingClientRect().top - s.getBoundingClientRect().top`;
@@ -72,8 +73,12 @@ module.exports = [{
     restored = await b.eval(position(8));
     t.check('changing window size keeps the paragraph, not an old pixel offset', restored !== null && Math.abs(restored - at) < 3, restored);
     await b.eval('jumpLatest(); return 1'); await waitFor(b, 'nearBottom()');
-    await open(b, second); await open(b);
-    t.check('Latest becomes the saved position after using it', await b.eval('return nearBottom()'));
+    await open(b, second);
+    const savedPlace = await b.eval(`return Object.values(JSON.parse(localStorage.getItem('chat-reading-v1') || '{}')).sort((x, y) => y.at - x.at).slice(0, 2)`);
+    await open(b);
+    // (A long chat finishes drawing what comes into view over a few frames, and goes the rest of the way to its end.)
+    const atLatest = await waitFor(b, 'nearBottom()', 3000).catch(() => false);
+    t.check('Latest becomes the saved position after using it', atLatest, await b.eval(`const s = document.getElementById('cScroll'); return { top: Math.round(s.scrollTop), h: s.scrollHeight, ch: s.clientHeight, saved: ${JSON.stringify(JSON.stringify(savedPlace))} }`));
     await open(b, second);
     const other = await b.eval(position(28));
     t.check('each conversation keeps its own reading place', other !== null && Math.abs(other + 12) < 3, other);

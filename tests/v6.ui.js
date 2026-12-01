@@ -10,6 +10,8 @@ module.exports = [
     async run(t) {
       const b = await t.open({ width: 1440, height: 900 });
       await sleep(600);
+      // (As on a fresh install, also when every suite runs in the new design: SS_TEST_V6.)
+      if (process.env.SS_TEST_V6) { await b.eval(`localStorage.removeItem('design-v6'); V6.sync(); return 1`); await sleep(300); }
       t.check('off until it’s switched on', await b.eval(`return !document.documentElement.classList.contains('v6') && !V6.on()`));
 
       // The switch, in Setup → Appearance, beside "Try the new layout".
