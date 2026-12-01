@@ -86,6 +86,14 @@ const subagents = subagentsLib.createSubagents({ file: path.join(DATA_DIR, 'suba
 // Skills: finding them (skills.sh and GitHub, through your gh sign-in when there is one), Picks, and packs
 // fetched into a review folder for the review sheet and Updates (lib/skill-sources.js).
 const skillSources = skillSourcesLib.createSkillSources({ dataDir: DATA_DIR, ghToken: skillSourcesLib.createGhToken(), log: (...a) => log(a.join(' ')), onRefresh: () => broadcast('skills', { discover: true }) });
+// Skills: what's installed for Claude, Codex, Gemini and Cursor, switching each on, off or to Manual, the Trash and
+// Undo (lib/skills.js). Every Claude account's settings get a skill's setting; so does every Codex home with a
+// config.toml of its own (an extra account's is a link to the main one's, so it counts once).
+const skills = require('./lib/skills').createSkills({
+  home: os.homedir(), dataDir: DATA_DIR, log: (...a) => log(...a),
+  claudeDirs: () => { const c = config(), main = c.accounts.find(a => a.isDefault); return [main ? main.configDir : c.mainConfigDir, ...c.accounts.filter(a => !a.isDefault).map(a => a.configDir)]; },
+  codexHomes: () => { const c = config(); return [(c.codex && c.codex.home) || codexHomes.MAIN_HOME(), ...(c.codexAccounts || []).filter(x => x && /^codex-[a-z0-9-]{1,30}$/.test(x.id)).map(x => codexHomes.homeFor(x.id))]; },
+});
 // This copy's own settings (its data folder, port, the desktop app's flag) stay with it: the chats,
 // terminals and tools it starts don't inherit them. Otherwise a test, or `node server.js`, run from
 // one of its chats would use this copy's data and port, and could take it over. A restart passes them
@@ -2120,6 +2128,24 @@ function startWatching() {
 // ---------- helpers ----------
 
 const fail = (status, message, reason) => Object.assign(new Error(message), { status, reason });
+const skillsAtPc = remote => { if (remote) throw fail(403, 'Change skills at the computer itself.'); };
+// Where skills being added come from: a download waiting for review (lib/skill-sources.js, when this build has it),
+// or a folder on this computer.
+function skillsFrom(body) {
+  const source = body.source && typeof body.source === 'object' ? body.source : null;
+  if (body.reviewId) {
+    let sources;
+    try { sources = require('./lib/skill-sources'); } catch (err) {
+      if (err.code === 'MODULE_NOT_FOUND' && /skill-sources/.test(err.message)) throw fail(400, 'Adding skills from a download isn’t in this version yet. Add them from a folder instead.');
+      throw err;
+    }
+    const dir = typeof sources.reviewDir === 'function' ? sources.reviewDir(DATA_DIR, String(body.reviewId)) : null;
+    if (!dir || !fs.existsSync(dir)) throw fail(400, 'That download isn’t there any more. Look it up again.');
+    return { dir, source };
+  }
+  if (typeof body.fromDir !== 'string' || !path.isAbsolute(body.fromDir)) throw fail(400, 'Choose the folder the skills are in.');
+  return { dir: body.fromDir, source: source || { kind: 'folder', path: body.fromDir } };
+}
 
 function send(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -2530,6 +2556,9 @@ async function handleApi(req, res, url, remote = false) {
   if (route === 'GET /api/skills/discover') return send(res, 200, skillSources.discover());
   if (route === 'GET /api/skills/search') return send(res, 200, await skillSources.search(url.searchParams.get('q'), { owner: url.searchParams.get('owner') || null }));
   if (route === 'GET /api/skills/diff') return send(res, 200, skillSources.diff(String(url.searchParams.get('id') || '')));
+  // The Skills page: everything installed (with the project's own when a folder is given), and one skill's details.
+  if (route === 'GET /api/skills') return send(res, 200, skills.list({ cwd: url.searchParams.get('cwd') || null }));
+  if (route === 'GET /api/skills/detail') return send(res, 200, await skills.detail(url.searchParams.get('name') || '', { cwd: url.searchParams.get('cwd') || null }));
   if (route === 'GET /api/work/models') {
     const m = await liteRoutes.models(url.searchParams.get('fresh') === '1' ? { fresh: true } : undefined).catch(() => ({}));
     const view = (x, limit = 30) => (x ? {
@@ -2836,6 +2865,27 @@ async function handleApi(req, res, url, remote = false) {
       return send(res, 200, await skillSources.review({ url: text('url'), owner: text('owner'), repo: text('repo'), ref: text('ref'), path: text('path'), skill: text('skill') }));
     }
     case '/api/skills/updates': return send(res, 200, await skillSources.checkUpdates(Array.isArray(body.packs) ? body.packs : null, { download: !remote }));
+    // Skills: each change happens at once and comes with an Undo. Only at the PC, not from the phone.
+    case '/api/skills/toggle': skillsAtPc(remote); return send(res, 200, skills.setEnabled({ name: body.name, assistant: body.assistant, on: body.on === true, cwd: body.cwd || null }));
+    case '/api/skills/mode': skillsAtPc(remote); return send(res, 200, skills.setMode({ name: body.name, mode: body.mode, cwd: body.cwd || null }));
+    case '/api/skills/fix': skillsAtPc(remote); return send(res, 200, skills.fix({ action: body.action, path: body.path, name: body.name, mode: body.mode, cwd: body.cwd || null }));
+    case '/api/skills/undo': skillsAtPc(remote); return send(res, 200, skills.undo(String(body.id || '')));
+    case '/api/skills/remove': skillsAtPc(remote); return send(res, 200, skills.remove({ name: body.name, cwd: body.cwd || null }));
+    case '/api/skills/restore': skillsAtPc(remote); return send(res, 200, skills.restore(String(body.id || '')));
+    case '/api/skills/trash/empty': skillsAtPc(remote); return send(res, 200, skills.emptyTrash());
+    case '/api/skills/pin': skillsAtPc(remote); return send(res, 200, skills.setPinned(String(body.id || ''), body.pinned === true));
+    // "Open its folder" from a skill's menu: shows the skill's own folder (not a link to it) in Explorer or Finder.
+    case '/api/skills/reveal': {
+      skillsAtPc(remote);
+      const row = skills.list({ cwd: body.cwd || null }).skills.find(s => s.name === body.name);
+      if (!row || !row.path) throw fail(404, 'That skill isn’t installed.');
+      return send(res, 200, await sys.revealInExplorer(row.path, false));
+    }
+    case '/api/skills/install': {
+      skillsAtPc(remote);
+      const from = skillsFrom(body);
+      return send(res, 200, skills.install({ fromDir: from.dir, source: from.source, skills: body.skills, assistants: body.assistants, scope: body.scope === 'project' ? 'project' : 'all', cwd: body.cwd || null, replace: body.replace === true }));
+    }
     case '/api/linear/me': return send(res, 200, await linear.setMe(String(body.id || '')));
     case '/api/linear/key': return send(res, 200, await linear.setKey(typeof body.key === 'string' ? body.key : ''));
     case '/api/connections/cancel': return send(res, 200, { flow: mcpAuth.cancel(body.id) });

@@ -54,7 +54,8 @@ module.exports = [
       t.check('Esc closes them', await b.eval(`return !document.getElementById('skDrawer').classList.contains('on')`));
       await b.eval(`Skills.openDrawer('media-use'); return 1`); await sleep(1300);
       t.check('where a skill isn’t added, the drawer offers it', await b.eval(`return /Not added for Gemini/.test(document.getElementById('skDrawer').textContent) && !!document.querySelector('#skDrawer .sk-tog.absent[data-sk-tog="gemini"]')`));
-      t.check('and explains disagreeing scanners in plain words', await b.eval(`return /scanners disagree/.test(document.getElementById('skDrawer').textContent)`));
+      t.check('and lists what our own checks found, with the file and line', await b.eval(`const d = document.getElementById('skDrawer'); return /Contacts 2 websites/.test(d.textContent) && [...d.querySelectorAll('.sk-find-r code')].some(c => c.textContent === 'scripts/fetch.mjs:14')`));
+      t.check('and the tool it needs, with its install command', await b.eval(`return !!document.querySelector('#skDrawer [data-sk-copy*="Oven-sh.Bun"]')`));
       await key(b, 'Escape', 'Escape', 27); await sleep(400);
 
       // The review sheet: safe defaults, one click to add.
@@ -76,6 +77,27 @@ module.exports = [
       t.check('Remove takes it off the list', await b.eval(`return !document.querySelector('.sk-row[data-row="humanizer"]') && /moved to the trash/.test([...document.querySelectorAll('.toast')].map(x => x.textContent).join(' '))`));
       await b.eval(`[...document.querySelectorAll('.toast button')].reverse().find(x => x.textContent === 'Undo').click(); return 1`); await sleep(1000);
       t.check('and Undo brings it back', await b.eval(`return !!document.querySelector('.sk-row[data-row="humanizer"]')`));
+
+      // Health: the notice leads with a problem and the server's own fix; the summary lists the rest.
+      const note = await b.eval(`const n = document.querySelector('.sk-notice'); return n ? { cls: n.className, text: n.textContent.replace(/\\s+/g, ' '), fix: !!n.querySelector('[data-sk-fixit]') } : null`);
+      t.check('a broken link leads the notice, with Fix it', note && /warn/.test(note.cls) && /leads nowhere/.test(note.text) && note.fix, note);
+      await b.eval(`document.querySelector('.sk-notice [data-sk-fixit]').click(); return 1`); await sleep(900);
+      const after = await b.eval(`const n = document.querySelector('.sk-notice'); return { text: n ? n.textContent.replace(/\\s+/g, ' ') : '', details: !!(n && n.querySelector('[data-sk-open="media-use"]')), toast: [...document.querySelectorAll('.toast')].map(x => x.textContent).join(' | '), health: document.querySelector('.sk-sum').textContent.replace(/\\s+/g, ' ') }`);
+      t.check('Fix it fixes it, and the next problem takes its place, with its details', /Fixed/.test(after.toast) && /needs Bun/.test(after.text) && after.details && /1 to check/.test(after.health), after);
+      await b.eval(`document.querySelector('.sk-sum [data-sk="fix"]').click(); return 1`); await sleep(300);
+      const hm = await b.eval(`return [...document.querySelectorAll('#menu button')].map(x => x.textContent.replace(/\\s+/g, ' ').trim())`);
+      t.check('Review lists everything there is to check', hm.length === 2 && /needs Bun/.test(hm[0]) && /long description/.test(hm[1]), hm);
+      await key(b, 'Escape', 'Escape', 27); await sleep(200);
+
+      // Pin: a pack added here can be held at its version.
+      await b.eval(`document.querySelector('[data-sk-pack="obra/superpowers"]').click(); return 1`); await sleep(300);
+      const pm = await b.eval(`return [...document.querySelectorAll('#menu button')].map(x => x.textContent.replace(/\\s+/g, ' ').trim())`);
+      t.check('a pack’s menu offers GitHub, Pin and an update check', /Open on GitHub/.test(pm[0]) && pm.some(x => /Pin this version/.test(x)) && pm.some(x => /Check for an update/.test(x)), pm);
+      await b.eval(`[...document.querySelectorAll('#menu button')].find(x => /Pin this version/.test(x.textContent)).click(); return 1`); await sleep(900);
+      t.check('Pin pins it, and the pack says so', await b.eval(`return /pinned/.test(document.querySelector('.sk-group[data-group="pack:obra/superpowers"] .sk-gv').textContent) && /Pinned/.test([...document.querySelectorAll('.toast')].map(x => x.textContent).join(' '))`));
+      await b.eval(`document.querySelector('[data-sk-pack="leonxlnx/taste-skill"]').click(); return 1`); await sleep(300);
+      t.check('a pack added with npx skills says to update it there, without Pin', await b.eval(`const m = [...document.querySelectorAll('#menu button')]; return m.some(x => /npx skills/.test(x.textContent) && x.disabled) && !m.some(x => /Pin/.test(x.textContent))`));
+      await key(b, 'Escape', 'Escape', 27); await sleep(200);
 
       // In a chat: a reply that used a skill says which, and the chip opens it.
       const chip = await b.eval(`return skillChip({ name: 'Skill', meta: { skill: 'humanizer' } })`);

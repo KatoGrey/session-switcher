@@ -117,6 +117,7 @@ const only = process.argv.slice(2);
     ...['chats', 'docs', 'memory', 'changes', 'gallery'].map(n => tab(`project ${n}`, w.tavern, n)),
     tab('git project', w.courier, 'chats'), tab('git changes', w.courier, 'changes'),
     page('recent', 'recent'), page('routines', 'routines'),
+    page('skills', 'skills'), inPage('skill details', `await go('skills'); await new Promise(r => setTimeout(r, 1200)); Skills.openDrawer('make-trailer')`, 1500),
     inPage('chat', `await ChatUI.open({ sessionId: ${JSON.stringify(w.ids.quest)} })`, 1200),
     inPage('chat with words', `await ChatUI.open({ sessionId: ${JSON.stringify(w.ids.route)} }); const t = document.getElementById('cText'); t.value = 'hello there'; t.dispatchEvent(new Event('input', { bubbles: true }))`, 1200),
     // A Codex chat, and a crew of all three in one chat: the same ones each time, made once.

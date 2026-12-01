@@ -54,6 +54,13 @@ async function build() {
   put(path.join(tavern, 'site', 'index.html'), '<!doctype html><title>Site</title><h1>Hello</h1>');
   for (const n of ['hero-v1', 'hero-v2', 'hero-v3', 'villain', 'map']) put(path.join(tavern, 'art', `${n}.png`), PNG);
   for (const n of ['a', 'b', 'c']) put(path.join(tavern, 'art', 'shops', `${n}.png`), PNG);
+  // Skills for the Skills page: two from a pack (added with npx skills), one of your own, one with a script.
+  const skillMd = (n, d, body = 'Do the thing well.\n') => `---\nname: ${n}\ndescription: ${d}\n---\n\n# ${n}\n\n${body}`;
+  put(path.join(home, '.agents', 'skills', 'tidy-prose', 'SKILL.md'), skillMd('tidy-prose', 'Tighten prose without changing its meaning.'));
+  put(path.join(home, '.agents', 'skills', 'make-trailer', 'SKILL.md'), skillMd('make-trailer', 'Cut a short trailer from game footage with ffmpeg.', 'Run `ffmpeg -i in.mp4 out.webm`.\n'));
+  put(path.join(home, '.agents', 'skills', 'make-trailer', 'scripts', 'cut.sh'), '#!/bin/sh\nffmpeg -i "$1" -t 30 out.webm\n');
+  put(path.join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: { 'tidy-prose': { source: 'someone/writing-pack', sourceType: 'github', sourceUrl: 'https://github.com/someone/writing-pack', installedAt: '2026-11-01T00:00:00Z' }, 'make-trailer': { source: 'someone/writing-pack', sourceType: 'github', sourceUrl: 'https://github.com/someone/writing-pack', installedAt: '2026-11-01T00:00:00Z' } } }));
+  put(path.join(home, '.claude', 'skills', 'quest-notes', 'SKILL.md'), skillMd('quest-notes', 'Keep the quest log for a Voyage world tidy.'));
   const memory = path.join(home, '.claude', 'projects', enc(tavern), 'memory');
   put(path.join(memory, 'MEMORY.md'), '- [Short replies](short.md) — keep replies short\n');
   put(path.join(memory, 'short.md'), '---\nname: short\ndescription: keep replies short\nmetadata:\n  type: feedback\n---\nKeep replies short.\n');

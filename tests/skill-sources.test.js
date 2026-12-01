@@ -592,6 +592,20 @@ test('reviewDir: only our own ids, never a path; review folders cleared after a 
 
 // ---------- updates ----------
 
+test('manifestPacks reads packs the way lib/skills.js records them (where-from under source)', () => {
+  const { s, dataDir } = sources(() => []);
+  fs.mkdirSync(path.join(dataDir, 'skills'), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'skills', 'manifest.json'), JSON.stringify({ version: 1, packs: [
+    { id: 'obra/superpowers', source: { kind: 'github', owner: 'obra', repo: 'superpowers', tag: 'v7.0.2', commit: C_OLD, url: null, path: null }, skills: ['writing-plans'], installedAt: '2026-11-30T00:00:00Z', pinned: false, scope: 'all' },
+    { id: 'jimliu/baoyu-skills', source: { kind: 'github', owner: 'JimLiu', repo: 'baoyu-skills', tag: 'v2.5.2', commit: 'f490f7e' }, skills: ['baoyu-comic'], pinned: true },
+    { id: 'my-folder', source: { kind: 'folder', path: 'C:/skills/mine' }, skills: ['mine'] },
+  ] }));
+  assert.deepEqual(s.manifestPacks(), [
+    { owner: 'obra', repo: 'superpowers', tag: 'v7.0.2', commit: C_OLD, skills: ['writing-plans'], pinned: false },
+    { owner: 'JimLiu', repo: 'baoyu-skills', tag: 'v2.5.2', commit: 'f490f7e', skills: ['baoyu-comic'], pinned: true },
+  ], 'GitHub packs come through with their version; a folder pack has nothing to update from');
+});
+
 test('checkUpdates: changed skills, new scripts and new hosts; pinned packs skipped; diff shows the lines', async () => {
   const { s, dataDir } = sources(() => [
     ...superpowersNet()(),

@@ -31,16 +31,27 @@ const Skills = (() => {
         const note = document.querySelector('.sk-notice'), fresh = noticeHtml(st.data);
         if (note) { if (fresh) note.outerHTML = fresh; else note.remove(); }
         const rows = new Set([...document.querySelectorAll('.sk-row[data-row]')].map(r => r.dataset.row));
-        if (rows.size !== shown().length || shown().some(s => !rows.has(s.name))) table.innerHTML = tableHead(st.data) + groupsHtml(st.data);
+        if (packSig(st.data) !== table.dataset.packs || rows.size !== shown().length || shown().some(s => !rows.has(s.name))) { table.innerHTML = tableHead(st.data) + groupsHtml(st.data); table.dataset.packs = packSig(st.data); }
         else for (const s of shown()) patchRow(s.name);
       } else draw();
     }
     renderNavPip();
+    const sum = st.data && st.data.summary;
+    clearTimeout(st.again);
+    if (sum && (sum.checking || (sum.usage && sum.usage.scanning)) && S.view === 'skills') st.again = setTimeout(() => { if (S.view === 'skills') load({ soft: true }); }, 2500);
   }
+  // What a pack header shows that can change (pinned, its version): when it does, the soft redraw redraws the table.
+  const packSig = d => JSON.stringify((d.packs || []).map(p => [p.id, p.pinned, p.version]));
   const skillsOf = () => (st.data ? st.data.skills : []);
   const packOf = id => (st.data && st.data.packs || []).find(p => p.id === id);
   const isOn = s => s.mode !== 'off' && WHO.some(w => s.per[w] === 'on');
-  const used30 = s => (s.usage && s.usage.days ? s.usage.days.reduce((a, b) => a + b, 0) : 0);
+  const used30 = s => (s.used && s.used.count30) || 0;
+  // A pack's newest release from the last update check, unless it's skipped, pinned or already there.
+  const tagOf = v => (v && typeof v === 'object' ? v.tag || String(v.commit || '').slice(0, 7) : v || '');
+  const readyUpdates = () => (st.updates && st.updates.packs ? st.updates.packs.filter(p => p.to && !p.upToDate && !p.pinned && !p.error && !st.skipped.has(`${p.id}@${tagOf(p.to)}`)) : []);
+  const updateFor = id => readyUpdates().find(u => String(u.id).toLowerCase() === String(id).toLowerCase());
+  const packVersion = p => p.version || { 'skills-cli': 'added with npx skills', 'claude.ai': 'synced from claude.ai', plugin: 'plugin' }[p.kind] || '';
+  const packRepo = p => (p.source && p.source.kind === 'github' && p.source.owner && p.source.repo ? `${p.source.owner}/${p.source.repo}` : null);
   function shown() {
     const q = st.q.trim().toLowerCase();
     return skillsOf().filter(s => (!q || `${s.name} ${s.description} ${s.pack || ''}`.toLowerCase().includes(q))
@@ -70,13 +81,15 @@ const Skills = (() => {
     return `<button type="button" role="radio" aria-checked="${s.mode === k}" data-sk-mode="${k}" data-name="${esc(s.name)}" title="${l}: ${hint}${limited ? ' (Gemini and Cursor have no Manual: there it stays Auto)' : ''}">${l}</button>`;
   }).join('')}</div>`;
   const badges = s => [s.origin === 'yours' ? '<span class="sk-b you">Yours</span>' : '', s.origin === 'plugin' ? '<span class="sk-b">Plugin</span>' : '', s.hasScripts ? '<span class="sk-b">Scripts</span>' : '',
-    s.hooks ? '<span class="sk-b warn">Hooks</span>' : '', s.alwaysOn ? '<span class="sk-b warn" title="Its description tells the model to use it almost always">Always on</span>' : '',
-    (s.flags || []).includes('brokenLink') ? '<span class="sk-b err">Link broken</span>' : ''].join('');
+    (Array.isArray(s.hooks) ? s.hooks.length : s.hooks) ? '<span class="sk-b warn" title="It runs its own commands at points in every chat">Hooks</span>' : '', s.alwaysOn ? '<span class="sk-b warn" title="Its description tells the model to use it almost always">Always on</span>' : '',
+    (s.flags || []).includes('missing-tool') ? '<span class="sk-b warn" title="It uses a program that isn’t installed on this computer: its details say which">Needs a tool</span>' : '',
+    (s.flags || []).includes('duplicate') ? '<span class="sk-b warn" title="There’s more than one copy with this name">Two copies</span>' : '',
+    s.checked === false ? '<span class="sk-b quiet" title="The safety checks are still reading its files">Checking…</span>' : ''].join('');
 
   /* ---------- the page ---------- */
   function draw() {
     const page = $('page'); if (!page) return;
-    const n = st.updates ? st.updates.packs.filter(p => !st.skipped.has(`${p.id}@${p.to}`)).length : (st.data ? (st.data.packs || []).filter(p => p.update).length : 0);
+    const n = readyUpdates().length;
     page.innerHTML = `<div class="sk" data-tab="${st.tab}">
       <header class="sk-hd">
         <div><h1>Skills</h1><p>Know-how your assistants pick up when a task calls for it.</p></div>
@@ -103,22 +116,39 @@ const Skills = (() => {
     if (!st.data) return '<div class="sk-loading" aria-busy="true"><span></span><span></span><span></span></div>';
     const d = st.data;
     if (!d.skills.length) return `<div class="sk-empty"><h2>No skills yet</h2><p>Skills are know-how an assistant picks up when a task calls for it: how to write tests first, make a cover image, or render a video.</p><button class="btn prime" data-sk-tab="discover">Browse skills</button></div>`;
-    return `${summaryHtml(d)}${noticeHtml(d)}${filtersHtml()}<div class="sk-table" role="table" aria-label="Your skills">${tableHead(d)}${groupsHtml(d)}</div>${trashHtml(d)}`;
+    return `${summaryHtml(d)}${noticeHtml(d)}${filtersHtml()}<div class="sk-table" role="table" aria-label="Your skills" data-packs="${esc(packSig(d))}">${tableHead(d)}${groupsHtml(d)}</div>${trashHtml(d)}`;
   }
   function summaryHtml(d) {
     const s = d.summary, pct = Math.min(100, Math.round((s.tokensPerChat / (s.tokenBudget || 4000)) * 100));
     return `<section class="sk-sum" data-spot aria-label="At a glance">
       <div><small>Skills on</small><b>${Roll.num('sk:on', s.on)} <span class="sfx">of ${s.total}</span></b></div>
       <div><small>Adds to every chat</small><b>about ${(s.tokensPerChat / 1000).toFixed(1)}k <span class="sfx">tokens</span></b><span class="sk-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Share of a typical budget"><i style="--w:${pct}%"></i></span></div>
-      <div><small>Used this week</small><b>${Roll.num('sk:used', s.usedThisWeek)} <span class="sfx">times, in ${s.chatsThisWeek} chats</span></b></div>
-      <div><small>Health</small>${s.health ? `<b class="warn">${s.health} to check</b><button class="btn sm" data-sk="fix">Fix</button>` : '<b class="ok">All good</b>'}</div>
+      <div><small>Used this week</small>${s.usage && s.usage.scanning && !s.usedThisWeek ? '<b class="sk-counting">Counting… <span class="sfx">reading your chats</span></b>' : `<b>${Roll.num('sk:used', s.usedThisWeek)} <span class="sfx">time${s.usedThisWeek === 1 ? '' : 's'}, in ${s.chatsThisWeek} chat${s.chatsThisWeek === 1 ? '' : 's'}</span></b>`}</div>
+      <div><small>Health</small>${s.health ? `<b class="warn">${s.health} to check</b><button class="btn sm" data-sk="fix" aria-haspopup="menu">Review</button>` : '<b class="ok">All good</b>'}${s.checking ? `<span class="sk-checking">Checking ${s.checking} skill${s.checking === 1 ? '' : 's'}…</span>` : ''}</div>
     </section>`;
   }
+  // The one thing most worth knowing: a problem first, then an update that's ready, then a tip.
   function noticeHtml(d) {
-    const h = (d.health || []).slice().sort((a, b) => (a.level === 'warn' ? -1 : 1) - (b.level === 'warn' ? -1 : 1))[0];
+    const warn = (d.health || []).find(h => h.level === 'warn'), up = readyUpdates()[0], info = (d.health || []).find(h => h.level !== 'warn');
+    if (!warn && up) return `<div class="sk-notice info" role="status"><span class="sk-nd" aria-hidden="true"></span><span><b>An update is ready for ${esc(String(up.id).split('/')[1] || up.id)}</b> <span>${esc(tagOf(up.from))} → ${esc(tagOf(up.to))}${up.publishedAt ? `, released ${esc(when(up.publishedAt))}` : ''}.</span></span><button class="btn sm" data-sk-tab="updates">See the update</button></div>`;
+    const h = warn || info;
     if (!h) return '';
-    const act = h.action === 'updates' ? '<button class="btn sm" data-sk-tab="updates">See the update</button>' : h.action === 'fix' ? `<button class="btn sm" data-sk="fix" data-name="${esc(h.name || '')}">Fix it</button>` : '';
-    return `<div class="sk-notice ${h.level}" role="status"><span class="sk-nd" aria-hidden="true"></span><span><b>${esc(h.title)}</b> ${h.detail ? `<span>${esc(h.detail)}</span>` : ''}</span>${act}</div>`;
+    return `<div class="sk-notice ${esc(h.level)}" role="status"><span class="sk-nd" aria-hidden="true"></span><span><b>${esc(h.title)}</b> ${h.detail ? `<span>${esc(h.detail)}</span>` : ''}</span>${healthAction(h)}</div>`;
+  }
+  // A health item's button: the server's own fix when it has one (with Undo), else the skill's details.
+  const healthAction = h => (h.fix ? `<button class="btn sm" data-sk-fixit="${esc(h.id)}">Fix it</button>` : h.name && skillsOf().some(s => s.name === h.name) ? `<button class="btn sm" data-sk-open="${esc(h.name)}">Details</button>` : '');
+  async function fixIt(id) {
+    const h = (st.data && st.data.health || []).find(x => x.id === id); if (!h || !h.fix) return;
+    try {
+      const r = await api('/api/skills/fix', h.fix);
+      toast(r && r.fixed === false ? 'Nothing needed fixing.' : 'Fixed.', 6000, r && r.undo ? { label: 'Undo', run: async () => { await api('/api/skills/undo', { id: r.undo }); await load({ soft: true }); } } : null);
+      load({ soft: true });
+    } catch (err) { toast(`Couldn’t fix it: ${err.message}`, 6000); }
+  }
+  function healthMenu(anchor) {
+    const items = (st.data && st.data.health || []).slice().sort((a, b) => (a.level === 'warn' ? 0 : 1) - (b.level === 'warn' ? 0 : 1));
+    if (!items.length) return;
+    showMenu(anchor, items.slice(0, 12).map(h => ({ label: h.title, hint: h.fix ? 'Fix it' : h.name ? 'Details' : '', run: () => (h.fix ? fixIt(h.id) : h.name ? openDrawer(h.name) : null) })));
   }
   function filtersHtml() {
     return `<div class="sk-filters">
@@ -145,7 +175,7 @@ const Skills = (() => {
     return groups.filter(g => g.items.length).map(g => {
       const folded = st.fold.has(g.key);
       const head = g.pack
-        ? `${avatar(g.pack.owner)}<span class="sk-gt"><b>${esc(g.pack.name)}</b><span class="sk-pub">${esc(g.pack.owner)}${verified(g.pack.verified)}</span></span><span class="sk-gv">${esc(g.pack.version || '')}${g.pack.pinned ? ' · pinned' : ''}${g.pack.update ? ` <span class="sk-b up">${esc(g.pack.update)} ready</span>` : ''}</span>`
+        ? (() => { const p = g.pack, who = p.publisher || (p.source && p.source.owner) || '', up = updateFor(p.id); return `${avatar(who || p.name)}<span class="sk-gt"><b>${esc(p.name)}</b><span class="sk-pub">${esc(who)}${verified(p.verified)}</span></span><span class="sk-gv">${esc(packVersion(p))}${p.pinned ? ' · pinned' : ''}${up ? ` <span class="sk-b up">${esc(tagOf(up.to))} ready</span>` : ''}</span>`; })()
         : `<span class="sk-gt"><b>${esc(g.title)}</b><span class="sk-pub">${esc(g.sub)}</span></span>`;
       return `<div class="sk-group${folded ? ' folded' : ''}" data-group="${esc(g.key)}" role="rowgroup">
         <div class="sk-gh" role="row"><button type="button" class="sk-fold" data-sk-fold="${esc(g.key)}" aria-expanded="${!folded}" aria-label="${folded ? 'Show' : 'Hide'} ${esc(g.pack ? g.pack.name : g.title)}">${ICON.caret}</button>${head}<span class="sk-gc">${g.items.length} skill${g.items.length === 1 ? '' : 's'}</span>${g.pack ? `<button type="button" class="sk-dots" data-sk-pack="${esc(g.pack.id)}" aria-label="${esc(g.pack.name)} menu" title="Pack menu">⋯</button>` : '<span></span>'}</div>
@@ -159,14 +189,14 @@ const Skills = (() => {
       <span class="sk-name" role="cell"><b>${esc(s.name)}</b><small>${esc(s.description || '')}</small><span class="sk-badges">${badges(s)}</span></span>
       <span role="cell">${s.origin === 'plugin' ? '<span class="sk-ro">Plugin</span>' : modeSeg(s)}</span>
       ${WHO.map(w => `<span role="cell" class="sk-cell">${s.origin === 'plugin' && w !== 'claude' ? '' : toggle(s, w)}</span>`).join('')}
-      <span role="cell" class="sk-used" title="${n} uses in the last 30 days">${spark(s.usage && s.usage.days)}<b>${n}</b></span>
+      <span role="cell" class="sk-used" title="${n} use${n === 1 ? '' : 's'} in the last 30 days">${spark(s.used && s.used.days)}<b>${n}</b></span>
       <span role="cell"><button type="button" class="sk-dots" data-sk-menu="${esc(s.name)}" aria-label="${esc(s.name)} menu" title="More">⋯</button></span>
     </div>`;
   }
   function trashHtml(d) {
     if (!d.trash || !d.trash.length) return '';
     return `<details class="sk-trash"><summary>Trash <span class="sk-n">${d.trash.length}</span> <small>kept for 30 days</small></summary>
-      <ul>${d.trash.map(t => `<li><b>${esc(t.name)}</b><small>${esc(when(t.at))}</small><button class="btn sm" data-sk-restore="${esc(t.id)}">Restore</button></li>`).join('')}</ul>
+      <ul>${d.trash.map(t => { const left = t.expiresAt ? Math.max(0, Math.ceil((t.expiresAt - Date.now()) / 864e5)) : null; return `<li><b>${esc(t.name)}</b><small>removed ${esc(when(t.removedAt || t.at))}${left != null ? ` · deleted for good in ${left} day${left === 1 ? '' : 's'}` : ''}</small><button class="btn sm" data-sk-restore="${esc(t.id)}">Restore</button></li>`; }).join('')}</ul>
       <button class="btn quiet sm" data-sk="empty">Empty trash…</button></details>`;
   }
 
@@ -205,14 +235,13 @@ const Skills = (() => {
   }
 
   /* Updates */
-  const tagOf = v => (v && typeof v === 'object' ? v.tag || String(v.commit || '').slice(0, 7) : v || '');
   function updatesHtml() {
     const u = st.updates, every = store('sk-upd-every') || 'weekly', how = store('sk-upd-install') || 'ask';
     const settings = `<section class="sk-upset"><div><b>Check for updates</b><div class="sk-mode big" role="radiogroup">${[['daily', 'Daily'], ['weekly', 'Weekly'], ['never', 'Never']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${every === k}" data-sk-every="${k}">${l}</button>`).join('')}</div></div>
       <div><b>Install them</b><div class="sk-mode big" role="radiogroup">${[['ask', 'Ask me'], ['verified', 'Automatically, from verified publishers']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${how === k}" data-sk-install="${k}">${l}</button>`).join('')}</div></div>
       <button class="btn" data-sk="check">${st.updates === 'checking' ? 'Checking…' : 'Check now'}</button></section>`;
     if (!u || u === 'checking') return `${settings}<div class="sk-loading" aria-busy="true"><span></span><span></span><span></span></div>`;
-    const all = u.packs || [], ready = all.filter(p => p.to && !p.upToDate && !p.pinned && !p.error && !st.skipped.has(`${p.id}@${tagOf(p.to)}`));
+    const all = u.packs || [], ready = readyUpdates();
     const quiet = all.filter(p => p.upToDate || p.pinned), broken = all.filter(p => p.error);
     const names = x => (x || []).map(c => esc(typeof c === 'string' ? c : c.name)).join(', ');
     const card = p => {
@@ -259,8 +288,13 @@ const Skills = (() => {
     const p = packOf(s.pack);
     const sec = (t, body) => `<section class="sk-dsec"><h3>${t}</h3>${body}</section>`;
     const ass = WHO.map(w => `<div class="sk-dass"><span class="who-dot" style="--c:var(--${w})"></span><b>${NAME[w]}</b><small>${s.per[w] === 'absent' ? `Not added for ${NAME[w]}` : s.per[w] === 'on' ? 'On' : 'Off'}</small>${toggle(s, w)}</div>`).join('');
-    const audit = d && d.safety && d.safety.audit;
-    return `<header class="sk-dh"><div><h2>${esc(s.name)}</h2><span class="sk-pub">${p ? `${esc(p.name)} · ${esc(p.owner)}${verified(p.verified)} · ${esc(p.version || '')}` : s.origin === 'yours' ? 'Yours' : s.origin === 'plugin' ? 'From a plugin' : ''}</span></div>
+    const audit = d && d.safety && d.safety.audit, sf = (d && d.safety) || {};
+    const where = f => (f.file ? ` <code>${esc(f.file)}${f.line ? `:${f.line}` : ''}</code>` : '');
+    const safety = `${audit ? `<p class="sk-plain">${esc(typeof audit.plain === 'string' ? audit.plain : (audit.plain && audit.plain.summary) || '')}</p><div class="sk-scan">${['ath', 'socket', 'snyk'].filter(k => audit[k]).map(k => `<span class="sk-risk ${esc(audit[k].risk)}"><b>${{ ath: 'Gen', socket: 'Socket', snyk: 'Snyk' }[k]}</b> ${esc(audit[k].risk)}</span>`).join('')}</div>` : ''}
+      ${(sf.findings || []).map(f => `<p class="sk-find-r ${esc(f.level)}"><b>${esc(f.title)}</b>${f.detail ? ` <span>${esc(f.detail)}</span>` : ''}${where(f)}</p>`).join('') || '<p class="sk-none">Our own checks found nothing to worry about.</p>'}
+      ${sf.truncated ? '<p class="sk-hint">It’s large: only its first files were checked.</p>' : ''}`;
+    const who = p ? p.publisher || (p.source && p.source.owner) || '' : '';
+    return `<header class="sk-dh"><div><h2>${esc(s.name)}</h2><span class="sk-pub">${p ? `${esc(p.name)}${who ? ` · ${esc(who)}` : ''}${verified(p.verified)}${packVersion(p) ? ` · ${esc(packVersion(p))}` : ''}` : s.origin === 'yours' ? 'Yours' : s.origin === 'plugin' ? 'From a plugin' : s.origin === 'project' ? 'This project’s own' : ''}</span></div>
         <div class="sk-dh-r"><button class="btn prime sm" data-sk-try="${esc(s.name)}">Try it</button>${s.editable ? `<button class="btn sm" data-sk-edit="${esc(s.name)}">Edit</button>` : ''}<button class="sk-dots" data-sk-menu="${esc(s.name)}" aria-label="More">⋯</button><button class="sk-x" data-sk="close" aria-label="Close">✕</button></div></header>
       <div class="sk-dbody">
       ${sec('What it does', `<p>${esc(s.description || '')}</p>`)}
@@ -269,8 +303,8 @@ const Skills = (() => {
       ${sec('Cost', `<p>About <b>${s.tokens ? s.tokens.perChat : '?'}</b> tokens in every chat, and about <b>${s.tokens ? fmtK(s.tokens.whenRun) : '?'}</b> when it runs.</p>`)}
       <div class="sk-dw-more">${d ? `
         ${sec('Used', `<div class="sk-duse">${spark(d.usage && d.usage.days, 260, 40)}</div>${(d.usage && d.usage.last || []).length ? `<ul class="sk-last">${d.usage.last.map(c => `<li><button class="linkish" data-sk-chat="${esc(c.sessionId)}">${esc(c.title || 'A chat')}</button><small>${esc(when(c.at))}</small></li>`).join('')}</ul>` : '<p class="sk-none">Not used in the last 30 days.</p>'}`)}
-        ${sec('Safety', `${audit ? `<p class="sk-plain">${esc(audit.plain || '')}</p><div class="sk-scan">${['ath', 'socket', 'snyk'].filter(k => audit[k]).map(k => `<span class="sk-risk ${esc(audit[k].risk)}"><b>${{ ath: 'ATH', socket: 'Socket', snyk: 'Snyk' }[k]}</b> ${esc(audit[k].risk)}</span>`).join('')}</div>` : ''}${(d.safety && d.safety.findings || []).map(f => `<p class="sk-find-r ${esc(f.level)}"><b>${esc(f.title)}</b>${f.detail ? ` <span>${esc(f.detail)}</span>` : ''}</p>`).join('') || '<p class="sk-none">Our own checks found nothing to worry about.</p>'}`)}
-        ${d.needs && d.needs.length ? sec('Needs', d.needs.map(n => `<div class="sk-need"><b>${esc(n.tool)}</b>${n.found ? '<small class="ok">Installed</small>' : `<small class="warn">Not found</small><button class="btn sm" data-sk-copy="${esc(navigator.platform.startsWith('Mac') ? (n.install && n.install.mac) || '' : (n.install && n.install.win) || '')}">Copy install command</button>`}</div>`).join('')) : ''}
+        ${sec('Safety', safety)}
+        ${d.needs && d.needs.length ? sec('Needs', d.needs.map(n => `<div class="sk-need"><b>${esc(n.tool)}</b>${n.found ? `<small class="ok">${n.afterRestart ? 'Installed: restart the app so chats can use it' : 'Installed'}</small>` : `<small class="warn">Not found</small><button class="btn sm" data-sk-copy="${esc(navigator.platform.startsWith('Mac') ? (n.install && n.install.mac) || '' : (n.install && n.install.win) || '')}">Copy install command</button>`}</div>`).join('')) : ''}
         ${sec('Files', `<ul class="sk-files">${(d.files || []).map(f => `<li>${esc(f)}</li>`).join('')}</ul><pre class="sk-md">${esc(d.skillMd || '')}</pre>`)}` : '<div class="sk-loading"><span></span><span></span><span></span></div>'}</div>
       </div>`;
   }
@@ -420,9 +454,28 @@ const Skills = (() => {
     finally { st.searching = false; if (S.view === 'skills') { draw(); const f = $('skFind'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } } }
   }
   async function checkUpdates() { st.updates = 'checking'; if (S.view === 'skills') draw(); try { st.updates = await api('/api/skills/updates', {}); } catch (err) { st.updates = { packs: [] }; toast(err.message, 5000); } if (S.view === 'skills') draw(); renderNavPip(); }
+  function packMenu(anchor, p) {
+    if (!p) return;
+    const repo = packRepo(p), mine = p.kind === 'app';
+    showMenu(anchor, [
+      ...(repo ? [{ label: 'Open on GitHub', run: () => window.open(`https://github.com/${repo}`, '_blank', 'noopener') }] : []),
+      ...(mine ? [{ label: p.pinned ? 'Unpin it' : 'Pin this version', hint: p.pinned ? 'updates can reach it again' : 'updates leave it as it is', run: () => pin(p.id, !p.pinned) },
+        { label: 'Check for an update', run: () => { st.tab = 'updates'; checkUpdates(); } }] : []),
+      ...(p.kind === 'skills-cli' ? [{ label: 'Added with npx skills', hint: 'update it there', disabled: true, run: () => {} }] : []),
+      ...(p.kind === 'plugin' || p.kind === 'claude.ai' ? [{ label: p.kind === 'plugin' ? 'Managed by its plugin' : 'Managed on claude.ai', disabled: true, run: () => {} }] : []),
+    ]);
+  }
+  async function pin(id, on) {
+    try {
+      await api('/api/skills/pin', { id, pinned: on });
+      toast(on ? 'Pinned: updates will leave it as it is.' : 'Unpinned.', 5000, { label: 'Undo', run: async () => { await api('/api/skills/pin', { id, pinned: !on }); await load({ soft: true }); } });
+      if (on && st.updates && st.updates.packs) st.updates.packs = st.updates.packs.map(u => (String(u.id).toLowerCase() === String(id).toLowerCase() ? { ...u, pinned: true } : u));
+      await load({ soft: true }); if (st.tab === 'updates') draw();
+    } catch (err) { toast(`Couldn’t pin it: ${err.message}`, 6000); }
+  }
   function renderNavPip() {
     const b = document.querySelector('.nav-skills'); if (!b) return;
-    const issues = st.data ? (st.data.summary && st.data.summary.health) || (st.data.packs || []).some(p => p.update) : false;
+    const issues = (st.data && st.data.summary && st.data.summary.health) || readyUpdates().length;
     b.classList.toggle('pip', !!issues);
   }
 
@@ -436,11 +489,13 @@ const Skills = (() => {
     const fd = t.closest('[data-sk-fold]'); if (fd) { const k = fd.dataset.skFold; if (st.fold.has(k)) st.fold.delete(k); else st.fold.add(k); store('sk-fold', JSON.stringify([...st.fold])); const g = fd.closest('.sk-group'); g.classList.toggle('folded', st.fold.has(k)); fd.setAttribute('aria-expanded', String(!st.fold.has(k))); return; }
     const ch = t.closest('[data-sk-chip]'); if (ch) { st.chip = ch.dataset.skChip; draw(); return; }
     const mn = t.closest('[data-sk-menu]'); if (mn) { e.stopPropagation(); return skillMenu(mn, mn.dataset.skMenu); }
-    const pk = t.closest('[data-sk-pack]'); if (pk) { const p = packOf(pk.dataset.skPack); return showMenu(pk, [{ label: 'Open on GitHub', run: () => window.open(`https://github.com/${p.id}`, '_blank') }, { label: p.pinned ? 'Unpin it' : 'Pin this version', run: () => toast(p.pinned ? 'Unpinned.' : 'Pinned: updates skip it.', 3000) }, { label: 'Check for an update', run: () => { st.tab = 'updates'; checkUpdates(); } }]); }
+    const pk = t.closest('[data-sk-pack]'); if (pk) return packMenu(pk, packOf(pk.dataset.skPack));
     const df = t.closest('[data-sk-diff]'); if (df) return openDiff(df.dataset.skDiff);
     const rv = t.closest('[data-sk-review]'); if (rv && !rv.disabled) return openReview(rv.dataset.skReview, { ref: rv.dataset.ref || null, update: !!rv.dataset.update, skill: rv.dataset.skill || null });
     const ex = t.closest('[data-sk-ex]'); if (ex) { const f = $('skFind'); if (f) f.value = ex.dataset.skEx; return search(ex.dataset.skEx); }
     const kit = t.closest('[data-sk-kit]'); if (kit) { const k = (st.discover.kits || []).find(x => x.id === kit.dataset.skKit), it = k && k.items && k.items[0]; if (!it) return; const p = typeof it === 'string' ? null : (st.discover.picks || []).find(x => x.id === it.pick); const src = typeof it === 'string' ? it : it.owner && it.repo ? `${it.owner}/${it.repo}` : p ? `${p.owner}/${p.repo}` : null; if (src) openReview(src); return; }
+    const fx = t.closest('[data-sk-fixit]'); if (fx) return fixIt(fx.dataset.skFixit);
+    const op = t.closest('[data-sk-open]'); if (op) return openDrawer(op.dataset.skOpen);
     const tr = t.closest('[data-sk-try]'); if (tr) return tryIt(tr.dataset.skTry);
     const ed = t.closest('[data-sk-edit]'); if (ed) return editIt(ed.dataset.skEdit);
     const rs = t.closest('[data-sk-restore]'); if (rs) return api('/api/skills/restore', { id: rs.dataset.skRestore }).then(() => { toast('Restored.', 3000); load(); });
@@ -452,7 +507,7 @@ const Skills = (() => {
     const ev = t.closest('[data-sk-every]'); if (ev) { store('sk-upd-every', ev.dataset.skEvery); draw(); return; }
     const ins = t.closest('[data-sk-install]'); if (ins) { store('sk-upd-install', ins.dataset.skInstall); draw(); return; }
     const sk2 = t.closest('[data-sk-skip]'); if (sk2) { st.skipped.add(sk2.dataset.skSkip); store('sk-skipped', JSON.stringify([...st.skipped])); toast('Skipped this release.', 4000, { label: 'Undo', run: () => { st.skipped.delete(sk2.dataset.skSkip); store('sk-skipped', JSON.stringify([...st.skipped])); draw(); } }); draw(); return; }
-    const pn = t.closest('[data-sk-pin]'); if (pn) { toast('Pinned: updates will leave it as it is.', 4000); return; }
+    const pn = t.closest('[data-sk-pin]'); if (pn) { const p = packOf(pn.dataset.skPin) || (st.data && (st.data.packs || []).find(x => String(x.id).toLowerCase() === String(pn.dataset.skPin).toLowerCase())); return pin(p ? p.id : pn.dataset.skPin, true); }
     const a = t.closest('[data-sk]'); if (a) {
       const k = a.dataset.sk;
       if (k === 'add') return addMenu(a);
@@ -463,7 +518,7 @@ const Skills = (() => {
       if (k === 'add-go') return addPicked();
       if (k === 'unsearch') { st.results = null; st.searchQ = ''; return draw(); }
       if (k === 'check') return checkUpdates();
-      if (k === 'fix') { const h = (st.data.health || []).find(x => x.action === 'fix'); if (h && h.name) return openDrawer(h.name); return; }
+      if (k === 'fix') return healthMenu(a);
       if (k === 'empty') return appConfirm('Empty the trash?\n\nThe skills in it are deleted for good.', { ok: 'Empty trash', danger: true }).then(yes => yes && api('/api/skills/trash/empty', {}).then(load));
     }
     const row = t.closest('.sk-row[data-row]'); if (row && !t.closest('button, input, select, a')) return openDrawer(row.dataset.row);
