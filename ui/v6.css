@@ -790,3 +790,6 @@
   :root.v6:not([data-family]) .wp-sub .wp-tools .btn { border-radius: 999px; padding: 6px 13px; border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi); font: 560 12.5px var(--f-ui); }
   :root.v6:not([data-family]) .wp-sub .wp-tools .btn:hover { border-color: var(--v6-line-3); background: var(--vellum-2); }
 }
+/* A chat's chips keep their words whole: they wrap to a new line before any is cut short. The day strip's now-line
+   is only drawn over the last hour, never in the way of pressing it. */
+:root.v6:not([data-family]) .chat .c-meta > * { flex-shrink: 0; max-width: 100%; }

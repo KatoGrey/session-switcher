@@ -55,7 +55,7 @@ module.exports = [
       await b.eval(`Skills.openDrawer('media-use'); return 1`); await sleep(1300);
       t.check('where a skill isn’t added, the drawer offers it', await b.eval(`return /Not added for Gemini/.test(document.getElementById('skDrawer').textContent) && !!document.querySelector('#skDrawer .sk-tog.absent[data-sk-tog="gemini"]')`));
       t.check('and lists what our own checks found, with the file and line', await b.eval(`const d = document.getElementById('skDrawer'); return /Contacts 2 websites/.test(d.textContent) && [...d.querySelectorAll('.sk-find-r code')].some(c => c.textContent === 'scripts/fetch.mjs:14')`));
-      t.check('and the tool it needs, with its install command', await b.eval(`return !!document.querySelector('#skDrawer [data-sk-copy*="Oven-sh.Bun"]')`));
+      t.check('and the tool it needs, with its install command', await b.eval(`return !!document.querySelector('#skDrawer [data-sk-copy*="Oven-sh.Bun"], #skDrawer [data-sk-copy*="oven-sh/bun"]')`));
       await key(b, 'Escape', 'Escape', 27); await sleep(400);
 
       // The review sheet: safe defaults, one click to add.

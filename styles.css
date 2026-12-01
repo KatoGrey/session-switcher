@@ -2169,7 +2169,7 @@ dialog.confirm-dlg{width:min(480px,calc(calc(100vw / var(--look-ui, 1)) - 32px))
 .td-b{position:absolute;top:3px;bottom:3px;min-width:3px;border:0;padding:0;border-radius:3px;opacity:var(--v);background:var(--crimson);cursor:pointer;transition:transform .15s,opacity .15s}
 .td-b.codex{background:var(--codex)}
 .td-b:hover,.td-b:focus-visible{opacity:1;transform:scaleY(1.25);z-index:1}
-.td-now{position:absolute;right:-1px;top:-3px;bottom:-3px;width:2px;border-radius:2px;background:rgb(var(--c-cf8274) / .45)}
+.td-now{position:absolute;right:-1px;top:-3px;bottom:-3px;width:2px;border-radius:2px;background:rgb(var(--c-cf8274) / .45);pointer-events:none}
 .td-now.on{background:var(--ember)}
 .td-now.on::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--ember);animation:ripple 1.8s ease-out infinite}
 @media (max-width:760px){ .td-axis,.td-lane{grid-template-columns:96px minmax(0,1fr);gap:10px} .td-name{font-size:13px} .td-name .crest{display:none} }

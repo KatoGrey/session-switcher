@@ -437,7 +437,7 @@ const Skills = (() => {
       { label: 'Try it…', run: () => tryIt(name) },
       ...(s.editable ? [{ label: 'Edit with Claude', run: () => editIt(name) }] : []),
       '-',
-      { label: 'Open its folder', run: () => api('/api/skills/reveal', { name, cwd: cwdNow() }).catch(() => { navigator.clipboard.writeText(s.path); toast('Its location is copied: paste it into File Explorer.', 4000); }) },
+      { label: 'Open its folder', run: () => api('/api/skills/reveal', { name, cwd: cwdNow() }).catch(() => { navigator.clipboard.writeText(s.path); toast(`Its location is copied: paste it into ${navigator.platform.startsWith('Mac') ? 'Finder (Go → Go to Folder)' : 'File Explorer'}.`, 4000); }) },
       { label: 'Copy its location', run: () => { navigator.clipboard.writeText(s.path); toast('Copied.', 1500); } },
       ...(s.origin === 'plugin' ? [] : ['-', { label: 'Remove…', danger: true, run: () => remove(name) }]),
     ]);
