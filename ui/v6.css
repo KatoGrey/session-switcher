@@ -753,3 +753,6 @@
 :root.v6:not([data-family]) .hero h1 em { margin-top: 8px; }
 /* A section you jump to lands below the floating bar. */
 :root.v6:not([data-family]) .sec[data-sec] { scroll-margin-top: 64px; }
+/* Section headings you can press to fold, and the section bar's buttons: at least 28 pixels tall to aim at. */
+:root.v6:not([data-family]) .sec-h :is(.sec-fold, button) { min-height: 28px; display: inline-flex; align-items: center; }
+:root.v6:not([data-family]) .hj { min-height: 28px; }
