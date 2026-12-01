@@ -33,7 +33,7 @@ module.exports = [{
       t.check(`${tag}: the page lists every run, the working one under Working now`, page.h1 === 'Headless runs' && page.now === 1 && page.rest === 5 && /Working now/.test(page.nowH), page);
       await t.shot(b, `page-${next ? 'new' : 'before'}`);
     }
-    await b.eval(`Shell.setNext(false); go('headless'); return 1`); await sleep(500);
+    await b.eval(`if (typeof V6 === "object") V6.set(false); Shell.setNext(false); go('headless'); return 1`); await sleep(500);
 
     // Narrowing it down.
     await b.eval(`const q = document.getElementById('hlQ'); q.value = 'queen'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1`); await sleep(300);
@@ -100,7 +100,7 @@ module.exports = [{
     await b.eval(`Shell.setNext(true); go('headless'); return 1`); await sleep(600);
     await b.clickOn('[data-hact="settings"]'); await sleep(1500);
     t.check('“Keep them with my chats…” opens Setup at its switch', await b.eval(`const el = document.getElementById('prefHeadless'); return !!(document.getElementById('setup').open && el && el.offsetParent)`));
-    await b.eval(`document.getElementById('setup').close(); Shell.setNext(false); go('headless'); return 1`); await sleep(500);
+    await b.eval(`document.getElementById('setup').close(); if (typeof V6 === "object") V6.set(false); Shell.setNext(false); go('headless'); return 1`); await sleep(500);
 
     // A project keeps its own, folded away.
     await b.eval(`go('folder', ${JSON.stringify('C:\\Projects\\Neon Courier')}); return 1`); await sleep(900);
