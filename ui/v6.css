@@ -643,3 +643,31 @@
 :root.v6:not([data-family]) :is(.chat .c-box, .v6-l-box)::before { animation: none; }
 :root.v6:not([data-family]) body.motion :is(.chat .c-box, .v6-l-box):focus-within::before { animation: v6-orbit 1.4s var(--v6-ease-out) 1 both; }
 :root.v6:not([data-family]) body.chat-open .v6-canvas i { animation-play-state: paused; }
+/* The last labels in capitals, in sentence case: a step's name in a chat ("Edited"), the chat panel's details, table
+   headings in replies, a race's heading, Queue and Race's fields, Ctrl+K's groups and a menu's headings. */
+:root.v6:not([data-family]) .t-name { font: 620 12px/1 var(--f-ui); letter-spacing: 0; text-transform: none; }
+:root.v6:not([data-family]) .ledger .lg-about dt, :root.v6:not([data-family]) .lg-about dt { font: 600 11.5px/1.7 var(--f-ui); letter-spacing: 0; text-transform: none; }
+:root.v6:not([data-family]) .md th { text-transform: none; letter-spacing: 0; font-family: var(--f-ui); font-weight: 650; }
+:root.v6:not([data-family]) .race-h b { font: 650 12.5px/1 var(--f-ui); letter-spacing: 0; text-transform: none; }
+:root.v6:not([data-family]) :is(.tk-grid label, .tk-prompt, .who-fields .who-f, .rc-side label) { font: 600 12.5px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--parch-2); }
+:root.v6:not([data-family]) .pal-g { font: 650 12px/1 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash-2); padding: 14px 12px 6px; }
+:root.v6:not([data-family]) .menu .m-h { font: 650 12px/1.2 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash-2); }
+/* Ctrl+K: the new sheet material, a calm highlight with the accent edge, the query in the interface font. */
+:root.v6:not([data-family]) .palette { background: rgb(var(--c-050406) / .5); }
+:root.v6:not([data-family]) .palette .pal-box { border: 0; border-radius: 16px; background: linear-gradient(180deg, color-mix(in srgb, var(--v6-sheet) 96%, white 4%), var(--v6-sheet) 120px);
+  box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 40px 90px -30px rgb(0 0 0 / .7), 0 12px 30px -12px rgb(0 0 0 / .45); }
+:root.v6:not([data-family])[data-mode="light"] .palette .pal-box { background: var(--v6-sheet); box-shadow: 0 0 0 1px var(--v6-line-2), 0 40px 90px -30px rgb(40 30 20 / .35); }
+:root.v6:not([data-family]) .pal-in { border-bottom-color: var(--v6-line); }
+:root.v6:not([data-family]) .pal-in input { font: 450 18px var(--f-ui); font-style: normal; letter-spacing: -.01em; }
+:root.v6:not([data-family]) .pal-in .glyph { color: var(--ash); }
+:root.v6:not([data-family]) .pal-i { border-radius: 9px; position: relative; transition: background-color var(--v6-dur-xs); }
+:root.v6:not([data-family]) .pal-i[aria-selected="true"] { background: var(--v6-press); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+:root.v6:not([data-family]) .pal-i[aria-selected="true"]::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--focus); box-shadow: 0 0 10px var(--focus); }
+:root.v6:not([data-family]) .pal-i[aria-selected="true"] .glyph { color: var(--parch); }
+/* Menus: the same material, quiet hints. */
+:root.v6:not([data-family]) .menu { border: 0; border-radius: 13px; padding: 6px; background: var(--v6-sheet); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 24px 60px -20px rgb(0 0 0 / .65), 0 8px 20px -10px rgb(0 0 0 / .4); }
+:root.v6:not([data-family])[data-mode="light"] .menu { box-shadow: 0 0 0 1px var(--v6-line-2), 0 24px 60px -20px rgb(40 30 20 / .3), 0 8px 20px -10px rgb(40 30 20 / .18); }
+:root.v6:not([data-family]) .menu button { border-radius: 8px; font: 500 14px/1.3 var(--f-ui); transition: background-color var(--v6-dur-xs); }
+:root.v6:not([data-family]) .menu button:hover:not(:disabled), :root.v6:not([data-family]) .menu button:focus-visible { background: var(--v6-press); }
+:root.v6:not([data-family]) .menu .hint { font: 450 12px/1.35 var(--f-ui); font-style: normal; color: var(--ash-2); }
+:root.v6:not([data-family]) .menu hr { border-top-color: var(--v6-line); }
