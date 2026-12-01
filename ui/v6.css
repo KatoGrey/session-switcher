@@ -591,3 +591,9 @@
 :root.v6:not([data-family]) .stabs button { border-radius: 7px; font: 600 13px var(--f-ui); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
 :root.v6:not([data-family]) .stabs button[aria-selected="true"] { background: var(--vellum-3); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .25); }
 :root.v6:not([data-family]) .stabs button:focus-visible { outline-offset: 1px; }
+/* Page labels everywhere: sentence case in the interface font (the hero, a project's banner and page titles set
+   theirs above; this catches the rest, like the Companion's). */
+:root.v6:not([data-family]) #page .eyebrow { font-family: var(--f-ui); font-weight: 650; letter-spacing: .01em; text-transform: none; }
+/* The Companion */
+:root.v6:not([data-family]) .ai-top h1 { font: 760 28px/1.1 var(--f-ui); letter-spacing: -.03em; }
+:root.v6:not([data-family]) .ai-side { border-right-color: var(--v6-line); }
