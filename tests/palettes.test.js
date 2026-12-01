@@ -1,5 +1,5 @@
 'use strict';
-// The five main themes (theme.js PALETTE): text reads well on every surface it sits on, the three model colours
+// The five main themes (theme.js PALETTE): text reads well on every surface it sits on, the four model colours (Claude, Codex, Gemini, Cursor)
 // stay apart (also for the commonest colour blindness), and each theme's accent never looks like a model.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -44,17 +44,17 @@ test('backgrounds and text are exactly the palette, and every text step reads on
 });
 
 test('model names read on the page and on cards in every main theme', () => {
-  for (const t of PALETTE) for (const who of ['claudeInk', 'codexInk', 'geminiInk']) for (const bg of [PAGE, ...CARDS]) {
+  for (const t of PALETTE) for (const who of ['claudeInk', 'codexInk', 'geminiInk', 'cursorInk']) for (const bg of [PAGE, ...CARDS]) {
     const r = ratio(hex(t.pal.vars[who]), at(t, bg));
     assert.ok(r >= 4.5, `${t.id}: ${who} on ${bg} ${r.toFixed(2)}`);
   }
 });
 
-test('Claude, Codex and Gemini stay apart, in normal vision and with protanopia or deuteranopia', () => {
+test('Claude, Codex, Gemini and Cursor stay apart, in normal vision and with protanopia or deuteranopia', () => {
   for (const t of PALETTE) {
-    const c = ['claude', 'codex', 'gemini'].map(k => hex(t.pal.vars[k]));
+    const c = ['claude', 'codex', 'gemini', 'cursor'].map(k => hex(t.pal.vars[k]));
     for (const [name, sim] of [['normal', x => x], ['protan', x => simulate(x, MACHADO.protan)], ['deutan', x => simulate(x, MACHADO.deutan)]]) {
-      for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
+      for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
         const d = dist(sim(c[i]), sim(c[j]));
         assert.ok(d >= 0.08, `${t.id} (${name}): models ${i} and ${j} only ${d.toFixed(3)} apart`);
       }
@@ -62,8 +62,20 @@ test('Claude, Codex and Gemini stay apart, in normal vision and with protanopia 
   }
 });
 
+test('surfaces climb in even steps, and borders stand off every card they edge', () => {
+  const STEPS = ['0a090c', '0d0b0f', '141117', '1a161d', '221d26'];
+  for (const t of PALETTE.filter(x => !x.light)) {
+    const L = STEPS.map(k => oklab(hex(t.pal.surf[k]))[0]);
+    for (let i = 1; i < L.length; i++) assert.ok(L[i] - L[i - 1] >= 0.012 && L[i] - L[i - 1] <= 0.045, `${t.id}: step ${STEPS[i - 1]}→${STEPS[i]} is ${(L[i] - L[i - 1]).toFixed(3)}`);
+  }
+  for (const t of PALETTE) for (const card of ['141117', '1a161d', '221d26']) {
+    const d = dist(hex(t.pal.surf['2c2632']), hex(t.pal.surf[card]));
+    assert.ok(d >= 0.02, `${t.id}: the border is only ${d.toFixed(3)} from card ${card}`);
+  }
+});
+
 test('each theme’s accent (focus, work in progress) is not any model’s colour', () => {
-  for (const t of PALETTE) for (const k of ['claude', 'codex', 'gemini']) {
+  for (const t of PALETTE) for (const k of ['claude', 'codex', 'gemini', 'cursor']) {
     const d = dist(hex(t.pal.vars.focus), hex(t.pal.vars[k]));
     assert.ok(d >= 0.1, `${t.id}: focus vs ${k} only ${d.toFixed(3)} apart`);
   }

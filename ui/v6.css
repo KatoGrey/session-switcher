@@ -1,0 +1,113 @@
+/* The new design, "v6" (Setup → Appearance → Try the new design), built in stages; this file is its foundation:
+   the tokens (type, corners, motion, surfaces by role), the materials (lit edges, layered shadows, a soft glow that
+   follows the pointer) and the shared controls in their new finish.
+   It reaches the eight main themes only: ui/v6.js sets html.v6 just for them, so Imperial, Rebel and the other theme
+   families never see a rule here. Loaded last, it only overrides, and every selector starts with
+   :root.v6:not([data-family]) so it outranks the Studio layer (.hub2:not([data-family]) …) by one step.
+   Animations move or fade things, never resize them, and stop when Animations is off or Windows asks for less. */
+
+/* ── Tokens ─────────────────────────────────────────────────────────────────────────────────────────────── */
+:root.v6:not([data-family]) {
+  --v6-t-meta: 12px; --v6-t-small: 13px; --v6-t-body: 14px; --v6-t-title: 15px; --v6-t-h3: 17px; --v6-t-h2: 22px; --v6-t-h1: 30px;
+  --v6-r-xs: 6px; --v6-r: 8px; --v6-r-lg: 12px; --v6-r-xl: 16px;
+  --v6-dur-xs: 90ms; --v6-dur-s: 160ms; --v6-dur-m: 240ms; --v6-dur-l: 420ms;
+  --v6-ease-out: cubic-bezier(.16, 1, .3, 1);
+  --v6-ease-in: cubic-bezier(.55, 0, .75, .25);
+  /* A soft spring (about 2% overshoot), for things that arrive: panels, indicators, popovers. */
+  --v6-spring: linear(0, .006, .025 2.8%, .101 6.1%, .539 18.9%, .721 25.3%, .849 31.5%, .937 38.1%, .968 41.8%, .991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.9%, 1);
+  /* Surfaces by role: the window behind everything, the sidebar, the sheet the pages sit on, and three card levels. */
+  --v6-base: rgb(var(--c-050406)); --v6-side: var(--abyss); --v6-sheet: var(--abyss-2);
+  --v6-surface: var(--vellum); --v6-surface-2: var(--vellum-2); --v6-surface-3: var(--vellum-3);
+  /* Lines and states drawn in the theme's own ink, so they work on every surface in light and dark. */
+  --v6-line: rgb(var(--c-ede6d9) / .075); --v6-line-2: rgb(var(--c-ede6d9) / .11); --v6-line-3: rgb(var(--c-ede6d9) / .17);
+  --v6-hover: rgb(var(--c-ede6d9) / .045); --v6-press: rgb(var(--c-ede6d9) / .075);
+  --v6-edge-hi: rgb(255 255 255 / .13); --v6-sheen: rgb(255 255 255 / .06);
+  --v6-spot: rgb(255 255 255 / .05); --v6-spot-edge: rgb(255 255 255 / .26);
+  --v6-shadow: 0 1px 2px rgb(0 0 0 / .22), 0 12px 32px -16px rgb(0 0 0 / .6);
+  --v6-shadow-lg: 0 2px 8px rgb(0 0 0 / .3), 0 30px 80px -30px rgb(0 0 0 / .8);
+  /* The background's four soft lights take the theme's own colours. */
+  --v6-glow-a: color-mix(in srgb, var(--claude, #e59c74) 15%, transparent);
+  --v6-glow-b: color-mix(in srgb, var(--working, #e0a0cc) 10%, transparent);
+  --v6-glow-c: color-mix(in srgb, var(--gemini, #93b8f2) 8%, transparent);
+  --v6-glow-d: color-mix(in srgb, var(--cursor, #87bbaa) 7%, transparent);
+  --v6-grain: .055; --v6-vignette: rgb(0 0 0 / .4);
+}
+:root.v6:not([data-family])[data-mode="light"] {
+  --v6-sheet: var(--vellum);
+  --v6-edge-hi: rgb(255 255 255 / .9); --v6-sheen: rgb(255 255 255 / .7);
+  --v6-spot: color-mix(in srgb, var(--claude, #bc5215) 5%, transparent); --v6-spot-edge: color-mix(in srgb, var(--claude, #bc5215) 40%, transparent);
+  --v6-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 12px 32px -18px rgb(0 0 0 / .22);
+  --v6-shadow-lg: 0 2px 8px rgb(0 0 0 / .08), 0 30px 80px -30px rgb(0 0 0 / .35);
+  --v6-glow-a: color-mix(in srgb, var(--claude, #bc5215) 9%, transparent);
+  --v6-glow-b: color-mix(in srgb, var(--working, #a02f6f) 6%, transparent);
+  --v6-glow-c: color-mix(in srgb, var(--gemini, #205ea6) 5%, transparent);
+  --v6-glow-d: color-mix(in srgb, var(--cursor, #417966) 5%, transparent);
+  --v6-grain: .04; --v6-vignette: rgb(60 50 30 / .08);
+}
+
+/* Each main theme's own light behind everything, so the eight feel like eight, not one in eight colours. */
+:root.v6:not([data-family])[data-theme="studio-dark"] { --v6-glow-a: rgb(226 137 106 / .11); --v6-glow-b: rgb(124 172 248 / .09); --v6-glow-c: rgb(215 116 168 / .06); --v6-glow-d: rgb(230 232 235 / .04); }
+:root.v6:not([data-family])[data-theme="midnight"] { --v6-glow-a: rgb(236 155 208 / .13); --v6-glow-b: rgb(138 180 248 / .12); --v6-glow-c: rgb(110 124 255 / .08); --v6-glow-d: rgb(232 148 111 / .06); }
+:root.v6:not([data-family])[data-theme="sage"] { --v6-glow-a: rgb(159 199 165 / .10); --v6-glow-b: rgb(224 160 204 / .10); --v6-glow-c: rgb(229 156 116 / .08); --v6-glow-d: rgb(142 188 179 / .07); }
+:root.v6:not([data-family])[data-theme="gold"] { --v6-glow-a: rgb(231 214 166 / .10); --v6-glow-b: rgb(253 174 80 / .08); --v6-glow-c: rgb(239 234 224 / .04); --v6-glow-d: rgb(224 127 98 / .06); }
+:root.v6:not([data-family])[data-theme="garnet"] { --v6-glow-a: rgb(180 71 95 / .16); --v6-glow-b: rgb(239 223 171 / .08); --v6-glow-c: rgb(235 137 114 / .07); --v6-glow-d: rgb(150 80 140 / .07); }
+:root.v6:not([data-family])[data-theme="crema"] { --v6-glow-a: rgb(190 134 204 / .11); --v6-glow-b: rgb(217 160 102 / .10); --v6-glow-c: rgb(233 224 203 / .04); --v6-glow-d: rgb(226 144 106 / .07); }
+:root.v6:not([data-family])[data-theme="studio-light"] { --v6-glow-a: rgb(185 86 47 / .08); --v6-glow-b: rgb(26 115 232 / .06); --v6-glow-c: rgb(157 58 115 / .05); --v6-glow-d: rgb(78 120 111 / .05); }
+:root.v6:not([data-family])[data-theme="paper"] { --v6-glow-a: rgb(188 82 21 / .09); --v6-glow-b: rgb(217 164 65 / .08); --v6-glow-c: rgb(32 94 166 / .04); --v6-glow-d: rgb(74 115 102 / .05); }
+
+/* ── Type ───────────────────────────────────────────────────────────────────────────────────────────────── */
+:root.v6:not([data-family]) body { font-optical-sizing: auto; font-feature-settings: 'cv11', 'ss01', 'ss03'; }
+:root.v6:not([data-family]) :is(h1, h2, h3, h4) { text-wrap: balance; }
+:root.v6:not([data-family]) p { text-wrap: pretty; }
+
+/* ── Buttons: real material, a lit top edge, a press you can feel ─────────────────────────────────────────── */
+:root.v6:not([data-family]) .btn {
+  border-radius: var(--v6-r); border: 1px solid var(--v6-line-2);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 88%, white 12%), var(--vellum-2));
+  box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .2);
+  transition: background-color var(--v6-dur-s), border-color var(--v6-dur-s), color var(--v6-dur-s), box-shadow var(--v6-dur-s), transform var(--v6-dur-xs) var(--v6-ease-out);
+}
+:root.v6:not([data-family]) .btn:hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-3) 86%, white 14%), var(--vellum-3)); border-color: var(--v6-line-3); }
+:root.v6:not([data-family]) .btn:active:not(:disabled) { transform: scale(.965) translateY(.5px); }
+:root.v6:not([data-family]) .btn.quiet { background: transparent; border-color: transparent; box-shadow: none; }
+:root.v6:not([data-family]) .btn.quiet:hover:not(:disabled) { background: var(--v6-hover); border-color: transparent; }
+:root.v6:not([data-family]) .btn.prime {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--parch) 96%, white), color-mix(in srgb, var(--parch) 84%, var(--abyss)));
+  color: var(--abyss); border-color: transparent;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 1px 2px rgb(0 0 0 / .3), 0 6px 18px -8px color-mix(in srgb, var(--parch) 50%, transparent);
+}
+:root.v6:not([data-family]) .btn.prime:hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--parch) 90%, white), color-mix(in srgb, var(--parch) 92%, var(--abyss))); }
+:root.v6:not([data-family]) .btn.gilt {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--needs, var(--gilt)) 86%, white), var(--needs, var(--gilt)));
+  border-color: transparent; box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 4px 16px -6px color-mix(in srgb, var(--needs, var(--gilt)) 70%, transparent);
+}
+:root.v6:not([data-family]) .btn.danger-prime { background: linear-gradient(180deg, color-mix(in srgb, var(--error) 88%, white), var(--error)); border-color: transparent; }
+:root.v6:not([data-family])[data-mode="light"] .btn:not(.prime, .gilt, .quiet, .danger-prime) { background: linear-gradient(180deg, #fff, var(--vellum-3)); box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgb(0 0 0 / .08); }
+:root.v6:not([data-family])[data-mode="light"] .btn.quiet { background: transparent; box-shadow: none; }
+:root.v6:not([data-family])[data-mode="light"] .btn.quiet:hover:not(:disabled) { background: var(--v6-hover); }
+
+/* ── Focus: one clear ring, only for the keyboard ───────────────────────────────────────────────────────── */
+:root.v6:not([data-family]) :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ── Keys and scroll bars ───────────────────────────────────────────────────────────────────────────────── */
+:root.v6:not([data-family]) kbd { border: 1px solid var(--v6-line-2); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-weight: 600; }
+:root.v6:not([data-family]) * { scrollbar-width: thin; scrollbar-color: var(--v6-line-3) transparent; }
+
+/* ── The lit edge and glow that follow the pointer: for anything marked data-spot ───────────────────────── */
+:root.v6:not([data-family]) [data-spot] { position: relative; isolation: isolate; }
+:root.v6:not([data-family]) [data-spot]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .35s;
+  background: radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), var(--v6-spot), transparent 45%); }
+:root.v6:not([data-family]) [data-spot]:hover::after { opacity: 1; }
+
+/* ── Tooltips (ui/v6.js): styled, quick once one has shown ──────────────────────────────────────────────── */
+.v6-tip { position: fixed; z-index: 2147483000; left: 0; top: 0; max-width: 320px; padding: 5px 9px; border-radius: 7px; background: var(--parch); color: var(--abyss); font: 560 12px/1.35 var(--f-ui, Inter, system-ui, sans-serif);
+  pointer-events: none; box-shadow: 0 6px 20px -6px rgb(0 0 0 / .6); opacity: 0; transform: translateY(-3px) scale(.96); transition: opacity .12s, transform .28s var(--v6-spring, ease-out); }
+.v6-tip.on { opacity: 1; transform: none; }
+:root:not(.v6) .v6-tip { display: none; }
+
+/* ── When Animations is off, or Windows asks for less: nothing moves ────────────────────────────────────── */
+:root.v6:not([data-family]) body:not(.motion) *, :root.v6:not([data-family]) body:not(.motion) *::before, :root.v6:not([data-family]) body:not(.motion) *::after {
+  animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+@media (prefers-reduced-motion: reduce) {
+  :root.v6:not([data-family]) *, :root.v6:not([data-family]) *::before, :root.v6:not([data-family]) *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
