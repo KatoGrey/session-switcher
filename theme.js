@@ -537,6 +537,8 @@
       if (o.fHead) f.display = f.caps = stack(o.fHead, 'head') || f.display;
       if (o.fCode) f.mono = stack(o.fCode, 'code') || f.mono;
     }
+    // A heading font you picked (a set or a single pick): the new design's titles use it instead of their own serif.
+    if (!t.family && f.display) st.setProperty('--f-head-own', f.display); else st.removeProperty('--f-head-own');
     // The standard themes' "Studio" look (ui/studio.css): one interface face for replies, headings and labels too,
     // unless a font set or a pick in Setup says otherwise. Code stays in its monospace.
     if (!t.family) { f.body = f.body || INTER; f.display = f.display || INTER; f.caps = f.caps || INTER; f.label = f.label || INTER; }

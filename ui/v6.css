@@ -693,3 +693,47 @@
 :root.v6:not([data-family]) .chat .turn.live .who-n::before { animation: v6-orb-x 1.6s ease-in-out infinite; }
 @keyframes v6-sweep-x { to { transform: translateX(310%); } }
 @keyframes v6-orb-x { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.18); opacity: .82; } }
+/* ═══════════════════════════════════════ The new design's voice: editorial titles ═══════════════════════════
+   Page titles, Home's headline and dialog titles are set in a refined serif (Source Serif 4, which comes with the
+   app), or in the heading font you picked in Setup → Appearance. Home's word for how things stand is set apart in
+   italic, in that state's colour: gold for what awaits you, the working colour for at work, quiet for quiet.
+   Everything you read and scan (labels, lists, replies) stays in the interface face. */
+:root.v6:not([data-family]) { --v6-display: var(--f-head-own, "Source Serif 4", "Iowan Old Style", Georgia, serif); }
+:root.v6:not([data-family]) :is(.hero h1, .f-head h1, .wk-header h1, .wp-hero h1, .sk-hd h1, .ai-top h1) {
+  font-family: var(--v6-display); font-weight: 620; letter-spacing: -.028em; font-optical-sizing: auto; }
+:root.v6:not([data-family]) .hero h1 { font-size: 44px; line-height: 1.04; }
+:root.v6:not([data-family]) :is(.f-head h1, .wk-header h1, .sk-hd h1) { font-size: 40px; line-height: 1.06; }
+:root.v6:not([data-family]) .wp-hero h1 { font-size: 42px; }
+:root.v6:not([data-family]) dialog h3 { font-family: var(--v6-display); font-weight: 620; font-size: 22px; letter-spacing: -.02em; }
+/* The headline's gradient sits on the words; its state word keeps its own colour. */
+:root.v6:not([data-family]) .hero h1 .h-word { font-style: italic; font-weight: 600; letter-spacing: -.01em; padding-right: .04em;
+  -webkit-text-fill-color: currentColor; color: var(--parch); background: none; }
+:root.v6:not([data-family]) .hero h1 .h-word[data-tone="need"] { color: color-mix(in srgb, var(--needs, var(--gilt)) 88%, var(--parch)); text-shadow: 0 0 28px color-mix(in srgb, var(--needs, var(--gilt)) 35%, transparent); }
+:root.v6:not([data-family]) .hero h1 .h-word[data-tone="work"] { color: color-mix(in srgb, var(--working) 85%, var(--parch)); text-shadow: 0 0 28px color-mix(in srgb, var(--working) 30%, transparent); }
+:root.v6:not([data-family]) .hero h1 .h-word[data-tone="calm"] { color: var(--parch-2); }
+:root.v6:not([data-family])[data-mode="light"] .hero h1 .h-word { text-shadow: none; }
+:root.v6:not([data-family])[data-mode="light"] .hero h1 .h-word[data-tone="need"] { color: color-mix(in srgb, var(--needs, var(--gilt)) 80%, var(--parch)); }
+/* ═══════════════════════════════════════ The room reflects your work ════════════════════════════════════════
+   The lights behind the frame belong to your assistants: each rests dim and brightens while one of its chats is at
+   work (Claude top left, Codex top right, Gemini below, Cursor bottom left), and a warm light rises over the top of
+   the room when a chat needs your OK, softer when one has only replied (ui/v6.js sets which). In dark themes the
+   sheet lets a little of it through, so you can feel what's happening without looking for it. All of it is opacity
+   and transform, drawn by the graphics card, and it rests with everything else when you're away. */
+:root.v6:not([data-family]) .v6-canvas i { transition: opacity 2.6s var(--v6-ease-out); }
+:root.v6:not([data-family]) .v6-canvas i:nth-child(-n+4) { opacity: .45; }
+:root.v6:not([data-family]) .v6-canvas i:nth-child(1) { background: radial-gradient(closest-side, color-mix(in srgb, var(--claude, #e59c74) 24%, transparent), transparent); }
+:root.v6:not([data-family]) .v6-canvas i:nth-child(2) { background: radial-gradient(closest-side, color-mix(in srgb, var(--codex, #9fb0bf) 17%, transparent), transparent); }
+:root.v6:not([data-family]) .v6-canvas i:nth-child(3) { background: radial-gradient(closest-side, color-mix(in srgb, var(--gemini, #7aa2f7) 20%, transparent), transparent); }
+:root.v6:not([data-family]) .v6-canvas i:nth-child(4) { background: radial-gradient(closest-side, color-mix(in srgb, var(--cursor, #5fb3a0) 20%, transparent), transparent); }
+:root.v6:not([data-family]) .v6-canvas[data-claude] i:nth-child(1), :root.v6:not([data-family]) .v6-canvas[data-codex] i:nth-child(2),
+:root.v6:not([data-family]) .v6-canvas[data-gemini] i:nth-child(3), :root.v6:not([data-family]) .v6-canvas[data-cursor] i:nth-child(4) { opacity: 1; }
+:root.v6:not([data-family]) .v6-canvas .v6-need { width: 74vw; height: 34vw; left: 13vw; top: -22vw; opacity: 0; transition: opacity 3.2s var(--v6-ease-out);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--needs, var(--gilt, #d9bf74)) 30%, transparent), transparent); animation: v6-breathe 6s ease-in-out infinite alternate; }
+:root.v6:not([data-family]) .v6-canvas[data-need] .v6-need { opacity: 1; }
+:root.v6:not([data-family]) .v6-canvas[data-reply] .v6-need { opacity: .4; }
+@keyframes v6-breathe { from { transform: scale(.94); } to { transform: scale(1.06); } }
+@media (min-width:981px) {
+  :root.v6:not([data-family]):not([data-mode="light"]) .page { background: color-mix(in srgb, var(--v6-sheet) 86%, transparent); }
+}
+:root.v6:not([data-family])[data-mode="light"] .v6-canvas i:nth-child(-n+4) { opacity: .7; }
+:root.v6:not([data-family])[data-mode="light"] .v6-canvas .v6-need { background: radial-gradient(closest-side, color-mix(in srgb, var(--needs, var(--gilt, #b8860b)) 13%, transparent), transparent); }

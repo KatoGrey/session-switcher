@@ -303,13 +303,20 @@ function heroHtml() {
     <div class="hero-in">
       <div>
         <p class="eyebrow">${voice('@where') !== '@where' ? `${esc(voice('@where'))} · ` : ''}${esc(today.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))} · <span data-clock>${esc(clock(today))}</span></p>
-        <h1>${esc(h)}${em ? `<em>${esc(em)}</em>` : ''}</h1>
+        <h1>${heroWord(esc(h), A.length ? 'need' : W ? 'work' : 'calm')}${em ? `<em>${esc(em)}</em>` : ''}</h1>
         ${say ? `<p class="hero-say${warn ? ' warn' : ''}">${say}</p>` : ''}
         ${acts.length ? `<div class="hero-act">${acts.join('')}</div>` : ''}
       </div>
       ${a ? `<div class="stamp">${esc(voice('Working as'))}<b>${esc(a.name)}</b>${a.plan ? esc(a.plan) : ''}</div>` : ''}
     </div>
   </section>`;
+}
+
+// In the new design, the headline's word for how things stand ("await", "at work", "quiet") is set apart, in the
+// colour of that state (ui/v6.css). Any other look, or other wording, keeps the headline as it is.
+function heroWord(h, tone) {
+  if (!(typeof V6 === 'object' && V6.active())) return h;
+  return h.replace(/\b(awaits?|at work|quiet)\b/, m => `<span class="h-word" data-tone="${tone}">${m}</span>`);
 }
 
 // A saga theme's display in the hero, drawn from the same counts as the headline.

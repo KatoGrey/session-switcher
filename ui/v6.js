@@ -22,7 +22,7 @@ const V6 = (() => {
     let c = document.getElementById('v6Canvas');
     if (active() && !c && document.body) {
       c = document.createElement('div'); c.id = 'v6Canvas'; c.className = 'v6-canvas'; c.setAttribute('aria-hidden', 'true');
-      c.innerHTML = '<i></i><i></i><i></i><i></i>';
+      c.innerHTML = '<i></i><i></i><i></i><i></i><i class="v6-need"></i>';
       document.body.prepend(c);
     } else if (!active() && c) c.remove();
   }
@@ -64,6 +64,20 @@ const V6 = (() => {
   document.addEventListener('mousedown', hide, true);
   document.addEventListener('keydown', hide, true);
   document.addEventListener('designchange', hide);
+
+  // The room reflects your work: each assistant's light brightens while one of its chats is at work, and a warm light
+  // rises when a chat needs your OK (ui/v6.css draws it; only attributes change, and only when the state does).
+  function ambient() {
+    const c = document.getElementById('v6Canvas'); if (!c || !active()) return;
+    const work = typeof atWork === 'function' ? atWork() : [], wait = typeof awaiting === 'function' ? awaiting() : [];
+    for (const p of ['claude', 'codex', 'gemini', 'cursor']) c.toggleAttribute(`data-${p}`, work.some(x => (x.provider || 'claude') === p));
+    const needs = typeof NEEDS === 'object' && typeof ownStatus === 'function' ? wait.some(x => NEEDS.has(ownStatus(x))) : false;
+    c.toggleAttribute('data-need', needs);
+    c.toggleAttribute('data-reply', !needs && wait.length > 0);
+  }
+  setInterval(ambient, 2500);
+  document.addEventListener('designchange', () => setTimeout(ambient, 50));
+  setTimeout(ambient, 1200);
 
   // The sidebar's highlight slides to the page you go to. The sidebar redraws itself on every change, so a fresh
   // highlight is put down where the last one was and moved on from there (ui/v6.css animates the move).
