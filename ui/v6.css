@@ -33,6 +33,8 @@
   --v6-grain: .055; --v6-vignette: rgb(0 0 0 / .4);
 }
 :root.v6:not([data-family])[data-mode="light"] {
+  /* Behind the sheet: the page colour the palettes are tuned on, so the sidebar's faint text stays readable (≥4.5:1). */
+  --v6-base: rgb(var(--c-0a090c));
   --v6-sheet: var(--vellum);
   --v6-edge-hi: rgb(255 255 255 / .9); --v6-sheen: rgb(255 255 255 / .7);
   --v6-spot: color-mix(in srgb, var(--claude, #bc5215) 5%, transparent); --v6-spot-edge: color-mix(in srgb, var(--claude, #bc5215) 40%, transparent);

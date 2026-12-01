@@ -1338,7 +1338,8 @@ module.exports = [
       const box = () => b.eval(`const x = document.getElementById('homeBox'); return { text: x.textContent, share: x.querySelector('[data-hp="share"]')?.checked ?? null, folded: x.querySelector('.hp-connect') ? !x.querySelector('.hp-connect').open : null, buttons: [...x.querySelectorAll('button')].map(k => k.textContent.trim()) }`);
       const press = sel => b.eval(`document.querySelector(${JSON.stringify(sel)}).click(); return 1`);
       let x = await box();
-      t.check('Setup has a Home PC section', await b.eval(`return !!document.querySelector('.setup-toc a[href="#st-home"]')`));
+      // (A link in Setup's contents, or, in the new layout's grouped Setup, the tab its group is under.)
+      t.check('Setup has a Home PC section', await b.eval(`return !!document.querySelector('.setup-toc a[href="#st-home"]') || !!document.querySelector('[data-sg-tab="' + setupGroupOf('st-home') + '"]')`));
       t.check('it starts off: “This is my home PC” unticked, the laptop’s part folded away', x.share === false && x.folded === true && /Nothing here is on until you turn it on/.test(x.text), x);
       await t.shot(b, 'off');
       // On the PC: turning it on asks first, in plain words.
