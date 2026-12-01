@@ -685,3 +685,11 @@
 /* Your projects at the foot of Home: lit cards, rising in. */
 :root.v6:not([data-family]) #atlas > [data-k] { border-radius: var(--v6-r-lg); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); transition: transform var(--v6-dur-m) var(--v6-spring), box-shadow var(--v6-dur-m); }
 :root.v6:not([data-family]) #atlas > [data-k]:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-3), 0 18px 40px -18px rgb(0 0 0 / .6); }
+/* Left alone, the page stays quiet: what moves is drawn by the graphics card (transform and opacity only), so nothing
+   is restyled every frame. What needs you glints as it always has; the line of light under working cards slides
+   across instead of repainting its background; a live assistant's orb breathes in scale. */
+:root.v6:not([data-family]) .gilt-dot { animation: glint 1.6s ease-in-out infinite; }
+:root.v6:not([data-family]) .omen.working::after { left: 0; right: auto; width: 34%; background: linear-gradient(90deg, transparent, var(--working), transparent); background-size: 100% 100%; transform: translateX(-110%); animation: v6-sweep-x 2.6s var(--v6-ease-out) infinite; will-change: transform; }
+:root.v6:not([data-family]) .chat .turn.live .who-n::before { animation: v6-orb-x 1.6s ease-in-out infinite; }
+@keyframes v6-sweep-x { to { transform: translateX(310%); } }
+@keyframes v6-orb-x { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.18); opacity: .82; } }
