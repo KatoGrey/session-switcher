@@ -913,3 +913,7 @@
 /* Home's Recent chats is a preview in the narrow column: the four latest (All recent chats, at its head, has the rest),
    so the column doesn't run far past the other and leave a gap above Your projects. */
 :root.v6:not([data-family]) .v6-side #recentList > .row:nth-child(n+5) { display: none; }
+/* A queued task's details (where, who) in the interface face like everything else around it, not the code face. */
+:root.v6:not([data-family]) .tk-in small { font: 450 12.5px/1.4 var(--f-ui); letter-spacing: 0; color: var(--ash); }
+:root.v6:not([data-family]) :is(.race-h small, .rc-st, .tg-n) { font-family: var(--f-ui); letter-spacing: 0; text-transform: none; }
+:root.v6:not([data-family]) .rc-st { font-weight: 600; font-size: 12px; }
