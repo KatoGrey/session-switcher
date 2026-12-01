@@ -645,6 +645,9 @@ $('setupBody').addEventListener('click', e => {
     // A new theme, or light and dark, fades in over the old look instead of snapping.
     if ((b.dataset.look === 'theme' || b.dataset.look === 'mode') && b.dataset.v !== String(Look.get()[b.dataset.look]) && document.startViewTransition && motionOk()) {
       const root = document.documentElement;
+      // Where it comes from: the new design reveals the new look in a circle from the button you pressed (ui/v6.css).
+      const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : (r => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))(b.getBoundingClientRect());
+      root.style.setProperty('--look-x', `${Math.round(at.x)}px`); root.style.setProperty('--look-y', `${Math.round(at.y)}px`);
       root.classList.add('look-fade');
       const t = document.startViewTransition(change);
       t.ready.catch(() => {});

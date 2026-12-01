@@ -756,3 +756,9 @@
 /* Section headings you can press to fold, and the section bar's buttons: at least 28 pixels tall to aim at. */
 :root.v6:not([data-family]) .sec-h :is(.sec-fold, button) { min-height: 28px; display: inline-flex; align-items: center; }
 :root.v6:not([data-family]) .hj { min-height: 28px; }
+/* A new theme, or light and dark: the new look opens out in a circle from the button you pressed, over the old one
+   (the whole window together, sheet included). */
+:root.v6:not([data-family]).look-fade #page { view-transition-name: none; }
+:root.v6:not([data-family]).look-fade::view-transition-old(root) { animation: none; }
+:root.v6:not([data-family]).look-fade::view-transition-new(root) { animation: v6-reveal .8s var(--v6-ease-out) both; }
+@keyframes v6-reveal { from { clip-path: circle(0 at var(--look-x, 50%) var(--look-y, 50%)); } to { clip-path: circle(150vmax at var(--look-x, 50%) var(--look-y, 50%)); } }
