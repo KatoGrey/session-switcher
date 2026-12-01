@@ -2336,7 +2336,9 @@ module.exports = [
       // Setup → This PC and connections, near Health.
       await b.eval(`await openSetup(); return 1`); await sleep(900);
       const sec = await b.eval(`const box = document.getElementById('placesBox'); const health = document.getElementById('st-health'); return box && { afterHealth: health.nextElementSibling?.id === 'st-places', toc: [...document.querySelectorAll('.setup-toc a')].map(a => a.getAttribute('href')).indexOf('#st-places'), rows: [...box.querySelectorAll(':scope > li.check b')].map(x => x.firstChild.textContent), more: box.querySelector('.places-more summary')?.textContent, folded: [...box.querySelectorAll('.places-more li.check b')].map(x => x.firstChild.textContent), places: [...box.querySelectorAll('[data-place]')].map(x => x.dataset.place), named: [...box.querySelectorAll('[data-place]')].every(x => (x.getAttribute('aria-label') || '').length > 4), text: box.textContent.replace(/\\s+/g, ' ') }`);
-      t.check('Setup lists This PC and connections right after Health, and its quick link is second', !!sec && sec.afterHealth && sec.toc === 1, sec);
+      // (The new layout's grouped Setup has tabs instead of the quick links: there, a tab for its group.)
+      const grouped = await b.eval(`return typeof setupGrouped === 'function' && setupGrouped() && !!document.querySelector('[data-sg-tab="' + setupGroupOf('st-places') + '"]')`);
+      t.check('Setup lists This PC and connections right after Health, and its quick link is second', !!sec && sec.afterHealth && (sec.toc === 1 || grouped), sec);
       t.check('one line per check, the ones to fix first, the set-up ones folded', !!sec && JSON.stringify(sec.rows) === JSON.stringify(['GitHub', 'Linear', 'This PC', 'Long file paths', '1Password (AWS and feedback saves)', 'Turbo remote cache']) && /2 more are set up/.test(sec.more) && JSON.stringify(sec.folded) === JSON.stringify(['Git hooks', 'Worktrees']), sec);
       t.check('each says its state and has a named button to its place', !!sec && sec.named && ['github', 'linear', 'pc', 'pc:longpaths', 'pc:onepass', 'pc:turbo', 'pc:hooks', 'pc:worktrees'].every(p => sec.places.includes(p)) && /Not signed in/.test(sec.text) && /Not connected/.test(sec.text) && /C:\\Latitude: 2 things to fix/.test(sec.text), sec);
       await b.eval(`document.getElementById('st-places').scrollIntoView(); return 1`); await sleep(200);
@@ -2359,6 +2361,8 @@ module.exports = [
       t.check('1Password’s button goes to This PC on Your work, the row lit and its button focused', at.view === 'work' && !at.setup && at.open && at.lit && at.focus === 'onepass', at);
       // GitHub's (in the section): Connections, at GitHub, there at once.
       await b.eval(`await openSetup(); return 1`); await sleep(700);
+      // (In the new layout's grouped Setup, its group's tab first, as a person would.)
+      await b.eval(`if (typeof setupGrouped === 'function' && setupGrouped()) setupShowSection('st-places'); return 1`); await sleep(300);
       await b.clickOn('#placesBox [data-place="github"]'); await sleep(600);
       at = await b.eval(`return { open: !!document.getElementById('connDlg')?.open, setup: document.getElementById('setup').open, gh: !!document.getElementById('cnGitHub'), lit: __lit.includes('cnGitHub'), text: document.getElementById('cnGitHub')?.textContent || '' }`);
       t.check('GitHub’s button opens Connections, GitHub’s row there at once and lit', at.open && !at.setup && at.gh && at.lit && /Sign in to GitHub/.test(at.text), at);
@@ -2437,9 +2441,11 @@ module.exports = [
       // Focus mode: Ctrl+\ leaves just the conversation, and brings the rest back.
       await b.eval(`document.activeElement && document.activeElement.blur(); return 1`);
       await b.key('\\', 'Backslash', 220, 2); await sleep(300);
-      const f1 = await b.eval(`return { rail: getComputedStyle(document.getElementById('cRail')).display, ledger: getComputedStyle(document.getElementById('cLedger')).display }`);
+      // (The list beside the chat: the chat window's own, or in the new design the sidebar, which stays beside a chat.)
+      const side = `(typeof V6 === 'object' && V6.active() ? document.getElementById('nav') : document.getElementById('cRail'))`;
+      const f1 = await b.eval(`return { rail: getComputedStyle(${side}).display, ledger: getComputedStyle(document.getElementById('cLedger')).display }`);
       await b.key('\\', 'Backslash', 220, 2); await sleep(300);
-      const f2 = await b.eval(`return getComputedStyle(document.getElementById('cRail')).display`);
+      const f2 = await b.eval(`return getComputedStyle(${side}).display`);
       t.check('Ctrl+\\ is focus mode: just the conversation, then everything back', f1.rail === 'none' && f1.ledger === 'none' && f2 !== 'none', { f1, f2 });
 
       const offline = await t.open({ respond: p => p === '/api/activity' ? { status: 503, body: { error: 'Activity unavailable' } } : null });

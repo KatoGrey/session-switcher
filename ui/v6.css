@@ -209,6 +209,8 @@
   :root.v6:not([data-family]) body.nav-collapsed #setupBtn { left: 15px; }
   /* A chat in focus mode takes the whole window: the rail steps aside too. */
   :root.v6:not([data-family]) body.chat-open.chat-focus .bar > * { display: none; }
+  :root.v6:not([data-family]) body.chat-open.chat-focus .nav { display: none; }
+  :root.v6:not([data-family]) body.chat-open.chat-focus:not(.pane):not(.solo) .chat { left: 8px; }
 }
 
 /* ═══════════════════════════════════════ Stage 3: Home ═══════════════════════════════════════════════════════
