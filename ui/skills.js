@@ -72,6 +72,8 @@ const Skills = (() => {
   function spark(daysArr, w = 64, h = 18) {
     const d = daysArr && daysArr.length ? daysArr : Array(30).fill(0), max = Math.max(1, ...d);
     const pts = d.map((v, i) => `${(i / (d.length - 1) * w).toFixed(1)},${(h - 2 - v / max * (h - 4)).toFixed(1)}`).join(' ');
+    // A big one (the details' Used) is a soft filled area across the whole width; a row's is just its line.
+    if (h >= 30) return `<svg class="sk-spark big" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polygon class="sk-area" points="0,${h} ${pts} ${w},${h}"/><polyline points="${pts}" pathLength="100"/></svg>`;
     return `<svg class="sk-spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><polyline points="${pts}" pathLength="100"/></svg>`;
   }
   function toggle(s, w) {
