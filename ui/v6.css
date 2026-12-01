@@ -828,3 +828,6 @@
 :root.v6:not([data-family]) dialog textarea { padding: 12px 14px; line-height: 1.5; }
 :root.v6:not([data-family]) dialog input:is([type="text"], [type="search"], :not([type])) { padding-left: 14px; padding-right: 14px; }
 :root.v6:not([data-family]) .sk-md { padding: 14px 16px; }
+/* Neighbours with breathing room: the chat header's icons, and the message box's assistant chips. */
+:root.v6:not([data-family]) .chat .c-icons { gap: 4px; }
+:root.v6:not([data-family]) .chat .c-crew { gap: 6px; }

@@ -73,6 +73,36 @@ function roomInside() {
   }
   return out;
 }
+// Boxes that crowd each other (the same suite): chips, buttons or cards with less than a few pixels between them.
+function crowded() {
+  const out = [];
+  const dl = [...document.querySelectorAll('dialog[open]')];
+  const pal = document.getElementById('palette');
+  const scope = dl.length ? dl[dl.length - 1] : pal && !pal.hidden ? pal : document.body;
+  const px = v => parseFloat(v) || 0;
+  const name = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
+  const surface = el => {
+    const s = getComputedStyle(el);
+    if (s.display === 'none' || s.visibility === 'hidden') return false;
+    const bw = Math.min(px(s.borderLeftWidth), px(s.borderRightWidth));
+    const ring = /inset|0px 0px 0px 1px/.test(s.boxShadow) && s.boxShadow !== 'none';
+    const bg = (s.backgroundColor !== 'rgba(0, 0, 0, 0)' && s.backgroundColor !== 'transparent') || s.backgroundImage !== 'none';
+    return (bw > 0 && s.borderStyle !== 'none') || ring || (bg && px(s.borderTopLeftRadius) >= 4);
+  };
+  for (const box of scope.querySelectorAll('*')) {
+    const kids = [...box.children].filter(k => { const r = k.getBoundingClientRect(); return r.width > 10 && r.height > 10 && surface(k); });
+    if (kids.length < 2) continue;
+    for (let i = 1; i < kids.length; i++) {
+      const a = kids[i - 1].getBoundingClientRect(), b = kids[i].getBoundingClientRect();
+      const sameRow = Math.abs(a.top - b.top) < Math.min(a.height, b.height) / 2;
+      const gap = sameRow ? b.left - a.right : b.top - a.bottom;
+      // Touching on purpose (a segmented control, a table's rows) shares an edge at 0 or overlaps by its border.
+      if (gap > -1.5 && gap < 0.5) continue;
+      if (gap >= 0.5 && gap < 4) out.push({ where: name(box), a: name(kids[i - 1]), b: name(kids[i]), gap: Math.round(gap * 10) / 10, dir: sameRow ? 'side by side' : 'stacked', text: (kids[i].textContent || '').trim().slice(0, 30) });
+    }
+  }
+  return out;
+}
 module.exports = [
   {
     name: 'new design',
@@ -292,14 +322,16 @@ module.exports = [
         ['New chat', `openNewChat()`, `document.querySelector('dialog[open]')?.close()`],
         ['Ctrl+K', `openPalette()`, `closePalette()`],
       ];
-      const tight = [];
+      const tight = [], crowd = [];
       for (const [where, open, close] of places) {
         await b.eval(`${open}; return 1`); await sleep(1300);
         const found = await b.eval(`return (${roomInside.toString()})()`);
+        for (const c of await b.eval(`return (${crowded.toString()})()`)) if (!/^(code|i)(\.|$)|petal/.test(c.a)) crowd.push(`${where}: ${c.a} and ${c.b}, ${c.gap}px apart (${c.dir})`);
         for (const f of found) if (!/^(code|kbd|pre)\b|\.kbd\b|div\.code\b|\bwp-hero\b/.test(f.el)) tight.push(`${where}: ${f.el} (${f.bad}) "${f.text}"`);
         if (close) { await b.eval(`${close}; return 1`); await sleep(300); }
       }
       t.check('no text runs up against the edge of its box', !tight.length, tight.slice(0, 8));
+      t.check('and no boxes crowd each other (at least 4 pixels apart)', !crowd.length, crowd.slice(0, 8));
       await b.eval(`V6.set(false); return 1`);
     },
   },
