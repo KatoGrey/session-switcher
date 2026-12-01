@@ -576,7 +576,7 @@
 :root.v6:not([data-family]) body.motion dialog, :root.v6:not([data-family]) body.motion dialog::backdrop { transition-duration: .26s; transition-timing-function: var(--v6-ease-out); }
 :root.v6:not([data-family]) body.motion dialog:not([open]) { transform: translateY(10px) scale(.97); transition-duration: .16s; }
 @starting-style { :root.v6:not([data-family]) body.motion dialog[open] { opacity: 0; transform: translateY(10px) scale(.97); } }
-:root.v6:not([data-family]) dialog h3 { font: 720 20px/1.25 var(--f-ui); letter-spacing: -.02em; }
+:root.v6:not([data-family]) dialog h3:not(.md h3) { font: 720 20px/1.25 var(--f-ui); letter-spacing: -.02em; }
 :root.v6:not([data-family]) dialog .setup-head { padding: 18px 22px 14px; border-bottom-color: var(--v6-line); }
 :root.v6:not([data-family]) dialog .setup-head .icon { border-radius: 9px; }
 :root.v6:not([data-family]) dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) { border-radius: 9px; border-color: var(--v6-line-2); transition: border-color var(--v6-dur-s), box-shadow var(--v6-dur-s); }
@@ -704,7 +704,7 @@
 :root.v6:not([data-family]) .hero h1 { font-size: 44px; line-height: 1.04; }
 :root.v6:not([data-family]) :is(.f-head h1, .wk-header h1, .sk-hd h1) { font-size: 40px; line-height: 1.06; }
 :root.v6:not([data-family]) .wp-hero h1 { font-size: 42px; }
-:root.v6:not([data-family]) dialog h3 { font-family: var(--v6-display); font-weight: 620; font-size: 22px; letter-spacing: -.02em; }
+:root.v6:not([data-family]) dialog h3:not(.md h3) { font-family: var(--v6-display); font-weight: 620; font-size: 22px; letter-spacing: -.02em; }
 /* The headline's gradient sits on the words; its state word keeps its own colour. */
 :root.v6:not([data-family]) .hero h1 .h-word { font-style: italic; font-weight: 600; letter-spacing: -.01em; padding-right: .04em;
   -webkit-text-fill-color: currentColor; color: var(--parch); background: none; }
@@ -932,28 +932,28 @@
    Drawn in the theme's ink instead of the system's grey squares: an empty rounded square (a circle for a choice of
    one), filled with ink and a cut-out tick when on. The same in every dialog and page. Checkboxes hidden on purpose
    (a card that is itself the choice) are left as they are. Each keeps its own place and spacing. */
-:root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input) {
+:root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input) {
   appearance: none; -webkit-appearance: none; box-sizing: border-box; width: 16px; height: 16px; min-width: 16px; padding: 0; flex: none;
   display: inline-grid; place-content: center; vertical-align: -3px; cursor: pointer;
   border: 1.5px solid color-mix(in srgb, var(--parch) 36%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--abyss) 55%, transparent);
   transition: background-color var(--v6-dur-s), border-color var(--v6-dur-s), box-shadow var(--v6-dur-s); }
-:root.v6:not([data-family]) input[type="radio"]:not(.np-opt input, .sp-kind input, .rc-mode input) { border-radius: 50%; }
-:root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input):hover,
-:root.v6:not([data-family]) label:hover > input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input) { border-color: color-mix(in srgb, var(--parch) 62%, transparent); }
+:root.v6:not([data-family]) input[type="radio"]:not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input) { border-radius: 50%; }
+:root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input):hover,
+:root.v6:not([data-family]) label:hover > input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input) { border-color: color-mix(in srgb, var(--parch) 62%, transparent); }
 /* On: ink, with the tick cut out of it (it shows the surface behind, so it's right in light and dark). */
-:root.v6:not([data-family]) input[type="checkbox"]:checked:not(.np-opt input, .sp-kind input, .rc-mode input) { background: var(--parch); border-color: var(--parch); }
-:root.v6:not([data-family]) input[type="checkbox"]:not(.np-opt input, .sp-kind input, .rc-mode input)::before { content: ''; width: 10px; height: 10px; background: var(--abyss); transform: scale(0); transition: transform var(--v6-dur-s) var(--v6-spring);
+:root.v6:not([data-family]) input[type="checkbox"]:checked:not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input) { background: var(--parch); border-color: var(--parch); }
+:root.v6:not([data-family]) input[type="checkbox"]:not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input)::before { content: ''; width: 10px; height: 10px; background: var(--abyss); transform: scale(0); transition: transform var(--v6-dur-s) var(--v6-spring);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.6 5.3 4 7.6l4.4-5' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.6 5.3 4 7.6l4.4-5' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
-:root.v6:not([data-family]) input[type="checkbox"]:checked:not(.np-opt input, .sp-kind input, .rc-mode input)::before { transform: scale(1); }
-:root.v6:not([data-family]) input[type="checkbox"]:indeterminate:not(.np-opt input, .sp-kind input, .rc-mode input) { background: var(--parch); border-color: var(--parch); }
-:root.v6:not([data-family]) input[type="checkbox"]:indeterminate:not(.np-opt input, .sp-kind input, .rc-mode input)::before { -webkit-mask: none; mask: none; width: 8px; height: 2px; border-radius: 1px; transform: none; }
-:root.v6:not([data-family]) input[type="radio"]:checked:not(.np-opt input, .sp-kind input, .rc-mode input) { border-color: var(--parch); }
-:root.v6:not([data-family]) input[type="radio"]:not(.np-opt input, .sp-kind input, .rc-mode input)::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--parch); transform: scale(0); transition: transform var(--v6-dur-s) var(--v6-spring); }
-:root.v6:not([data-family]) input[type="radio"]:checked:not(.np-opt input, .sp-kind input, .rc-mode input)::before { transform: scale(1); }
-:root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input):focus-visible { outline: 2px solid color-mix(in srgb, var(--focus) 80%, transparent); outline-offset: 2px; }
-:root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input):disabled { opacity: .4; cursor: default; }
-@media (pointer: coarse) { :root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input) { width: 20px; height: 20px; min-width: 20px; } }
+:root.v6:not([data-family]) input[type="checkbox"]:checked:not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input)::before { transform: scale(1); }
+:root.v6:not([data-family]) input[type="checkbox"]:indeterminate:not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input) { background: var(--parch); border-color: var(--parch); }
+:root.v6:not([data-family]) input[type="checkbox"]:indeterminate:not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input)::before { -webkit-mask: none; mask: none; width: 8px; height: 2px; border-radius: 1px; transform: none; }
+:root.v6:not([data-family]) input[type="radio"]:checked:not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input) { border-color: var(--parch); }
+:root.v6:not([data-family]) input[type="radio"]:not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input)::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--parch); transform: scale(0); transition: transform var(--v6-dur-s) var(--v6-spring); }
+:root.v6:not([data-family]) input[type="radio"]:checked:not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input)::before { transform: scale(1); }
+:root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input):focus-visible { outline: 2px solid color-mix(in srgb, var(--focus) 80%, transparent); outline-offset: 2px; }
+:root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input):disabled { opacity: .4; cursor: default; }
+@media (pointer: coarse) { :root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input) { width: 20px; height: 20px; min-width: 20px; } }
 
 /* Connections: a sign-in's details (its scopes, "your own key") in the interface face; the tools' note the size of the
    rest of the dialog. Dialog introductions are one size everywhere. */
@@ -982,3 +982,19 @@
 :root.v6:not([data-family]) dialog.keys-dlg { padding: 0; }
 :root.v6:not([data-family]) .keys-body dd { font: 450 13.5px/1.5 var(--f-ui); }
 :root.v6:not([data-family]) .keys-body dl { grid-template-columns: 130px minmax(0, 1fr); }
+/* Playtest (and every form made of the same parts): section labels in sentence case; a row of chips is a choice of
+   pills, the chosen one filled, without a radio dot inside it (the radio stays for the keyboard and screen readers). */
+:root.v6:not([data-family]) :is(.lt-h, .lt-k) { font: 650 12.5px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--parch-2); }
+:root.v6:not([data-family]) .lt-chip { position: relative; padding: 6px 13px; border: 1px solid var(--v6-line-2); border-radius: 999px; font: 560 13px/1.2 var(--f-ui); color: var(--ash); background: transparent; transition: background-color var(--v6-dur-s), border-color var(--v6-dur-s), color var(--v6-dur-s); }
+:root.v6:not([data-family]) .lt-chip:hover { color: var(--parch-2); border-color: var(--v6-line-3); }
+:root.v6:not([data-family]) .lt-chip:has(:checked) { background: var(--vellum-3); border-color: color-mix(in srgb, var(--parch) 30%, transparent); color: var(--parch); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+:root.v6:not([data-family]) .lt-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+:root.v6:not([data-family]) .lt-chip:has(:focus-visible) { outline: 2px solid color-mix(in srgb, var(--focus) 75%, transparent); outline-offset: 2px; }
+:root.v6:not([data-family]) .pt-specs { border-color: var(--v6-line-2); border-radius: var(--v6-r-lg); }
+/* The document viewer: its file line (kind, size, when it changed) in sentence case; its tools in one tidy row with
+   room between groups rather than wrapping a last button onto a line of its own. */
+:root.v6:not([data-family]) dialog .eyebrow { font: 600 12px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash); }
+:root.v6:not([data-family]) .v-act { gap: 4px; }
+:root.v6:not([data-family]) .v-act .btn { padding-left: 10px; padding-right: 10px; }
+:root.v6:not([data-family]) dialog .eyebrow::first-letter { text-transform: uppercase; }
+@media (min-width:1200px) { :root.v6:not([data-family]) dialog.viewer { width: min(1080px, calc(calc(100vw / var(--look-ui, 1)) - 64px)); } }
