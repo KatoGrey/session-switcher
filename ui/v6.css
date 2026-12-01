@@ -849,3 +849,10 @@
 :root.v6:not([data-family]) .v6-peek .vp-say { margin: 8px 0 0; font: 450 13px/1.5 var(--f-ui); color: var(--parch-2); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 :root.v6:not([data-family]) .v6-peek .vp-act { display: flex; justify-content: flex-end; margin-top: 10px; }
 :root.v6:not([data-family]) .v6-peek .vp-cmd { font: 500 12.5px/1.5 var(--f-mono); color: var(--parch); padding: 8px 10px; border-radius: 9px; background: var(--vellum); box-shadow: inset 0 0 0 1px var(--v6-line-2); }
+/* The Companion's page fits the sheet it sits on (it was sized to the whole window, so its foot was cut off), with
+   the new design's heading in its empty state. */
+@media (min-width:981px) { :root.v6:not([data-family]) .aide-page { height: 100%; min-height: 0; } }
+:root.v6:not([data-family]) .ai-empty h2 { font: 620 30px/1.15 var(--v6-display); letter-spacing: -.025em; }
+:root.v6:not([data-family]) .ai-empty .ai-note { font: 450 13.5px/1.55 var(--f-ui); color: var(--ash); }
+:root.v6:not([data-family]) .ai-side { background: transparent; border-right-color: var(--v6-line); }
+:root.v6:not([data-family]) .ai-foot { border-top-color: var(--v6-line); }

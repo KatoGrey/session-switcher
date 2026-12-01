@@ -212,7 +212,7 @@ const Skills = (() => {
     const cats = d ? (d.categories || []).map(c => (typeof c === 'string' ? { id: c, label: c, query: c } : c)) : [];
     const top = `<section class="sk-disc-hero"><label class="sk-bigfind"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <input id="skFind" type="search" placeholder="Find a skill…" value="${esc(st.searchQ)}" aria-label="Find a skill on skills.sh and GitHub"${d && d.offline ? ' disabled title="You’re offline: search comes back when you are."' : ''}>${st.searching ? '<span class="sk-spin" aria-label="Searching"></span>' : ''}</label>
-      <div class="sk-ex">${examples.map(x => `<button type="button" class="sk-chip" data-sk-ex="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+      ${cats.length ? '' : `<div class="sk-ex">${examples.map(x => `<button type="button" class="sk-chip" data-sk-ex="${esc(x)}">${esc(x)}</button>`).join('')}</div>`}
       ${cats.length ? `<div class="sk-cats" role="group" aria-label="Categories">${cats.map(c => `<button type="button" class="sk-cat" data-sk-ex="${esc(c.query || c.label)}">${esc(c.label)}</button>`).join('')}</div>` : ''}
       ${d && d.limited ? `<p class="sk-hint">${esc(d.hint || 'GitHub’s search limit was reached. Sign in to GitHub in Connections for more searches.')}</p>` : ''}${d && d.offline ? '<p class="sk-hint">You’re offline. These Picks come from the copy kept in the app; search comes back when you’re online.</p>' : ''}</section>`;
     if (!d) return `${top}<div class="sk-loading" aria-busy="true"><span></span><span></span><span></span></div>`;

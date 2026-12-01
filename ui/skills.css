@@ -273,3 +273,6 @@ body:not(.motion) :is(.sk, .sk-drawer, .sk-review) *, body:not(.motion) :is(.sk-
 .sk-diff .a { display: block; background: color-mix(in srgb, var(--ok, var(--cursor)) 12%, transparent); }
 .sk-diff .d { display: block; background: color-mix(in srgb, var(--error, #f0729e) 12%, transparent); }
 .sk-diff .h { display: block; color: var(--ash-2); }
+
+/* A card's footer sits at its foot, so the footers of a row of cards line up whatever the length of their words. */
+.sk-card { grid-template-rows: auto 1fr auto; align-content: stretch; }
