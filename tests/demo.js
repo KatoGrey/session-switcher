@@ -416,6 +416,8 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
       const sub = require('../lib/subagents'), v = subagentsSaved || subagentsStore().get();
       return { body: { ...v, models: sub.MODELS.map(m => ({ value: m, label: sub.MODEL_LABEL[m] })), efforts: sub.EFFORTS, starters: sub.STARTERS } };
     }
+    // Routines: none yet, with the real starter templates (lib/routines.js), as on a fresh install.
+    if (p === '/api/routines' && method === 'GET') return { body: { routines: [], templates: require('../lib/routines').TEMPLATES, secrets: {}, now: Date.now() } };
     if (p === '/api/chat/review') { return { body: { id: `rv${++reviews}`, what: 'your uncommitted changes', base: body.base || null } }; }
     // Restart, pretended: "now" says it's restarting; "idle" waits on one chat; "cancel" calls it off.
     if (p === '/api/restart') return { body: body.when === 'now' ? { pending: false, restarting: true } : body.when === 'idle' ? { pending: true, waitingOn: 1, since: NOW } : { pending: false } };

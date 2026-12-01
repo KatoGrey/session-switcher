@@ -548,3 +548,6 @@ html[data-mode="light"] .wk-sig.warn{color:var(--parch-2)}
 .wk-thread .wk-md{font-size:12.5px;line-height:1.65;color:var(--parch-2);margin:4px 0 6px}
 .wk-filter-n{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;margin-left:3px;border-radius:8px;background:rgb(var(--c-d9bf74) / .18);color:var(--gilt);font:600 11px/1 var(--f-mono)}
 .wk-group-dot[data-kind="chat-asks"]{background:var(--gilt)}.wk-group-dot[data-kind="chat-working"]{background:var(--violet)}
+
+/* These labels are written in sentence case; the classic look shows them in capitals. */
+.wk-eyebrow,.wk-inspector-top>span:first-child,.wk-quick-tools h3{text-transform:uppercase}

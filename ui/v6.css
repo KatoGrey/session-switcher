@@ -454,3 +454,140 @@
   :root.v6:not([data-family]) .wp-body .row:is(:hover, :focus-within) .r-go { opacity: 1; background: var(--v6-hover); border-color: var(--v6-line-2); }
 }
 @keyframes v6-kb { to { transform: scale(1.05) translate(-.8%, .5%); } }
+
+/* ═══════════════════════════════════════ Stage 5b: Your work ═════════════════════════════════════════════════
+   Issues and pull requests in the new design: the title set like a project's, connections as pills, the run-with
+   defaults on one quiet card, sign-in prompts as calm notes, the four counts as lit tiles you can press, tabs that
+   match a project's, and the side panel as a card. Same elements, same actions. */
+:root.v6:not([data-family]) .wk-workspace { animation: v6-rise .45s var(--v6-ease-out) both; }
+:root.v6:not([data-family]) .wk-eyebrow { font: 650 12px/1.3 var(--f-ui); letter-spacing: .01em; text-transform: none; color: var(--parch-2); }
+:root.v6:not([data-family]) .wk-header h1 { font: 760 36px/1.08 var(--f-ui); letter-spacing: -.035em; }
+:root.v6:not([data-family]) .wk-subtitle { font: 450 13.5px/1.5 var(--f-ui); color: var(--ash); }
+:root.v6:not([data-family]) .wk-header-actions .btn { border-radius: var(--v6-r); }
+/* Connections as pills */
+:root.v6:not([data-family]) .wk-identities { gap: 8px; font-size: 12.5px; margin-bottom: 14px; }
+:root.v6:not([data-family]) .wk-identity { padding: 5px 11px 5px 9px; border-radius: 999px; border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+:root.v6:not([data-family]) .wk-identity i { width: 7px; height: 7px; }
+:root.v6:not([data-family]) .wk-identity i.connected { box-shadow: 0 0 0 3px color-mix(in srgb, var(--wk-green) 22%, transparent); }
+:root.v6:not([data-family]) .wk-manage { font-size: 12.5px; margin-left: 4px; transition: color var(--v6-dur-s); }
+/* Run-with defaults on one card */
+:root.v6:not([data-family]) .wk-runwith { margin: 0 0 18px; padding: 10px 14px; gap: 8px 16px; border: 0; border-radius: var(--v6-r-lg); background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 94%, white 6%), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2); font-size: 12.5px; }
+:root.v6:not([data-family])[data-mode="light"] .wk-runwith { background: var(--vellum); }
+:root.v6:not([data-family]) .wk-run-label { font: 650 12.5px/1 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--parch-2); }
+:root.v6:not([data-family]) .wk-run-who { font-weight: 600; }
+:root.v6:not([data-family]) .wk-run select { border-radius: 8px; border-color: var(--v6-line-2); background-color: var(--vellum-2); padding: 5px 9px; font-size: 12px; transition: border-color var(--v6-dur-s); }
+:root.v6:not([data-family]) .wk-run select:hover { border-color: var(--v6-line-3); }
+:root.v6:not([data-family]) .wk-run-note { font-size: 12px; }
+/* Sign-in prompts as calm notes, with a gold dot instead of a gold frame */
+:root.v6:not([data-family]) .wk-setup { position: relative; margin-bottom: 12px; padding: 14px 16px 14px 34px; border: 0; border-radius: var(--v6-r-lg); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2); color: var(--parch-2); font-size: 13px; line-height: 1.55; }
+:root.v6:not([data-family]) .wk-setup::before { content: ""; position: absolute; left: 16px; top: 21px; width: 7px; height: 7px; border-radius: 50%; background: var(--gilt, #d9bf74); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gilt, #d9bf74) 20%, transparent); }
+:root.v6:not([data-family]) .wk-setup p { margin: 0 0 10px; }
+:root.v6:not([data-family]) .wk-setup b { color: var(--parch); }
+:root.v6:not([data-family]) .wk-setup .mcp-paste-row input { border-radius: 8px; }
+/* The four counts as lit tiles */
+:root.v6:not([data-family]) .wk-overview { gap: 10px; border: 0; background: none; margin: 18px 0 16px; }
+:root.v6:not([data-family]) .wk-metric { border: 0; border-radius: var(--v6-r-lg); padding: 16px 18px; background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 93%, white 7%), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow);
+  transition: transform var(--v6-dur-m) var(--v6-spring), box-shadow var(--v6-dur-m), background-color var(--v6-dur-s); }
+:root.v6:not([data-family])[data-mode="light"] .wk-metric { background: var(--vellum); }
+:root.v6:not([data-family]) .wk-metric:hover { transform: translateY(-2px); background-color: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-3), var(--v6-shadow); }
+:root.v6:not([data-family]) .wk-metric:active { transform: translateY(0) scale(.99); }
+:root.v6:not([data-family]) .wk-metric strong { font: 720 32px/1 var(--f-ui); letter-spacing: -.04em; }
+:root.v6:not([data-family]) .wk-metric>span { font: 620 12.5px/1.3 var(--f-ui); }
+:root.v6:not([data-family]) .wk-metric small { font-size: 12px; }
+:root.v6:not([data-family]) .wk-metric::after { left: 18px; right: 18px; bottom: 0; border-radius: 2px; }
+:root.v6:not([data-family]) .wk-metric.focus { background: linear-gradient(180deg, color-mix(in srgb, var(--ember) 9%, var(--vellum)), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px color-mix(in srgb, var(--ember) 32%, transparent), 0 14px 34px -22px var(--ember); }
+/* Tabs like a project's, tools as pills */
+:root.v6:not([data-family]) .wk-toolbar { border-bottom-color: var(--v6-line); }
+:root.v6:not([data-family]) .wk-filters { gap: 20px; }
+:root.v6:not([data-family]) .wk-filters button { font: 600 13.5px/1 var(--f-ui); letter-spacing: -.005em; padding: 14px 1px 13px; border-radius: 0; background: none; box-shadow: none; transition: color var(--v6-dur-s); }
+:root.v6:not([data-family]) .wk-filters button:hover { color: var(--parch-2); }
+:root.v6:not([data-family]) .wk-filters button[aria-pressed="true"] { color: var(--parch); background: none; box-shadow: none; }
+:root.v6:not([data-family]) .wk-tools select, :root.v6:not([data-family]) .wk-search { border-radius: 10px; border-color: var(--v6-line-2); background-color: var(--vellum); }
+:root.v6:not([data-family]) .wk-search input { font-size: 12.5px; }
+:root.v6:not([data-family]) .wk-layout { border-radius: 10px; overflow: hidden; }
+/* The side panel as a card */
+:root.v6:not([data-family]) .wk-inspector { border: 0; border-radius: var(--v6-r-lg); background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 94%, white 6%), var(--vellum) 90px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); top: 18px; }
+:root.v6:not([data-family])[data-mode="light"] .wk-inspector { background: var(--vellum); }
+:root.v6:not([data-family]) .wk-inspector-top>span:first-child { text-transform: none; }
+:root.v6:not([data-family]) .wk-inspector-top { font: 650 12.5px/1.5 var(--f-ui); letter-spacing: 0; text-transform: none; border-bottom-color: var(--v6-line); }
+:root.v6:not([data-family]) .wk-inspector-empty h2 { font: 700 18px/1.35 var(--f-ui); letter-spacing: -.02em; }
+:root.v6:not([data-family]) .wk-inspector-empty p { font-size: 13px; line-height: 1.6; }
+:root.v6:not([data-family]) .wk-quick-tools { border-top-color: var(--v6-line); }
+:root.v6:not([data-family]) .wk-quick-tools h3 { font: 650 12.5px/1.5 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--parch-2); }
+:root.v6:not([data-family]) .wk-no-results h3 { font: 700 19px/1.4 var(--f-ui); letter-spacing: -.02em; }
+:root.v6:not([data-family]) .wk-no-results p { font-size: 13px; }
+:root.v6:not([data-family]) .wk-footer { border-top-color: var(--v6-line); font-size: 12px; }
+
+/* ═══════════════════════════════════════ Stage 5c: the shared page parts ═════════════════════════════════════
+   What Recent chats, Routines, Subagents, Connections and the rest have in common: the page title, the filter
+   segment, a list of chats as one lit card, notes, and Routines' starter cards. */
+:root.v6:not([data-family]) #page > .f-head, :root.v6:not([data-family]) #page .f-head { align-items: flex-end; gap: 12px 24px; animation: v6-rise .45s var(--v6-ease-out) both; }
+:root.v6:not([data-family]) .f-head .eyebrow { font: 650 12px/1.3 var(--f-ui); letter-spacing: .01em; text-transform: none; color: var(--parch-2); }
+:root.v6:not([data-family]) .f-head h1 { font: 760 36px/1.08 var(--f-ui); letter-spacing: -.035em; margin: 6px 0 0; }
+:root.v6:not([data-family]) .f-meta { margin-top: 8px; font: 450 13.5px/1.55 var(--f-ui); font-style: normal; color: var(--ash); max-width: 78ch; }
+:root.v6:not([data-family]) .f-act { display: flex; gap: 8px; }
+:root.v6:not([data-family]) .f-act .btn { border-radius: var(--v6-r); }
+:root.v6:not([data-family]) .f-head + .rows, :root.v6:not([data-family]) .f-head + .sec-gap { margin-top: 22px; }
+/* The filter segment, anywhere */
+:root.v6:not([data-family]) #page .provseg { border-radius: 10px; padding: 3px; border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: none; }
+:root.v6:not([data-family]) #page .provseg button { border-radius: 7px; font: 600 12.5px var(--f-ui); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
+:root.v6:not([data-family]) #page .provseg button.on, :root.v6:not([data-family]) #page .provseg button[aria-pressed="true"] { background: var(--vellum-3); color: var(--parch); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .25); }
+/* A list of chats: one lit card, calm rows, the Open button waiting for the pointer */
+:root.v6:not([data-family]) #page ul.rows { border: 0; border-radius: var(--v6-r-lg); background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 94%, white 6%), var(--vellum) 72px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); overflow: hidden; animation: v6-rise .5s var(--v6-ease-out) .05s both; }
+:root.v6:not([data-family])[data-mode="light"] #page ul.rows { background: var(--vellum); }
+:root.v6:not([data-family]) #page ul.rows > .row { border: 0; border-top: 1px solid var(--v6-line); border-radius: 0; padding: 12px 16px; transition: background-color var(--v6-dur-s); }
+:root.v6:not([data-family]) #page ul.rows > .row:first-child { border-top: 0; }
+:root.v6:not([data-family]) #page ul.rows > .row:hover { background: var(--v6-hover); }
+:root.v6:not([data-family]) #page ul.rows .r-title { font: 620 15px/1.35 var(--f-ui); letter-spacing: -.006em; }
+:root.v6:not([data-family]) #page ul.rows :is(.r-ago, .r-as, .r-date) { font-size: 12px; color: var(--ash-2); }
+:root.v6:not([data-family]) #page ul.rows .r-chip { font: 550 12.5px var(--f-ui); }
+:root.v6:not([data-family]) #page ul.rows .r-go .btn { opacity: .55; background: transparent; border-color: transparent; box-shadow: none; transition: opacity var(--v6-dur-s), background-color var(--v6-dur-s); }
+:root.v6:not([data-family]) #page ul.rows .row:is(:hover, :focus-within) .r-go .btn { opacity: 1; background: var(--v6-hover); border-color: var(--v6-line-2); }
+:root.v6:not([data-family]) #page ul.rows .r-go .btn.prime { opacity: 1; }
+/* Notes */
+:root.v6:not([data-family]) #page .note { border: 0; border-radius: var(--v6-r-lg); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line); color: var(--ash); font: 450 13px/1.6 var(--f-ui); padding: 12px 16px; }
+:root.v6:not([data-family]) #page .empty-line { font: 450 14px/1.6 var(--f-ui); color: var(--parch-2); }
+/* Routines: starter cards */
+:root.v6:not([data-family]) .rt-tpls { gap: 10px; margin-top: 14px; }
+:root.v6:not([data-family]) .rt-tpl { gap: 8px; padding: 16px 18px; border: 0; border-radius: var(--v6-r-lg); background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 93%, white 7%), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow);
+  transition: transform var(--v6-dur-m) var(--v6-spring), box-shadow var(--v6-dur-m); animation: v6-rise .5s var(--v6-ease-out) both; }
+:root.v6:not([data-family]) .rt-tpl:nth-child(2) { animation-delay: .04s; } :root.v6:not([data-family]) .rt-tpl:nth-child(3) { animation-delay: .08s; } :root.v6:not([data-family]) .rt-tpl:nth-child(n+4) { animation-delay: .12s; }
+:root.v6:not([data-family])[data-mode="light"] .rt-tpl { background: var(--vellum); }
+:root.v6:not([data-family]) .rt-tpl:hover { transform: translateY(-2px); background-color: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px color-mix(in srgb, var(--ember) 40%, transparent), 0 16px 36px -24px var(--ember); }
+:root.v6:not([data-family]) .rt-tpl:active { transform: translateY(0) scale(.99); }
+:root.v6:not([data-family]) .rt-tpl b { font: 680 16px/1.3 var(--f-ui); letter-spacing: -.01em; }
+:root.v6:not([data-family]) .rt-tpl span:last-child { font-size: 13px; line-height: 1.5; }
+:root.v6:not([data-family]) .rt-kind { font: 650 11.5px/1 var(--f-ui); letter-spacing: .01em; text-transform: none; color: var(--ember-soft, var(--ember)); }
+
+/* ═══════════════════════════════════════ Stage 6a: dialogs ═══════════════════════════════════════════════════
+   Every dialog in the new design: a solid sheet with soft edges and a deep shadow, opening with the spring (the
+   same fade and rise as before, a touch more scale), headings in the interface font, section labels in sentence
+   case, and fields with rounded corners and an accent ring. Sizes and places stay as they were. */
+:root.v6:not([data-family]) dialog { border: 0; border-radius: 16px; background: linear-gradient(180deg, color-mix(in srgb, var(--v6-sheet) 96%, white 4%), var(--v6-sheet) 120px); color: var(--parch);
+  box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 40px 90px -30px rgb(0 0 0 / .7), 0 12px 30px -12px rgb(0 0 0 / .45); }
+:root.v6:not([data-family])[data-mode="light"] dialog { background: var(--v6-sheet); box-shadow: 0 0 0 1px var(--v6-line-2), 0 40px 90px -30px rgb(40 30 20 / .35), 0 12px 30px -12px rgb(40 30 20 / .2); }
+:root.v6:not([data-family]) dialog::backdrop { background: rgb(var(--c-050406) / .55); backdrop-filter: blur(4px) saturate(.9); }
+:root.v6:not([data-family])[data-mode="light"] dialog::backdrop { background: rgb(30 24 18 / .28); }
+:root.v6:not([data-family]) body.motion dialog, :root.v6:not([data-family]) body.motion dialog::backdrop { transition-duration: .26s; transition-timing-function: var(--v6-ease-out); }
+:root.v6:not([data-family]) body.motion dialog:not([open]) { transform: translateY(10px) scale(.97); transition-duration: .16s; }
+@starting-style { :root.v6:not([data-family]) body.motion dialog[open] { opacity: 0; transform: translateY(10px) scale(.97); } }
+:root.v6:not([data-family]) dialog h3 { font: 720 20px/1.25 var(--f-ui); letter-spacing: -.02em; }
+:root.v6:not([data-family]) dialog .setup-head { padding: 18px 22px 14px; border-bottom-color: var(--v6-line); }
+:root.v6:not([data-family]) dialog .setup-head .icon { border-radius: 9px; }
+:root.v6:not([data-family]) dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) { border-radius: 9px; border-color: var(--v6-line-2); transition: border-color var(--v6-dur-s), box-shadow var(--v6-dur-s); }
+:root.v6:not([data-family]) dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):hover { border-color: var(--v6-line-3); }
+:root.v6:not([data-family]) dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus { border-color: color-mix(in srgb, var(--ember) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ember) 18%, transparent); outline: none; }
+/* Section labels: sentence case, the interface font */
+:root.v6:not([data-family]) .cn-h, :root.v6:not([data-family]) .sa-sec h4 { font: 650 12.5px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--parch-2); }
+:root.v6:not([data-family]) .cn-h { margin: 18px 0 8px; }
+:root.v6:not([data-family]) .cn-h:first-child { margin-top: 8px; }
+/* Subagents: each one a card */
+:root.v6:not([data-family]) .sa-card { border: 0; border-radius: var(--v6-r-lg); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2); padding: 14px; }
+:root.v6:not([data-family]) .sa-card label { font-size: 12px; }
+/* Setup's section labels and its two tabs */
+:root.v6:not([data-family]) .d-h { font: 650 12.5px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--parch-2); margin: 24px 0 12px; }
+:root.v6:not([data-family]) .d-h::after { background: var(--v6-line); }
+:root.v6:not([data-family]) .stabs { border: 1px solid var(--v6-line-2); background: var(--vellum); border-radius: 10px; padding: 3px; }
+:root.v6:not([data-family]) .stabs button { border-radius: 7px; font: 600 13px var(--f-ui); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
+:root.v6:not([data-family]) .stabs button[aria-selected="true"] { background: var(--vellum-3); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .25); }
+:root.v6:not([data-family]) .stabs button:focus-visible { outline-offset: 1px; }
