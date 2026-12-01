@@ -771,3 +771,9 @@
     transform-origin: top; animation: v6-pour 2.2s var(--v6-ease-out) infinite; }
 }
 @keyframes v6-pour { 0% { transform: scaleY(0); opacity: .95; } 70% { transform: scaleY(1); opacity: .75; } 100% { transform: scaleY(1); opacity: 0; } }
+/* Page content doesn't rise in by itself: the sheet carries the page in when you go somewhere, so a redraw (when new
+   data arrives) doesn't replay an entrance. A message you send still rises into place. */
+:root.v6:not([data-family]) :is(.v6-cols .sec, .v6-launch, .v6-l-s, .wp-hero, .wp-body .rows, .wk-workspace, #page .f-head, #page ul.rows, .rt-tpl) { animation: none; }
+/* Your day at a glance in Home's narrow column: just the first and last times under the strips, so they don't pile up. */
+:root.v6:not([data-family]) .v6-side .td-ticks span:not(:first-child):not(:last-child) { display: none; }
+:root.v6:not([data-family]) .v6-side .td-ticks span:last-child { left: auto !important; right: 0; }
