@@ -237,6 +237,10 @@ function palItems(q) {
     { glyph: '⌁', t: 'PC check-up', s: 'What’s running and taking space on this PC: tick what to close or clear', run: () => openPcCheck(), alias: 'pc computer ram memory cpu hung frozen not responding disk space free up clean temp cache processes task manager slow' },
     { glyph: '⋔', t: 'Subagents', s: 'The model and effort of the helpers Claude starts, and your own named ones', run: () => openSubagents(), alias: 'subagent agents agent model effort reasoning haiku sonnet opus fable scout reviewer delegate helpers task', setup: true },
     { glyph: '⚿', t: 'Connections', s: 'GitHub, Linear and tools like Latitude’s, for every Claude and Codex account', run: () => openConnections(paletteHere()), alias: 'mcp sign in login oauth authenticate connect latitude tools accounts github gh linear key api', setup: true },
+    { glyph: '✣', t: 'Skills', s: 'Know-how your assistants pick up: see, switch off, add and update them', run: () => Skills.open(), alias: 'skill skills agent skills plugins know-how switch off disable enable claude codex gemini cursor' },
+    { glyph: '✣', t: 'Add a skill…', s: 'From a GitHub link or a folder, or make one with Claude', run: () => Skills.add(), alias: 'install skill add new skill github link import' },
+    { glyph: '✣', t: 'Find a skill for…', s: 'Search skills.sh and GitHub together', run: () => Skills.find(''), alias: 'discover browse search skills marketplace skills.sh' },
+    { glyph: '✣', t: 'Check skill updates', s: 'New releases of the packs you have', run: () => Skills.checkUpdates(), alias: 'update skills upgrade new version release' },
     // Setup by what it's for, found by the words you'd use for it, each opening the exact place (ui/setup.js).
     ...(S.platform === 'win32' ? [
       { glyph: '▣', t: 'This PC (Latitude’s repo)', s: 'its setup on this computer, the way Latitude’s Windows guide asks', run: () => openThisPc(), alias: 'this pc repo latitude setup clone windows guide node long paths symlinks git hooks dependencies yarn turbo graphql notes', setup: true },

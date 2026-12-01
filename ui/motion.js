@@ -255,6 +255,7 @@ function renderPage() {
   else if (S.view === 'search') renderSearch();
   else if (S.view === 'routines') Routines.render();
   else if (S.view === 'work') Work.render();
+  else if (S.view === 'skills') Skills.render();
   else if (S.view === 'aide') renderAidePage();
 }
 function renderAll() { renderNav(); renderPage(); renderBar(); updateTitle(); }
@@ -279,7 +280,7 @@ function go(view, folder, prov) {
     renderNav(); renderPage(); renderBar(); pageScroller().scrollTo({ top: 0 });
     $('page').focus({ preventScroll: true });
     // Said to a screen reader, as a new page would be.
-    announce(view === 'hub' ? voice('The hub') : view === 'recent' ? voice('Recent chats') : view === 'headless' ? 'Headless runs' : view === 'routines' ? voice('Routines') : view === 'work' ? voice('Your work') : view === 'folder' ? (S.projects.find(p => p.cwd === S.folder) || {}).name || '' : '');
+    announce(view === 'hub' ? voice('The hub') : view === 'recent' ? voice('Recent chats') : view === 'headless' ? 'Headless runs' : view === 'routines' ? voice('Routines') : view === 'work' ? voice('Your work') : view === 'skills' ? 'Skills' : view === 'folder' ? (S.projects.find(p => p.cwd === S.folder) || {}).name || '' : '');
     // Coming back from a project: its banner settles back into its card.
     if (view === 'hub' && from && motionOk()) {
       const art = document.querySelector(`#atlas > [data-k="${CSS.escape(from)}"] .w-art`);

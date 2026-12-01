@@ -134,6 +134,7 @@ function navHtml() {
     ${workNav()}
     <button type="button" class="nav-i" data-view="recent" aria-current="${S.view === 'recent'}"><span class="glyph" aria-hidden="true">✧</span><span class="ni-t">${esc(voice('Recent chats'))}</span><span class="count">${total}</span></button>
     <button type="button" class="nav-i nav-connections" data-shell-connections><span class="glyph" aria-hidden="true">⚿</span><span class="ni-t">Connections</span></button>
+    <button type="button" class="nav-i nav-skills" data-view="skills" aria-current="${S.view === 'skills'}" title="Skills: know-how your assistants pick up when a task calls for it"><span class="glyph" aria-hidden="true">✣</span><span class="ni-t">Skills</span><span class="pipdot" aria-hidden="true"></span></button>
     <button type="button" class="nav-i nav-subagents" data-shell-subagents><span class="glyph" aria-hidden="true">⋔</span><span class="ni-t">Subagents</span></button>
     </div>
     ${navFocusHtml(focused, viewing)}

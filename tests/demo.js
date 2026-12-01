@@ -239,11 +239,13 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
   const aideNotes = new Map(), aideOpened = new Map();
   let aideNewId = 0;
   const aideData = () => ({ ...aideState, assistants: AIDE_ASSISTANTS(), groups: (aide === 'empty' ? [{ key: 'general', name: 'General', chats: [], updated: 0 }] : AIDE_GROUPS()).map(g => ({ ...g, hasNotes: !!(aideNotes.get(g.key) || {}).text })) });
+  const skillsDemo = require('./demo-skills').createSkillsDemo();
   await b.intercept('*/api/*', async (url, method, postData) => {
     const u = new URL(url), q = u.searchParams, p = u.pathname;
     let body = {}; try { body = JSON.parse(postData || '{}'); } catch { /* not JSON */ }
     if (seen) seen(p, url, body);
     if (respond) { const answer = await respond(p, q, body, method); if (answer) return answer; }
+    { const sk = skillsDemo.handle(p, q, body); if (sk) return sk; }
     if (p === '/api/reopen') { const out = { reopened: body.action === 'reopen' ? reopen.map(c => c.sessionId) : [], failed: [] }; reopen = []; return { body: out }; }
     if (p === '/api/state') return { body: { gemini: gemini ? GEMINI_STATE : null, reopen, accounts, prefs: { terminal: 'auto', syncSettings: true, syncState: true, cleanEnv: true, appWindow: true, openIn: 'app' }, claudeCommand: 'claude', dryRun: false, appVersion: '6.0.0', platform: 'win32', index: { done: 18, total: 18, ready: true }, codex } };
     if (p === '/api/alerts/claim') { const fresh = !alertClaims.has(body.id); alertClaims.add(body.id); return { body: { ring: fresh } }; }

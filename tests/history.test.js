@@ -91,3 +91,12 @@ test('history: a step knows how long it took, and a subagent step which subagent
   assert.deepEqual(toolView('Task', { description: 'x', subagent_type: 'Explore', model: 'haiku', effort: 'low' }).meta, { agent: 'Explore', model: 'haiku', effort: 'low' });
   assert.equal(toolView('Agent', { description: 'x', prompt: 'y' }).meta, null);
 });
+
+test('a Skill step names its skill, so a chat can show which skill a reply used', () => {
+  const { toolView } = require('../lib/chat');
+  const v = toolView('Skill', { skill: 'humanizer' });
+  assert.equal(v.summary, 'humanizer');
+  assert.deepEqual(v.meta, { skill: 'humanizer' });
+  assert.deepEqual(toolView('Skill', { command: '/book-to-skill' }).meta, { skill: 'book-to-skill' });
+  assert.equal(toolView('Skill', {}).meta, null);
+});

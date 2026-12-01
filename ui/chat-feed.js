@@ -444,6 +444,11 @@ function toolResultHtml(r) {
   if (!r) return '';
   return `${r.text ? `<pre class="t-out ${r.isError ? 'err' : ''}">${esc(r.text)}</pre>` : ''}${images(r.images)}`;
 }
+// A reply that used a skill says which, as a chip that opens the skill's details (ui/skills.js).
+const skillChip = b => {
+  const name = b.name === 'Skill' ? ((b.meta && b.meta.skill) || String(b.summary || '').trim().split(/\s+/)[0]).replace(/^[/$]/, '') : '';
+  return name && /^[\w:.-]{1,80}$/.test(name) ? `<button type="button" class="sk-usedchip" data-skill="${esc(name)}" title="Open ${esc(name)}’s details">Used ${esc(name)}</button>` : '';
+};
 function toolEl(b, live) {
   const d = document.createElement('details');
   d.className = 'tool';
@@ -452,7 +457,7 @@ function toolEl(b, live) {
   const st = b.result ? (b.result.isError ? 'err' : 'ok') : (live ? 'run' : '');
   const filePath = (b.meta && b.meta.path) || (b.name === 'Read' ? b.summary : null);
   const agent = agentOf(b);   // a subagent: which one, on what (ui/chat-steps.js)
-  d.innerHTML = `<summary><span class="t-st ${st}" aria-hidden="true"></span><span class="t-name">${esc(toolVerb(b.name) || b.name)}</span>${agentChip(agent)}<span class="t-sum">${esc(b.summary || '')}</span><span class="t-time"></span></summary>
+  d.innerHTML = `<summary><span class="t-st ${st}" aria-hidden="true"></span><span class="t-name">${esc(toolVerb(b.name) || b.name)}</span>${agentChip(agent)}${skillChip(b)}<span class="t-sum">${esc(b.summary || '')}</span><span class="t-time"></span></summary>
       <div class="t-body">${b.name && !toolVerb(b.name) ? `<p class="t-tool">Tool: ${esc(b.name)}</p>` : ''}${agent && agent.type ? `<p class="t-tool">Subagent: ${esc(agent.type)}</p>` : ''}${filePath ? `<button type="button" class="btn quiet sm t-open" data-file="${esc(filePath)}">Open ${esc(base(filePath))}</button>` : ''}${toolDetail(b)}<div class="t-res">${toolResultHtml(b.result)}</div></div>`;
   if (b.result && b.ms >= STEP_LONG) stepTookMark(d.querySelector('.t-time'), b.ms);
   d._view = b;

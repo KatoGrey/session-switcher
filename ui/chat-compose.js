@@ -320,10 +320,10 @@ function renderSlash() {
   Slash.open = true;
   const box = $c('cSlash'); box.hidden = false;
   const promptsHead = `Prompts${C.folder ? ` for ${esc(C.folder)}` : ''}`;
-  const cmdRow = (c, i) => `<li role="option" data-si="${i}" aria-selected="${i === Slash.sel}" class="cs-cmd"><b>/${esc(c.name)}${c.hint ? ` <span class="cs-arg">${esc(c.hint)}</span>` : ''}</b>${c.scope === 'project' ? '<span class="tag">This folder</span>' : ''}<span class="cs-x">${esc(c.description || (c.kind === 'skill' ? 'A skill' : 'A command'))}</span></li>`;
+  const cmdRow = (c, i) => `<li role="option" data-si="${i}" aria-selected="${i === Slash.sel}" class="cs-cmd"><b>/${esc(c.name)}${c.hint ? ` <span class="cs-arg">${esc(c.hint)}</span>` : ''}${c.kind === 'skill' && typeof Skills === 'object' ? Skills.whoDots(c.name) : ''}</b>${c.scope === 'project' ? '<span class="tag">This folder</span>' : ''}<span class="cs-x">${esc(c.description || (c.kind === 'skill' ? 'A skill' : 'A command'))}</span></li>`;
   const promptRow = (pr, i) => `<li role="option" data-si="${i}" aria-selected="${i === Slash.sel}"><b>${esc(pr.title)}</b>${pr.provider === 'codex' && C.provider !== 'codex' ? '<span class="tag codex">Codex</span>' : ''}<span class="cs-x">${esc(fillPrompt(pr.text, C.folder))}</span></li>`;
   box.innerHTML = `<p class="cs-h">${cmds.length ? 'Commands' : promptsHead}</p><ul>${cmds.map(cmdRow).join('')}${cmds.length && prompts.length ? `<li class="cs-sep" role="presentation">${promptsHead}</li>` : ''}${prompts.map((pr, j) => promptRow(pr, cmds.length + j)).join('')}</ul>
-      <p class="cs-f">${Slash.moved ? '<kbd class="kbd">Enter</kbd> or <kbd class="kbd">Tab</kbd> inserts it' : '<kbd class="kbd">Tab</kbd> inserts · <kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> choose · <kbd class="kbd">Enter</kbd> sends what you typed'}</p>`;
+      <p class="cs-f">${Slash.moved ? '<kbd class="kbd">Enter</kbd> or <kbd class="kbd">Tab</kbd> inserts it' : '<kbd class="kbd">Tab</kbd> inserts · <kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> choose · <kbd class="kbd">Enter</kbd> sends what you typed'}${cmds.some(c => c.kind === 'skill') && typeof Skills === 'object' ? '<button type="button" class="cs-skills" data-cs-skills>Manage skills</button>' : ''}</p>`;
   box.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
 }
 function pickSlash(i) {
