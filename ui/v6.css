@@ -919,3 +919,11 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%23ede9dd' stroke-opacity='.55' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 :root.v6:not([data-family]) :is(.wk-run select, #wkRepo, #skGroup):hover { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%23ede9dd' stroke-opacity='.9' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 :root.v6:not([data-family])[data-mode="light"] :is(.wk-run select, #wkRepo, #skGroup) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%23282320' stroke-opacity='.55' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+/* Setup → Problems and speed: the self-check's result as a calm line with a coloured dot, in the size of the rest
+   of Setup (a failed check was large pink text). */
+:root.v6:not([data-family]) .pb-check { display: flex; align-items: center; gap: 9px; font: 560 13.5px/1.45 var(--f-ui); color: var(--parch-2); }
+:root.v6:not([data-family]) .pb-check::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ash-2); }
+:root.v6:not([data-family]) .pb-check.ok::before { background: var(--ready, #7fb88a); }
+:root.v6:not([data-family]) .pb-check.bad { color: var(--parch); }
+:root.v6:not([data-family]) .pb-check.bad::before { background: var(--ember); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ember) 22%, transparent); }
+:root.v6:not([data-family]) .pb-check .pb-mark { display: none; }

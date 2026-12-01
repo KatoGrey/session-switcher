@@ -98,7 +98,7 @@ async function loadProblems() {
   Problems.data = p;
   const last = sc.last;
   const check = sc.running ? '<p class="pb-check">The self-check is running now (a few minutes, at low priority).</p>'
-    : last ? `<p class="pb-check ${last.ok ? 'ok' : 'bad'}">${last.ok ? '✓' : '✖'} The last self-check, ${esc(agoL(Date.parse(last.at)))}: ${last.ok ? 'everything passed' : `${plural(last.failures.length, 'check')} failed`} (${esc(dur(last.ms))}).</p>`
+    : last ? `<p class="pb-check ${last.ok ? 'ok' : 'bad'}"><span class="pb-mark" aria-hidden="true">${last.ok ? '✓' : '✖'}</span> The last self-check, ${esc(agoL(Date.parse(last.at)))}: ${last.ok ? 'everything passed' : `${plural(last.failures.length, 'check')} failed`} (${esc(dur(last.ms))}).</p>`
       : '<p class="pb-check">No self-check yet: the first runs tonight at half past three, if nothing is working.</p>';
   const rows = p.problems.map(x => `<li class="pb-row"><div class="pb-t"><span class="pb-where">${esc(x.where)}</span><b>${esc(x.message)}</b><span class="pb-when">${esc(agoL(Date.parse(x.at)))}${x.count > 1 ? ` · ${x.count} times` : ''}</span></div>
     <div class="pb-b"><button class="btn sm" data-pb="fix" data-id="${esc(x.id)}">Ask Claude to fix this</button><button class="btn quiet sm" data-pb="report" data-id="${esc(x.id)}" title="Opens a GitHub issue for KatoGrey, filled in (nothing personal)">Report it</button><button class="btn quiet sm" data-pb="copy" data-id="${esc(x.id)}">Copy report</button><button class="btn quiet sm" data-pb="clear" data-id="${esc(x.id)}">Put away</button></div></li>`).join('');
