@@ -2139,9 +2139,12 @@ function skillsFrom(body) {
       if (err.code === 'MODULE_NOT_FOUND' && /skill-sources/.test(err.message)) throw fail(400, 'Adding skills from a download isn’t in this version yet. Add them from a folder instead.');
       throw err;
     }
-    const dir = typeof sources.reviewDir === 'function' ? sources.reviewDir(DATA_DIR, String(body.reviewId)) : null;
-    if (!dir || !fs.existsSync(dir)) throw fail(400, 'That download isn’t there any more. Look it up again.');
-    return { dir, source };
+    // The review's own record of where each skill is in the pack (dot-folders such as skills/.curated included).
+    const r = typeof sources.readReviewMeta === 'function' ? sources.readReviewMeta(DATA_DIR, String(body.reviewId)) : null;
+    if (!r || !fs.existsSync(r.pack)) throw fail(400, 'That download isn’t there any more. Look it up again.');
+    const m = r.meta || {};
+    const paths = Object.fromEntries((Array.isArray(m.skills) ? m.skills : []).filter(s => s && typeof s.name === 'string' && typeof s.path === 'string').map(s => [s.name, s.path]));
+    return { dir: r.pack, paths, source: source || (m.owner && m.repo ? { kind: 'github', owner: m.owner, repo: m.repo, tag: m.tag || null, commit: m.commit || null, url: `https://github.com/${m.owner}/${m.repo}` } : null) };
   }
   if (typeof body.fromDir !== 'string' || !path.isAbsolute(body.fromDir)) throw fail(400, 'Choose the folder the skills are in.');
   return { dir: body.fromDir, source: source || { kind: 'folder', path: body.fromDir } };
@@ -2557,7 +2560,8 @@ async function handleApi(req, res, url, remote = false) {
   if (route === 'GET /api/skills/search') return send(res, 200, await skillSources.search(url.searchParams.get('q'), { owner: url.searchParams.get('owner') || null }));
   if (route === 'GET /api/skills/diff') return send(res, 200, skillSources.diff(String(url.searchParams.get('id') || '')));
   // The Skills page: everything installed (with the project's own when a folder is given), and one skill's details.
-  if (route === 'GET /api/skills') return send(res, 200, skills.list({ cwd: url.searchParams.get('cwd') || null }));
+  // A phone only reads: clearing old Trash (a delete) happens on the PC's own requests.
+  if (route === 'GET /api/skills') return send(res, 200, skills.list({ cwd: url.searchParams.get('cwd') || null, purge: !remote }));
   if (route === 'GET /api/skills/detail') return send(res, 200, await skills.detail(url.searchParams.get('name') || '', { cwd: url.searchParams.get('cwd') || null }));
   if (route === 'GET /api/work/models') {
     const m = await liteRoutes.models(url.searchParams.get('fresh') === '1' ? { fresh: true } : undefined).catch(() => ({}));
@@ -2884,7 +2888,7 @@ async function handleApi(req, res, url, remote = false) {
     case '/api/skills/install': {
       skillsAtPc(remote);
       const from = skillsFrom(body);
-      return send(res, 200, skills.install({ fromDir: from.dir, source: from.source, skills: body.skills, assistants: body.assistants, scope: body.scope === 'project' ? 'project' : 'all', cwd: body.cwd || null, replace: body.replace === true }));
+      return send(res, 200, skills.install({ fromDir: from.dir, source: from.source, paths: from.paths || null, skills: body.skills, assistants: body.assistants, scope: body.scope === 'project' ? 'project' : 'all', cwd: body.cwd || null, replace: body.replace === true }));
     }
     case '/api/linear/me': return send(res, 200, await linear.setMe(String(body.id || '')));
     case '/api/linear/key': return send(res, 200, await linear.setKey(typeof body.key === 'string' ? body.key : ''));
