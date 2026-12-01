@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { createServer, URL_BASE, PORT, post } = require('./shell/server');
 const { createHome } = require('./shell/home');
+const { liteFirst } = require('./shell/lite-start');
 const { offerImport, notes, setNotes } = require('./shell/data');
 const { createUpdates } = require('./shell/updates');
 const { contextMenu, keys, createDesk } = require('./shell/desk');
@@ -332,7 +333,7 @@ app.whenReady().then(async () => {
     if (!i) { log(`The server didn’t answer on port ${PORT}; still trying.`); notify('Session Switcher is slow to start', `Its server hasn’t answered yet. It keeps trying; the details are in ${path.join(DATA_DIR, 'switcher.log')}.`); }
     if (!server.running()) server.start();
   }
-  if (win) win.loadURL(await home.startUrl());
+  if (win) win.loadURL(liteFirst(await home.startUrl(), { dataDir: DATA_DIR, localUrl: URL_BASE }));   // Lite first, if Lite says so
   syncAide();
   home.begin();
 });

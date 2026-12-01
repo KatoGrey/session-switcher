@@ -1,4 +1,28 @@
-# Cursor Agent in Session Switcher
+# A new design, and Skills
+
+**Try the new design.** Turn it on in **Setup → Appearance → Try the new design**. It works with the eight main themes; Imperial and Rebel look exactly as before. Everything you can do in Session Switcher is still where you'd look for it, and you can switch back at any time.
+
+- Your pages sit on one raised sheet over soft, slowly drifting light in your theme's colours. The sidebar holds the search, your account and the alerts.
+- **Home** opens with a box that asks what to work on next. Type, pick the project, the assistant and how it runs, and press Enter. Below it are a few one-click suggestions: carry on a chat, playtest a project, open the Commander, see your work.
+- What needs you glows warm, what's working has a slow line of light under it, and cards light up under the pointer.
+- Going to another page, only the sheet moves, and the sidebar's highlight slides to where you went. Buttons give a little as you press them. Dialogs open with a spring.
+- A project's page has its picture, or its colours, running to the edges. **Your work** shows its four counts as tiles you can press. Recent chats, Routines and every dialog have the same calm cards.
+- The main themes have cleaner colours, with even steps between surfaces and borders you can see. Sage now uses one moss green with ivory text.
+- On a phone, Home's box and the cards fit the screen.
+
+**Skills.** A new page in the sidebar, between Connections and Subagents, for the know-how your assistants pick up when a task calls for it.
+
+- **Installed** lists every skill Claude, Codex, Gemini and Cursor have, grouped by where it came from. Each one has a switch per assistant and Auto, Manual or Off. Changes happen at once, and each comes with Undo.
+- Each skill shows what it adds to every chat and how often it was used in the last 30 days. Press it for its details: what it does, when it switches on, what our safety checks found (down to the file and line), the tools it needs with their install command, and its files.
+- **Discover** searches skills.sh and GitHub together. It also has hand-picked packs, kits, and what's popular. Look-alikes of well-known packs are flagged.
+- Adding a pack always goes through one review sheet. It downloads the newest release, pinned to its exact version, and ticks the suggested skills. It leaves out ones that would switch on in every chat or run their own commands, and says why.
+- **Updates** checks the packs you added here, shows what changed, line by line, before you update, and lets you skip a release or pin a pack.
+- A health notice points out broken links, missing tools and skills that try to switch on all the time, with **Fix it** where we can fix it for you.
+- Removing a skill moves it to the Trash for 30 days.
+- In a chat, a reply that used a skill says so. Its chip opens that skill's details. The **/** menu has **Manage skills**.
+- Ctrl+K has Skills, Add a skill, Find a skill and Check skill updates. From the phone you can look but not change anything.
+
+## Earlier — Cursor Agent in Session Switcher
 
 Turn on **Setup → Assistants → Cursor** and sign in with the Cursor account you use for development. Choose Cursor in **New chat** to work in a local project, select a model, and approve tools from the desktop or Lite.
 
