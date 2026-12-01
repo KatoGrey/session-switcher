@@ -66,4 +66,54 @@ module.exports = [
       t.check('switched off, it’s gone', await b.eval(`return !document.documentElement.classList.contains('v6')`));
     },
   },
+  {
+    name: 'new design: the frame',
+    async run(t) {
+      const demo = require('./demo');
+      const b = await t.open({ width: 1440, height: 900 });
+      await sleep(600);
+      await b.eval(`Look.set({ theme: 'sage', mode: 'dark' }); V6.set(true); go('hub'); return 1`); await sleep(1200);
+      const box = sel => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(), s = getComputedStyle(e); return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), shown: s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 }; })()`;
+      const nav = await b.eval(`return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-w'))`);
+      const parts = await b.eval(`return { brand: ${box('.bar .brand')}, newChat: ${box('#newChat')}, seek: ${box('#seek')}, account: ${box('#usechip')}, setup: ${box('#setupBtn')}, pulse: ${box('#pulse')} }`);
+      t.check('the top bar’s controls sit in the sidebar, all of them shown', Object.values(parts).every(p => p && p.shown && p.l >= 0 && p.l + p.w <= nav + 1), { nav, parts });
+      t.check('there’s no top bar above the pages', await b.eval(`return getComputedStyle(document.documentElement).getPropertyValue('--bar-h').trim() === '0px'`));
+      const sheet = await b.eval(`const p = document.getElementById('page'), s = getComputedStyle(p); return { radius: parseFloat(s.borderTopLeftRadius), scroller: pageScroller() === p, scrolls: s.overflowY }`);
+      t.check('pages sit on a rounded sheet that scrolls on its own', sheet.radius >= 10 && sheet.scroller && sheet.scrolls === 'auto', sheet);
+
+      // Going to a page starts at its top; coming back from a chat returns to where you were.
+      await b.eval(`const p = document.getElementById('page'); p.scrollTop = 600; return 1`); await sleep(100);
+      const y0 = await b.eval(`return document.getElementById('page').scrollTop`);
+      await b.eval(`Shell.captureReturn(); ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} }); return 1`); await sleep(2200);
+      const chat = await b.eval(`return ${box('#chat')}`);
+      t.check('a chat opens on the sheet beside the sidebar', chat && chat.shown && Math.abs(chat.l - nav) <= 2 && chat.t >= 6, { chat, nav });
+      t.check('the sidebar stays beside the chat (the new layout comes with it)', await b.eval(`return document.documentElement.classList.contains('layout-next') && Shell.next()`));
+      await b.eval(`ChatUI.close(); return 1`); await sleep(1800);
+      const y1 = await b.eval(`return document.getElementById('page').scrollTop`);
+      t.check('closing the chat returns to the same place on the page', y0 > 0 && Math.abs(y1 - y0) <= 4, { y0, y1 });
+      await b.eval(`go('work'); return 1`); await sleep(900);
+      t.check('another page opens at its top', await b.eval(`return document.getElementById('page').scrollTop === 0`));
+      await b.eval(`go('hub'); return 1`); await sleep(900);
+
+      // Collapsed, the sidebar is a rail of icons: nothing goes out of reach.
+      await b.eval(`Shell.toggle(); return 1`); await sleep(600);
+      const rail = await b.eval(`return { collapsed: document.body.classList.contains('nav-collapsed'), newChat: ${box('#newChat')}, seek: ${box('#seek')}, account: ${box('#usechip')}, setup: ${box('#setupBtn')}, toggle: ${box('#navToggle')}, page: ${box('#page')} }`);
+      t.check('collapsed, New chat, search, your account, Setup and the toggle are still there, as icons', rail.collapsed && ['newChat', 'seek', 'account', 'setup', 'toggle'].every(k => rail[k] && rail[k].shown && rail[k].w <= 48 && rail[k].l < 60), rail);
+      t.check('and the page widens to the rail', rail.page && rail.page.l >= 56 && rail.page.l <= 64, rail.page);
+      await b.eval(`Shell.toggle(); return 1`); await sleep(400);
+
+      // "Try the new layout" steps aside: the new design includes it.
+      await b.eval(`openSetup('look'); return 1`); await sleep(700);
+      t.check('Appearance doesn’t offer the new layout separately while the new design is on', await b.eval(`return !!document.querySelector('#setupBody input[data-design-v6]') && !document.querySelector('#setupBody input[data-layout-next]')`));
+      await b.eval(`document.getElementById('setup').close(); return 1`); await sleep(200);
+
+      // Imperial keeps its own frame.
+      await b.eval(`Look.set({ theme: 'imperial' }); return 1`); await sleep(800);
+      const imp = await b.eval(`return { v6: document.documentElement.classList.contains('v6'), bar: getComputedStyle(document.querySelector('.bar')).display, barH: getComputedStyle(document.documentElement).getPropertyValue('--bar-h').trim(), scroller: pageScroller() === window }`);
+      t.check('Imperial keeps its top bar and its own layout', !imp.v6 && imp.bar !== 'contents' && imp.barH !== '0px' && imp.scroller, imp);
+      await t.shot(b, 'imperial');
+      await b.eval(`Look.set({ theme: 'sage' }); return 1`); await sleep(600);
+      t.check('back on Sage, the new frame is back', await b.eval(`return document.documentElement.classList.contains('v6') && getComputedStyle(document.querySelector('.bar')).display === 'contents'`));
+    },
+  },
 ];

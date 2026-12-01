@@ -54,7 +54,7 @@ const Shell = (() => {
   }
   function captureReturn() {
     const focused = document.activeElement;
-    returnPoint = { view: S.view, folder: S.folder, y: scrollY, id: focused?.id,
+    returnPoint = { view: S.view, folder: S.folder, y: pageScrollY(), id: focused?.id,
       workKey: focused?.dataset?.key, workAction: focused?.dataset?.wk, workValue: focused?.dataset?.value };
   }
   function restoreReturn() {
@@ -62,7 +62,7 @@ const Shell = (() => {
     const p = returnPoint; returnPoint = null;
     const workControl = p.workAction && `[data-wk="${CSS.escape(p.workAction)}"]${p.workKey ? `[data-key="${CSS.escape(p.workKey)}"]` : ''}${p.workValue ? `[data-value="${CSS.escape(p.workValue)}"]` : ''}`;
     const el = (p.id && $(p.id)) || (workControl && $('page').querySelector(workControl)) || $('page');
-    el.focus({ preventScroll: true }); window.scrollTo({ top: p.y, behavior: 'instant' });
+    el.focus({ preventScroll: true }); pageScroller().scrollTo({ top: p.y, behavior: 'instant' });
   }
   desktop.addEventListener('change', () => { document.body.classList.remove('nav-open'); sync(); });
   // A chat opening or closing, its list sliding in or out, and focus mode change what can be reached.
@@ -82,14 +82,16 @@ const Shell = (() => {
   // Try the new layout (Setup → Appearance, saved on this device): the main themes' sidebar stays beside a chat
   // instead of giving way to the chat's own list, so the hub, Your work and your projects stay one click away.
   // Imperial, Rebel and the other theme families keep their layout.
-  const next = () => store('layout-next') === 'true';
-  function setNext(on) {
-    store('layout-next', String(!!on));
-    document.documentElement.classList.toggle('layout-next', !!on);
+  // The new design (ui/v6.js) includes this layout.
+  const next = () => store('layout-next') === 'true' || (typeof V6 === 'object' && V6.active());
+  function relayout() {
+    document.documentElement.classList.toggle('layout-next', next());
     if (typeof renderNav === 'function') renderNav();
-    if (S.view === 'hub' && typeof renderPage === 'function') renderPage();
-    sync();
+    if (typeof renderPage === 'function' && (S.view === 'hub' || (typeof V6 === 'object' && V6.active()))) renderPage();
+    if (typeof renderBar === 'function') renderBar(); else sync();
   }
+  function setNext(on) { store('layout-next', String(!!on)); relayout(); }
+  document.addEventListener('designchange', () => { if (typeof S === 'object' && S.view) relayout(); else document.documentElement.classList.toggle('layout-next', next()); });
   document.documentElement.classList.toggle('layout-next', next());
   return { sync, toggle, location, captureReturn, restoreReturn, canCollapse: () => desktop.matches && standard(), next, setNext, intoChat };
 })();

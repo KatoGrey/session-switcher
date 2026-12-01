@@ -13,12 +13,22 @@ const V6 = (() => {
     const want = on() && eligible();
     if (active() !== want) {
       root.classList.toggle('v6', want);
+      canvas();
       document.dispatchEvent(new CustomEvent('designchange', { detail: { v6: want } }));
     }
   }
+  // Behind the frame: four soft lights in the theme's colours, grain and a vignette (ui/v6.css draws them).
+  function canvas() {
+    let c = document.getElementById('v6Canvas');
+    if (active() && !c && document.body) {
+      c = document.createElement('div'); c.id = 'v6Canvas'; c.className = 'v6-canvas'; c.setAttribute('aria-hidden', 'true');
+      c.innerHTML = '<i></i><i></i><i></i><i></i>';
+      document.body.prepend(c);
+    } else if (!active() && c) c.remove();
+  }
   function set(v) { store('design-v6', String(!!v)); sync(); }
   document.addEventListener('lookchange', sync);
-  sync();
+  sync(); canvas();
 
   // The glow under the pointer, for cards and lists marked data-spot.
   document.addEventListener('pointermove', e => {
@@ -57,3 +67,9 @@ const V6 = (() => {
 
   return { on, set, active, sync };
 })();
+
+// Where the pages scroll: the window, or, in the new design on a wide screen, the sheet they sit on (#page).
+// Going to a page and coming back to one use these, so both work either way.
+const v6Wide = matchMedia('(min-width:981px)');
+function pageScroller() { return V6.active() && v6Wide.matches ? document.getElementById('page') : window; }
+function pageScrollY() { const s = pageScroller(); return s === window ? window.scrollY : s.scrollTop; }

@@ -276,7 +276,7 @@ function go(view, folder, prov) {
   const run = () => {
     setNavOpen(false);
     if (window.ChatUI && ChatUI.isOpen()) ChatUI.close(true);
-    renderNav(); renderPage(); renderBar(); window.scrollTo({ top: 0 });
+    renderNav(); renderPage(); renderBar(); pageScroller().scrollTo({ top: 0 });
     $('page').focus({ preventScroll: true });
     // Said to a screen reader, as a new page would be.
     announce(view === 'hub' ? voice('The hub') : view === 'recent' ? voice('Recent chats') : view === 'headless' ? 'Headless runs' : view === 'routines' ? voice('Routines') : view === 'work' ? voice('Your work') : view === 'folder' ? (S.projects.find(p => p.cwd === S.folder) || {}).name || '' : '');

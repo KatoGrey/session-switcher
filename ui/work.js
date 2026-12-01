@@ -84,7 +84,7 @@ const Work = (() => {
   function setupHtml(d) {
     const lin = d.linear || {};
     const out = [];
-    if (!d.gh.signedIn) out.push(`<div class="wk-setup"><p><b>GitHub isn’t signed in${d.gh.installed === false ? ' (gh isn’t installed)' : ''}.</b> Sign in to see your pull requests here.</p><button type="button" class="btn sm gilt" data-wk="connections">Open Connections</button></div>`);
+    if (!(d.gh || {}).signedIn) out.push(`<div class="wk-setup"><p><b>GitHub isn’t signed in${d.gh?.installed === false ? ' (gh isn’t installed)' : ''}.</b> Sign in to see your pull requests here.</p><button type="button" class="btn sm gilt" data-wk="connections">Open Connections</button></div>`);
     if (!lin.connected) {
       out.push(`<div class="wk-setup"><p><b>Linear isn’t connected${lin.error ? `: ${esc(lin.error)}` : ''}.</b> Paste a Linear API key of your own (Linear → Settings → Security &amp; access → Personal API keys) to see the issues assigned to you.</p>
         <div class="mcp-paste-row"><input type="password" id="wkKey" placeholder="lin_api_…" autocomplete="off" aria-label="Your Linear API key"><button type="button" class="btn sm" data-wk="savekey">Save</button></div></div>`);

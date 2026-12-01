@@ -111,3 +111,98 @@
 @media (prefers-reduced-motion: reduce) {
   :root.v6:not([data-family]) *, :root.v6:not([data-family]) *::before, :root.v6:not([data-family]) *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ═══════════════════════════════════════ Stage 2: the frame ═══════════════════════════════════════════════════
+   Behind everything, four soft lights in the theme's colours; the top bar's controls move into the sidebar (brand,
+   New chat and search at its top; account, live status and Setup at its foot); the pages and the chat sit on a
+   raised sheet with a lit edge; a collapsed sidebar becomes a slim rail of icons, so nothing goes out of reach.
+   Every control keeps its element, its id and its behaviour: only where it sits and how it looks change. */
+.v6-canvas { display: none; }
+:root.v6:not([data-family]) .v6-canvas { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: var(--v6-base); box-shadow: inset 0 0 220px var(--v6-vignette); }
+:root.v6:not([data-family]) .v6-canvas i { position: absolute; border-radius: 50%; will-change: transform; }
+:root.v6:not([data-family]) .v6-canvas i:nth-child(1) { width: 52vw; height: 44vw; left: -12vw; top: -20vw; background: radial-gradient(closest-side, var(--v6-glow-a), transparent); animation: v6-fl1 46s ease-in-out infinite alternate; }
+:root.v6:not([data-family]) .v6-canvas i:nth-child(2) { width: 44vw; height: 40vw; right: -12vw; top: -18vw; background: radial-gradient(closest-side, var(--v6-glow-b), transparent); animation: v6-fl2 58s ease-in-out infinite alternate; }
+:root.v6:not([data-family]) .v6-canvas i:nth-child(3) { width: 56vw; height: 44vw; left: 26vw; bottom: -30vw; background: radial-gradient(closest-side, var(--v6-glow-c), transparent); animation: v6-fl3 64s ease-in-out infinite alternate; }
+:root.v6:not([data-family]) .v6-canvas i:nth-child(4) { width: 34vw; height: 34vw; left: 4vw; bottom: -16vw; background: radial-gradient(closest-side, var(--v6-glow-d), transparent); animation: v6-fl2 52s ease-in-out infinite alternate-reverse; }
+:root.v6:not([data-family]) .v6-canvas::after { content: ''; position: absolute; inset: 0; opacity: var(--v6-grain); mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+/* The lights hold still whenever the app's animations are paused or off (body.motion goes away). */
+:root.v6:not([data-family]) body:not(.motion) .v6-canvas i { animation: none; }
+@keyframes v6-fl1 { to { transform: translate3d(7vw, 5vw, 0) scale(1.12); } }
+@keyframes v6-fl2 { to { transform: translate3d(-6vw, 6vw, 0) scale(.92); } }
+@keyframes v6-fl3 { to { transform: translate3d(-8vw, -4vw, 0) scale(1.08); } }
+
+@media (min-width:981px) {
+  :root.v6:not([data-family]) { --bar-h: 0px; --v6-top: 140px; --v6-foot: 112px; --v6-rail: 60px; }
+  :root.v6:not([data-family]) body { background: var(--v6-base); overflow: hidden; }
+
+  /* ── The top bar's controls, in the sidebar ── */
+  :root.v6:not([data-family]) .bar { display: contents; view-transition-name: none; }
+  :root.v6:not([data-family]) .bar > .spacer, :root.v6:not([data-family]) #shellContext { display: none; }
+  :root.v6:not([data-family]) .bar > :is(.brand, #navToggle, #newChat, #seek, #pulse, #usechip, #updPill, #setupBtn) { position: fixed; z-index: 31; }
+  :root.v6:not([data-family]) .bar .brand { top: 12px; left: 14px; height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 4px; border: 0; background: none; box-shadow: none; }
+  :root.v6:not([data-family]) .bar .brand .sigil { width: 26px; height: 26px; }
+  :root.v6:not([data-family]) .bar .brand .wordmark { display: block; }
+  :root.v6:not([data-family]) .bar .brand .wordmark small { display: none; }
+  :root.v6:not([data-family]) .bar .brand .wordmark b { font: 680 13.5px/1 var(--f-ui); letter-spacing: -.01em; color: var(--parch); }
+  :root.v6:not([data-family]) #navToggle { top: 13px; left: calc(var(--nav-w) - 42px); width: 30px; height: 30px; border-radius: var(--v6-r); color: var(--ash); }
+  :root.v6:not([data-family]) #navToggle:hover { background: var(--v6-hover); color: var(--parch); }
+  :root.v6:not([data-family]) #newChat { top: 52px; left: 12px; width: calc(var(--nav-w) - 24px); height: 36px; min-height: 36px; justify-content: center; font-size: 14px; }
+  :root.v6:not([data-family]) #seek { top: 96px; left: 12px; width: calc(var(--nav-w) - 24px); height: 34px; border-radius: var(--v6-r); background: var(--v6-hover); border: 1px solid var(--v6-line); box-shadow: none; }
+  :root.v6:not([data-family]) #seek:hover { background: var(--v6-press); border-color: var(--v6-line-2); }
+  :root.v6:not([data-family]) #usechip { left: 12px; bottom: 50px; width: calc(var(--nav-w) - 24px); height: 52px; padding: 0 12px 0 8px; gap: 10px; border: 1px solid var(--v6-line-2); border-radius: var(--v6-r-lg);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 92%, white 8%), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), var(--v6-shadow); }
+  :root.v6:not([data-family]) #usechip:hover { border-color: var(--v6-line-3); }
+  :root.v6:not([data-family]) #usechip { display: flex; align-items: center; max-width: none; }
+  :root.v6:not([data-family]) #usechip .ac-ring { display: grid; flex: none; }
+  :root.v6:not([data-family]) #usechip :is(.ac-sep, .ac-win) { display: none; }
+  :root.v6:not([data-family]) #usechip .ac-who small { font-size: 11.5px; }
+  :root.v6:not([data-family]) #updPill { left: 12px; bottom: 110px; width: calc(var(--nav-w) - 24px); justify-content: center; }
+  :root.v6:not([data-family]) #pulse { bottom: 10px; left: calc(var(--nav-w) - 108px); height: 28px; padding: 0 9px; gap: 6px; font-size: 12px; border-radius: 999px; border: 1px solid var(--v6-line); background: var(--v6-hover); box-shadow: none; }
+  :root.v6:not([data-family]) #pulse :is(.p-label, .sep) { display: none; }
+  :root.v6:not([data-family]) #setupBtn { bottom: 9px; left: calc(var(--nav-w) - 44px); width: 30px; height: 30px; border-radius: var(--v6-r); }
+  :root.v6:not([data-family]) #setupBtn:hover { background: var(--v6-hover); }
+  :root.v6:not([data-family]) body .livepill { left: 12px; right: auto; bottom: 10px; width: auto; max-width: calc(var(--nav-w) - 132px); height: 28px; padding: 0 8px; gap: 7px; border: 0; border-radius: var(--v6-r);
+    background: none; box-shadow: none; font: 500 12px/1 var(--f-ui); color: var(--ash-2); z-index: 31; display: inline-flex; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  :root.v6:not([data-family]) body .livepill > * { flex: none; }
+  :root.v6:not([data-family]) body .livepill .lp-bell { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ── The sidebar ── */
+  :root.v6:not([data-family]) .shell { height: calc(100vh / var(--look-ui, 1)); min-height: 0; background: none; }
+  :root.v6:not([data-family]) .nav { top: 0; height: calc(100vh / var(--look-ui, 1)); background: none; border-right: 0; padding: var(--v6-top) 0 var(--v6-foot); }
+  :root.v6:not([data-family]) .nav [data-newchat] { display: none; }
+  :root.v6:not([data-family]) .nav .nav-i { min-height: 34px; border-radius: var(--v6-r); gap: 10px; font: 520 14px/1.25 var(--f-ui); color: var(--parch-2); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
+  :root.v6:not([data-family]) .nav .nav-i:hover { background: var(--v6-hover); color: var(--parch); }
+  :root.v6:not([data-family]) .nav .nav-i[aria-current="true"] { position: relative; background: var(--v6-press); color: var(--parch); font-weight: 620; box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+  :root.v6:not([data-family]) .nav .nav-destinations .nav-i[aria-current="true"]::before { content: ''; position: absolute; left: -8px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--focus); box-shadow: 0 0 12px var(--focus), 0 0 2px var(--focus); }
+  :root.v6:not([data-family]) .nav .glyph { color: var(--ash); }
+  :root.v6:not([data-family]) .nav .count { font: 500 12px/1 var(--f-ui); color: var(--ash-2); background: none; }
+  :root.v6:not([data-family]) .nav .nav-h { font: 650 12px/1.2 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash-2); }
+  :root.v6:not([data-family]) .nav .ni-crest { border-radius: 7px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14), inset 0 -6px 10px -6px rgb(0 0 0 / .45), 0 2px 6px -2px rgb(0 0 0 / .5); }
+  :root.v6:not([data-family]) .nav .nav-foot { display: none; }
+
+  /* ── The sheet: pages and the chat sit on it ── */
+  :root.v6:not([data-family]) .page { height: calc(calc(100vh / var(--look-ui, 1)) - 16px); margin: 8px 8px 8px 0; overflow: auto; overscroll-behavior: contain; border-radius: 14px; background: var(--v6-sheet);
+    box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg); position: relative; z-index: 1; }
+  :root.v6:not([data-family]) body:not(.pane):not(.solo) .chat { top: 8px; right: 8px; bottom: 8px; border-radius: 14px; overflow: hidden; background: var(--v6-sheet);
+    box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg); }
+  :root.v6:not([data-family]) .drawer { top: 16px; right: 16px; bottom: 16px; border-radius: var(--v6-r-xl); }
+  :root.v6:not([data-family]) .hub-jump { background: color-mix(in srgb, var(--v6-sheet) 88%, transparent); }
+
+  /* ── Collapsed: a slim rail of icons keeps New chat, search, your account and Setup in reach ── */
+  :root.v6:not([data-family]) body.nav-collapsed .page { margin-left: var(--v6-rail); }
+  :root.v6:not([data-family]) body.nav-collapsed:not(.pane):not(.solo) .chat { left: var(--v6-rail); }
+  :root.v6:not([data-family]) body.nav-collapsed .bar .brand .wordmark,
+  :root.v6:not([data-family]) body.nav-collapsed #pulse,
+  :root.v6:not([data-family]) body.nav-collapsed .livepill { display: none; }
+  :root.v6:not([data-family]) body.nav-collapsed #navToggle { left: 15px; top: 52px; }
+  :root.v6:not([data-family]) body.nav-collapsed #newChat { top: 92px; left: 12px; width: 36px; min-width: 0; padding: 0; font-size: 0; gap: 0; }
+  :root.v6:not([data-family]) body.nav-collapsed #seek { top: 136px; left: 12px; width: 36px; min-width: 0; max-width: 36px; padding: 0; justify-content: center; }
+  :root.v6:not([data-family]) body.nav-collapsed #seek > :not(svg) { display: none; }
+  :root.v6:not([data-family]) body.nav-collapsed #usechip { width: 44px; min-width: 0; max-width: 44px; left: 8px; padding: 0; justify-content: center; }
+  :root.v6:not([data-family]) body.nav-collapsed #usechip > :not(.ac-ring) { display: none; }
+  :root.v6:not([data-family]) body.nav-collapsed #updPill { width: 36px; overflow: hidden; }
+  :root.v6:not([data-family]) body.nav-collapsed #setupBtn { left: 15px; }
+  /* A chat in focus mode takes the whole window: the rail steps aside too. */
+  :root.v6:not([data-family]) body:has(.chat.focus:not([hidden])) .bar > * { display: none; }
+}
