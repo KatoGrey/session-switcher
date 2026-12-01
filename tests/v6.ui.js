@@ -4,6 +4,75 @@ const { sleep } = require('./browser');
 
 const bg = sel => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? getComputedStyle(e).backgroundImage : null; })()`;
 
+// Text against the edge of its box (the new design's "room inside every box" suite): every surface with its own
+// border, ring or background whose text, or whose field's typing area, comes within a few pixels of its inside edge.
+function roomInside() {
+  const out = [];
+  const dl = [...document.querySelectorAll('dialog[open]')];
+  const pal = document.getElementById('palette');
+  const scope = dl.length ? dl[dl.length - 1] : pal && !pal.hidden ? pal : document.body;
+  const px = v => parseFloat(v) || 0;
+  const name = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
+  const visible = el => { const r = el.getBoundingClientRect(); if (r.width < 24 || r.height < 14) return false; const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > .05; };
+  // A surface: something drawn as a box of its own.
+  const surface = (el, s) => {
+    const bw = Math.min(px(s.borderLeftWidth), px(s.borderRightWidth));
+    const ring = /inset|0px 0px 0px 1px/.test(s.boxShadow) && s.boxShadow !== 'none';
+    const bg = s.backgroundColor !== 'rgba(0, 0, 0, 0)' && s.backgroundColor !== 'transparent' || s.backgroundImage !== 'none';
+    return (bw > 0 && s.borderStyle !== 'none') || ring || (bg && px(s.borderTopLeftRadius) >= 4);
+  };
+  for (const el of scope.querySelectorAll('*')) {
+    if (!visible(el)) continue;
+    const s = getComputedStyle(el);
+    if (!surface(el, s)) continue;
+    const box = el.getBoundingClientRect();
+    const inner = { l: box.left + px(s.borderLeftWidth), r: box.right - px(s.borderRightWidth), t: box.top + px(s.borderTopWidth), b: box.bottom - px(s.borderBottomWidth) };
+    let rect = null;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) {
+      if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'range') continue;
+      rect = { l: inner.l + px(s.paddingLeft), r: inner.r - px(s.paddingRight), t: inner.t + px(s.paddingTop), b: inner.b - px(s.paddingBottom) };
+      if (el.tagName === 'SELECT') rect.r = inner.r;   // (its arrow sits in the padding)
+    } else {
+      // The text inside it that isn't inside a smaller surface of its own.
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+      let n; const range = document.createRange();
+      while ((n = walk.nextNode())) {
+        let p = n.parentElement, nested = false;
+        for (; p && p !== el; p = p.parentElement) { const ps = getComputedStyle(p); if (ps.display === 'none' || ps.textOverflow === 'ellipsis' || (ps.position === 'absolute' && parseFloat(ps.width) <= 1)) { nested = true; break; } if (p !== el && surface(p, ps) && p.getBoundingClientRect().width < box.width - 2) { nested = true; break; } }
+        if (nested) continue;
+        range.selectNodeContents(n);
+        for (const q of range.getClientRects()) {
+          if (q.width < 1) continue;
+          rect = rect ? { l: Math.min(rect.l, q.left), r: Math.max(rect.r, q.right), t: Math.min(rect.t, q.top), b: Math.max(rect.b, q.bottom) } : { l: q.left, r: q.right, t: q.top, b: q.bottom };
+        }
+      }
+      // A text field inside it with no box of its own: where you type is its text.
+      for (const fld of el.querySelectorAll('textarea, input[type="text"], input[type="search"], input:not([type])')) {
+        const fs2 = getComputedStyle(fld); if (!fld.getClientRects().length || surface(fld, fs2)) continue;
+        const r = fld.getBoundingClientRect(), q = { l: r.left + px(fs2.paddingLeft), r: r.right - px(fs2.paddingRight), t: r.top + px(fs2.paddingTop), b: r.bottom - px(fs2.paddingBottom) };
+        rect = rect ? { l: Math.min(rect.l, q.l), r: Math.max(rect.r, q.r), t: Math.min(rect.t, q.t), b: Math.max(rect.b, q.b) } : q;
+      }
+      if (!rect) continue;
+    }
+    if (s.textOverflow === 'ellipsis') continue;
+    if ((el.textContent || '').trim().length <= 2 && !/^(INPUT|TEXTAREA)$/.test(el.tagName)) continue;
+    const gap = { l: rect.l - inner.l, r: inner.r - rect.r, t: rect.t - inner.t, b: inner.b - rect.b };
+    const pill = px(s.borderTopLeftRadius) >= box.height / 2 - 1;
+    // How close is too close: a few pixels on the sides; a pill needs more room for its curve; top and bottom only
+    // matter for boxes taller than a line or two.
+    // Writing (a text box you type into, or the box around one) needs the most room; other big boxes a little less;
+    // a pill's round ends more than a small chip's corners.
+    const writing = /^(INPUT|TEXTAREA)$/.test(el.tagName) ? px(s.fontSize) >= 14 : !!el.querySelector(':scope > textarea, :scope > div > textarea');
+    const big = box.width > 240 && box.height > 44;
+    const side = writing ? 14 : big ? 10 : pill ? 9 : 6, tall = box.height > 56;
+    const bad = [];
+    if (gap.l < side && gap.l > -50) bad.push(`left ${gap.l.toFixed(0)}`);
+    if (gap.r < side && gap.r > -50 && !/^(SELECT)$/.test(el.tagName)) bad.push(`right ${gap.r.toFixed(0)}`);
+    if (tall && gap.t < 6 && gap.t > -50) bad.push(`top ${gap.t.toFixed(0)}`);
+    if (bad.length) out.push({ el: name(el), parent: el.parentElement ? name(el.parentElement) : '', text: (el.value || el.placeholder || el.textContent || '').trim().slice(0, 40), bad: bad.join(', '), min: Math.min(gap.l, gap.r) });
+  }
+  return out;
+}
 module.exports = [
   {
     name: 'new design',
@@ -201,6 +270,37 @@ module.exports = [
       const items = await b.eval(`return [...document.querySelectorAll('#menu .m-l')].map(x => x.firstChild.textContent.trim())`);
       t.check('right-click offers Pin and Close', items.includes('Pin to the sidebar') && items.includes('Close'), items);
       await b.key('Escape', 'Escape', 27);
+    },
+  },
+  {
+    name: 'new design: room inside every box',
+    // Text never runs up against the edge of the box around it (a card, field, chip or button with its own border,
+    // ring or background): a few pixels at least on its sides, more for a pill's round ends. Code, keys and text cut
+    // short with an ellipsis are left out, as is anything that scrolls sideways. Found Home's box to start, whose
+    // words nearly touched its edge.
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 900 });
+      await sleep(700);
+      await b.eval(`V6.set(true); return 1`); await sleep(400);
+      const id = JSON.stringify(require('./demo').ID['s-bard']);
+      const places = [
+        ['Home', `await go('hub')`],
+        ['Home, with words in its box', `await go('hub'); await new Promise(r => setTimeout(r, 500)); const t = document.getElementById('v6LText'); t.value = 'Tighten the encore and make the chorus land on the last beat, then run the tests and show me what changed before you commit anything'; t.dispatchEvent(new Event('input', { bubbles: true }))`],
+        ['Your work', `await go('work')`], ['a project', `await go('folder', S.projects[0].cwd)`], ['Skills', `await go('skills')`],
+        ['a chat', `await ChatUI.open({ sessionId: ${id} })`, `ChatUI.close()`],
+        ['Setup', `await openSetup()`, `document.getElementById('setup').close()`],
+        ['New chat', `openNewChat()`, `document.querySelector('dialog[open]')?.close()`],
+        ['Ctrl+K', `openPalette()`, `closePalette()`],
+      ];
+      const tight = [];
+      for (const [where, open, close] of places) {
+        await b.eval(`${open}; return 1`); await sleep(1300);
+        const found = await b.eval(`return (${roomInside.toString()})()`);
+        for (const f of found) if (!/^(code|kbd|pre)\b|\.kbd\b|div\.code\b|\bwp-hero\b/.test(f.el)) tight.push(`${where}: ${f.el} (${f.bad}) "${f.text}"`);
+        if (close) { await b.eval(`${close}; return 1`); await sleep(300); }
+      }
+      t.check('no text runs up against the edge of its box', !tight.length, tight.slice(0, 8));
+      await b.eval(`V6.set(false); return 1`);
     },
   },
 ];

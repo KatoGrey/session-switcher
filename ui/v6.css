@@ -793,3 +793,38 @@
 /* A chat's chips keep their words whole: they wrap to a new line before any is cut short. The day strip's now-line
    is only drawn over the last hour, never in the way of pressing it. */
 :root.v6:not([data-family]) .chat .c-meta > * { flex-shrink: 0; max-width: 100%; }
+/* Home's box to start the next thing: room around what you write, the same on every side. */
+:root.v6:not([data-family]) .v6-l-box { padding: 18px 18px 14px 22px; }
+:root.v6:not([data-family]) #v6LText { padding: 0 6px 0 0; min-height: 54px; }
+:root.v6:not([data-family]) .v6-l-bar { margin-top: 10px; }
+@media (max-width:980px) { :root.v6:not([data-family]) .v6-l-box { padding: 14px 14px 12px 16px; } }
+/* Room inside small things: a pasted key keeps its text off the field's edge, and badges and tags have a little more
+   space for their round ends. */
+:root.v6:not([data-family]) .mcp-paste-row input { padding: 7px 11px; border-radius: 9px; }
+:root.v6:not([data-family]) .sk-b { padding: 0 9px; }
+:root.v6:not([data-family]) .tag { padding: 4px 9px 3px; border-radius: 999px; }
+:root.v6:not([data-family]) :is(kbd, .kbd) { padding-left: 6px; padding-right: 6px; }
+/* On a phone the chat keeps its own compact layout, with the new design's lettering: sentence-case labels, the
+   assistants' orbs, chips for the account and the mode, and titles sized for the screen. */
+@media (max-width:980px) {
+  :root.v6:not([data-family]) .chat :is(.c-folder, .c-folder-b) { font: 520 12.5px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash); }
+  :root.v6:not([data-family]) .chat :is(.c-acct, .c-mode) { height: 28px; display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--v6-line-2); font: 560 12px/1 var(--f-ui); color: var(--parch-2); background-color: var(--vellum-2); }
+  :root.v6:not([data-family]) .chat .c-mode { appearance: none; -webkit-appearance: none; padding-right: 26px;
+    background-image: linear-gradient(45deg, transparent 50%, var(--ash-2) 50%), linear-gradient(135deg, var(--ash-2) 50%, transparent 50%);
+    background-position: calc(100% - 14px) 12px, calc(100% - 10px) 12px; background-size: 4px 4px, 4px 4px; background-repeat: no-repeat; }
+  :root.v6:not([data-family]) .chat .turn .who-n { display: inline-flex; align-items: center; gap: 8px; font: 650 13px/1.2 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--parch); }
+  :root.v6:not([data-family]) .chat .turn .who-n::before { content: ''; width: 16px; height: 16px; border-radius: 50%; flex: none;
+    background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--who-c, var(--claude)) 40%, white), var(--who-c, var(--claude)) 55%, color-mix(in srgb, var(--who-c, var(--claude)) 55%, black)); }
+  :root.v6:not([data-family]) .chat .turn[data-prov="codex"] { --who-c: var(--codex); }
+  :root.v6:not([data-family]) .chat .turn[data-prov="gemini"] { --who-c: var(--gemini); }
+  :root.v6:not([data-family]) .chat .turn[data-prov="cursor"] { --who-c: var(--cursor); }
+  :root.v6:not([data-family]) .chat .turn :is(.who-m, .who-time) { font: 500 12px/1.2 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash-2); }
+  :root.v6:not([data-family]) :is(.hero h1, .f-head h1, .wk-header h1, .sk-hd h1, .wp-hero h1) { font-size: 30px; }
+  :root.v6:not([data-family]) #pulse { padding-left: 10px; padding-right: 10px; }
+  :root.v6:not([data-family]) #wkRepo { padding-left: 10px; }
+}
+@media (max-width:980px) { :root.v6:not([data-family]) .chat .turn .who::before { content: none; } }
+/* Writing in a dialog (a first message, a subagent's purpose and instructions): room around the words. */
+:root.v6:not([data-family]) dialog textarea { padding: 12px 14px; line-height: 1.5; }
+:root.v6:not([data-family]) dialog input:is([type="text"], [type="search"], :not([type])) { padding-left: 14px; padding-right: 14px; }
+:root.v6:not([data-family]) .sk-md { padding: 14px 16px; }
