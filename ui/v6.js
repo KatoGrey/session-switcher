@@ -26,6 +26,15 @@ const V6 = (() => {
       document.body.prepend(c);
     } else if (!active() && c) c.remove();
   }
+  // The sidebar's search says just "Search" in the new design (there's room for no more beside Ctrl K); the classic top
+  // bar keeps "Search and commands". The button's name for screen readers is the full one either way.
+  function labels() {
+    const t = document.querySelector('#seek .s-t'); if (!t) return;
+    if (!t.dataset.full) t.dataset.full = t.textContent;
+    t.textContent = active() ? 'Search' : t.dataset.full;
+  }
+  document.addEventListener('designchange', labels);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', labels); else labels();
   function set(v) { store('design-v6', String(!!v)); sync(); }
   document.addEventListener('lookchange', sync);
   sync(); canvas();

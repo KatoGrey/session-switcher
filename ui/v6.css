@@ -898,10 +898,6 @@
 /* The search box in the sidebar keeps its words at every width (the classic top bar hid them below 1320 pixels to
    save room it doesn't need here). */
 @media (min-width:981px) { :root.v6:not([data-family]) #seek .s-t { display: block; font: 450 13px/1 var(--f-ui); font-style: normal; color: var(--ash); } }
-@media (min-width:981px) {
-  :root.v6:not([data-family]) #seek .s-t { font-size: 0; }
-  :root.v6:not([data-family]) #seek .s-t::before { content: 'Search'; font: 450 13px/1 var(--f-ui); color: var(--ash); }
-}
 /* Home's box: the assistant picker shows its whole choice ("Claude · whichever has the most room") when there's room. */
 @media (min-width:981px) { :root.v6:not([data-family]) .v6-l-who select { max-width: 360px; } }
 /* Home's Recent chats in the narrow column: the title takes the line (two lines if it needs them) and its tags go
@@ -917,3 +913,9 @@
 :root.v6:not([data-family]) .tk-in small { font: 450 12.5px/1.4 var(--f-ui); letter-spacing: 0; color: var(--ash); }
 :root.v6:not([data-family]) :is(.race-h small, .rc-st, .tg-n) { font-family: var(--f-ui); letter-spacing: 0; text-transform: none; }
 :root.v6:not([data-family]) .rc-st { font-weight: 600; font-size: 12px; }
+
+/* Selects on pages (Your work's defaults and repository, Skills' Group by) get the same thin chevron as dialogs. */
+:root.v6:not([data-family]) :is(.wk-run select, #wkRepo, #skGroup) { appearance: none; -webkit-appearance: none; padding-right: 30px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; background-repeat: no-repeat; background-position: calc(100% - 11px) 50%; background-size: 11px 7px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%23ede9dd' stroke-opacity='.55' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:root.v6:not([data-family]) :is(.wk-run select, #wkRepo, #skGroup):hover { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%23ede9dd' stroke-opacity='.9' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:root.v6:not([data-family])[data-mode="light"] :is(.wk-run select, #wkRepo, #skGroup) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%23282320' stroke-opacity='.55' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }

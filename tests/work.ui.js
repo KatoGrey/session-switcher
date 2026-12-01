@@ -133,7 +133,8 @@ module.exports = [{
     await b.eval(`go('work'); return 1`); await sleep(1400);
     const audit = async mode => { const rows = await b.eval(textAudit); const bad = rows.filter(r => r.size < 11 || (!r.disabled && r.ratio < r.needed)); t.check(`${mode}: workspace text is readable`, !bad.length, bad.slice(0, 8)); };
     await audit('dark');
-    t.check('shows Tyler’s Linear identity separately from GitHub', await b.eval(`return document.querySelector('.wk-identities').textContent.includes('Tyler') && document.querySelector('.wk-identities').textContent.includes('KatoGrey')`));
+    // (Who you are on each comes from the server: wait for it rather than a set time; a busy PC can take longer.)
+    t.check('shows Tyler’s Linear identity separately from GitHub', await b.eval(`const t0 = performance.now(); const ok = () => { const el = document.querySelector('.wk-identities'); return !!el && el.textContent.includes('Tyler') && el.textContent.includes('KatoGrey'); }; while (!ok() && performance.now() - t0 < 6000) await new Promise(r => setTimeout(r, 100)); return ok()`));
     t.check('linked colleague PR appears and its Linear issue is not duplicated', await b.eval(`return !!document.querySelector('.wk-row[data-key="latitudegames/latitude#19009"]') && !document.querySelector('.wk-row[data-key="VOY-2985"]')`));
     await t.shot(b, 'overview-dark');
     await b.eval(`document.querySelector('.wk-row').focus(); return 1`);
@@ -511,7 +512,9 @@ module.exports = [{
     const base = responder(), state = { empty: true };
     const respond = (p, q, body) => (p === '/api/work' && state.empty ? { body: { gh: { installed: true, signedIn: false }, linear: { connected: false }, at: Date.now(), issues: [], prs: [] } } : base(p, q, body));
     const b = await t.open({ respond, width: 1440, height: 900 });
-    await b.eval(`go('work'); return 1`); await sleep(1400);
+    await b.eval(`go('work'); return 1`);
+    // (The board comes from the server: wait for it, up to a few seconds on a busy PC, and say how long it took.)
+    await b.eval(`const t0 = performance.now(); while (!document.querySelector('.wk-no-results') && performance.now() - t0 < 6000) await new Promise(r => setTimeout(r, 50)); return Math.round(performance.now() - t0)`);
     const empty = await b.eval(`const e = document.querySelector('.wk-no-results'); return e && { text: e.textContent.replace(/\\s+/g, ' '), btn: (e.querySelector('[data-wk="connections"]') || {}).textContent }`);
     t.check('an empty board offers to connect GitHub and Linear', !!empty && /Nothing here yet/.test(empty.text) && empty.btn === 'Connect GitHub and Linear', empty);
     await b.eval(`document.querySelector('.wk-no-results').scrollIntoView({ block: 'center' }); return 1`); await sleep(200);
