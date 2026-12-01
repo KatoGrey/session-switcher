@@ -227,6 +227,22 @@
   :root.v6:not([data-family]) .hero .hero-say.warn { color: color-mix(in srgb, var(--needs, var(--gilt)) 80%, var(--parch)); }
   :root.v6:not([data-family]) .hero .hero-act { margin-top: 16px; gap: 8px; }
 
+  /* ── Two columns ── */
+  :root.v6:not([data-family]) .v6-cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
+  :root.v6:not([data-family]) .v6-main, :root.v6:not([data-family]) .v6-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; align-content: start; min-width: 0; }
+  :root.v6:not([data-family]) .v6-cols .sec { animation: v6-rise .55s var(--v6-ease-out) both; }
+  :root.v6:not([data-family]) .v6-cols .sec:nth-child(2) { animation-delay: .06s; } :root.v6:not([data-family]) .v6-cols .sec:nth-child(3) { animation-delay: .12s; }
+  :root.v6:not([data-family]) .v6-side .sec { animation-delay: .1s; }
+
+  /* ── The right column ── */
+  :root.v6:not([data-family]) .v6-side .sec-h { flex-wrap: wrap; row-gap: 4px; }
+  :root.v6:not([data-family]) .v6-side .sec-h .sec-x { width: 100%; justify-content: flex-start; margin-left: -6px; }
+  :root.v6:not([data-family]) .v6-side .accts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  :root.v6:not([data-family]) .v6-side .dial-card .ring, :root.v6:not([data-family]) .v6-side .dial-card svg { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ring, var(--claude)) 50%, transparent)); }
+
+  @media (max-width:1279px) { :root.v6:not([data-family]) .v6-cols { grid-template-columns: minmax(0, 1fr); } }
+}
+/* At every width (phones too): the box to start the next thing, section heads and cards. */
   /* ── The box to start the next thing ── */
   :root.v6:not([data-family]) .v6-launch { margin: 18px 0 30px; animation: v6-rise .55s var(--v6-ease-out) .04s both; }
   :root.v6:not([data-family]) .v6-l-box { position: relative; border-radius: var(--v6-r-xl); padding: 14px 12px 10px 18px;
@@ -276,13 +292,6 @@
   :root.v6:not([data-family]) .v6-l-s .ti { width: 22px; height: 22px; border-radius: 999px; display: grid; place-items: center; flex: none; font-size: 11px; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
   :root.v6:not([data-family]) .v6-l-s .tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  /* ── Two columns ── */
-  :root.v6:not([data-family]) .v6-cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
-  :root.v6:not([data-family]) .v6-main, :root.v6:not([data-family]) .v6-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; align-content: start; min-width: 0; }
-  :root.v6:not([data-family]) .v6-cols .sec { animation: v6-rise .55s var(--v6-ease-out) both; }
-  :root.v6:not([data-family]) .v6-cols .sec:nth-child(2) { animation-delay: .06s; } :root.v6:not([data-family]) .v6-cols .sec:nth-child(3) { animation-delay: .12s; }
-  :root.v6:not([data-family]) .v6-side .sec { animation-delay: .1s; }
-
   /* ── Section heads: sentence case, a quiet count ── */
   :root.v6:not([data-family]) .sec-h { border: 0; margin: 8px 2px 10px; padding: 0; }
   :root.v6:not([data-family]) .sec-h .eyebrow { display: none; }
@@ -309,14 +318,6 @@
   :root.v6:not([data-family]) .omen :is(.o-cmd, .o-line) { border-radius: var(--v6-r); }
   :root.v6:not([data-family]) .gilt-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--needs, var(--gilt)) 22%, transparent); animation: v6-ping-soft 2.4s var(--v6-ease-out) infinite; }
 
-  /* ── The right column ── */
-  :root.v6:not([data-family]) .v6-side .sec-h { flex-wrap: wrap; row-gap: 4px; }
-  :root.v6:not([data-family]) .v6-side .sec-h .sec-x { width: 100%; justify-content: flex-start; margin-left: -6px; }
-  :root.v6:not([data-family]) .v6-side .accts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  :root.v6:not([data-family]) .v6-side .dial-card .ring, :root.v6:not([data-family]) .v6-side .dial-card svg { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ring, var(--claude)) 50%, transparent)); }
-
-  @media (max-width:1279px) { :root.v6:not([data-family]) .v6-cols { grid-template-columns: minmax(0, 1fr); } }
-}
 @keyframes v6-rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes v6-nudge { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
 @keyframes v6-spin { to { transform: rotate(360deg); } }
@@ -597,3 +598,11 @@
 /* The Companion */
 :root.v6:not([data-family]) .ai-top h1 { font: 760 28px/1.1 var(--f-ui); letter-spacing: -.03em; }
 :root.v6:not([data-family]) .ai-side { border-right-color: var(--v6-line); }
+/* Home on a phone: the launcher fits the width, without the keyboard hint. */
+@media (max-width:980px) {
+  :root.v6:not([data-family]) .v6-launch { margin: 8px 0 22px; }
+  :root.v6:not([data-family]) .v6-l-box { padding: 12px 10px 10px 14px; }
+  :root.v6:not([data-family]) .v6-l-hint { display: none; }
+  :root.v6:not([data-family]) .v6-l-who select { max-width: min(270px, 62vw); }
+  :root.v6:not([data-family]) .v6-l-s { max-width: 100%; }
+}
