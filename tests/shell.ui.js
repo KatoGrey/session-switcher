@@ -88,6 +88,8 @@ module.exports = [{
   // and Switcher Lite have a place in Setup in every layout.
   async run(t) {
     const b = await t.open({ respond: responder() });
+    // (The classic layout and its option: the new design builds the new layout in, and is tested in tests/v6.ui.js.)
+    await b.eval(`if (typeof V6 === 'object') V6.set(false); return 1`);
     await sleep(600);
     await b.eval(`await openSetup(); return 1`); await sleep(900);
     let r = await b.eval(`const body = document.getElementById('setupBody'); return { toc: !!body.querySelector('.setup-toc'), tabs: body.querySelectorAll('[data-sg-tab]').length, helpers: !!document.getElementById('st-helpers'), lite: !!document.getElementById('st-lite') }`);
@@ -119,6 +121,8 @@ module.exports = [{
   // Try the new layout: the sidebar stays beside a chat (main themes, wide screens); off, nothing changes.
   async run(t) {
     const b = await t.open({ state: 'busy', width: 1440, height: 900, respond: responder() });
+    // (The classic layout and its option: the new design builds the new layout in, and is tested in tests/v6.ui.js.)
+    await b.eval(`if (typeof V6 === 'object') V6.set(false); return 1`);
     await sleep(600);
     const id = JSON.stringify(demo.ID['s-bard']);
     const shape = () => b.eval(`const nav = document.getElementById('nav').getBoundingClientRect(), chat = document.getElementById('chat').getBoundingClientRect(), rail = document.getElementById('cRail');
@@ -154,6 +158,8 @@ module.exports = [{
   async run(t) {
     const calls = [];
     const b = await t.open({ state: 'busy', seen: p => calls.push(p), respond: responder() });
+    // (The classic layout and its option: the new design builds the new layout in, and is tested in tests/v6.ui.js.)
+    await b.eval(`if (typeof V6 === 'object') V6.set(false); return 1`);
     const fit = async () => b.eval(`return document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.bar>button:not([hidden])')].filter(x => x.getBoundingClientRect().width).every(x => { const r = x.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; })`);
     t.check('the header names the current destination', await b.eval(`return document.querySelector('#shellContext b').textContent === 'The hub'`));
     t.check('account sign-in problems take priority over cached quota', await b.eval(`const a = current(), was = a.signedIn; a.signedIn = false; renderBar(); const text = document.querySelector('.ac-summary').textContent; a.signedIn = was; renderBar(); return text === 'Not signed in'`));
