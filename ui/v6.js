@@ -33,7 +33,7 @@ const V6 = (() => {
   // The glow under the pointer, for cards and lists marked data-spot.
   document.addEventListener('pointermove', e => {
     if (!active() || e.pointerType === 'touch') return;
-    const el = e.target.closest && e.target.closest('[data-spot]'); if (!el) return;
+    const el = e.target.closest && e.target.closest('[data-spot], .omen, .dial-card'); if (!el) return;
     const r = el.getBoundingClientRect();
     el.style.setProperty('--mx', `${Math.round(e.clientX - r.left)}px`); el.style.setProperty('--my', `${Math.round(e.clientY - r.top)}px`);
   }, { passive: true });

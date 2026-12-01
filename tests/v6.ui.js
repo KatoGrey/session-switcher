@@ -116,4 +116,47 @@ module.exports = [
       t.check('back on Sage, the new frame is back', await b.eval(`return document.documentElement.classList.contains('v6') && getComputedStyle(document.querySelector('.bar')).display === 'contents'`));
     },
   },
+  {
+    name: 'new design: Home',
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 900 });
+      await sleep(600);
+      await b.eval(`Look.set({ theme: 'sage', mode: 'dark' }); localStorage.removeItem('v6-launch-draft'); V6.set(true); go('hub'); return 1`); await sleep(1400);
+      const box = await b.eval(`return { box: !!document.querySelector('#v6Launch .v6-l-box'), text: !!document.getElementById('v6LText'), proj: document.getElementById('v6LProj')?.dataset.cwd || '', who: document.querySelectorAll('#v6LWho select').length, sugg: [...document.querySelectorAll('[data-v6s]')].map(x => x.dataset.v6s) }`);
+      t.check('Home has a box to start the next thing, with a project already picked', box.box && box.text && box.proj.length > 0, box);
+      t.check('and the shared picker for who does it and on what', box.who >= 2, box);
+      t.check('suggestions come from what the app already does', box.sugg.includes('continue') && box.sugg.includes('work'), box.sugg);
+      const cols = await b.eval(`return { main: !!document.querySelector('.v6-main #secAwait') && !!document.querySelector('.v6-main #secWork'), side: !!document.querySelector('.v6-side #secAccounts') }`);
+      t.check('what needs you and what’s moving on the left, your accounts on the right', cols.main && cols.side, cols);
+
+      // What you've typed survives the hub redrawing.
+      await b.eval(`const ta = document.getElementById('v6LText'); ta.focus(); ta.value = 'Tighten the tavern intro'; ta.dispatchEvent(new Event('input', { bubbles: true })); return 1`);
+      await b.eval(`renderPage(); return 1`); await sleep(600);
+      t.check('a draft survives the page redrawing', await b.eval(`return document.getElementById('v6LText').value === 'Tighten the tavern intro'`));
+
+      // Enter starts it the one way New chat does, and sends.
+      await b.eval(`window._starts = []; window.startChat = async o => { window._starts.push(o); return true; }; return 1`);
+      await b.eval(`const ta = document.getElementById('v6LText'); ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); return 1`);
+      await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      await sleep(250);
+      const empty = await b.eval(`return { starts: window._starts.length, nudged: document.querySelector('.v6-l-box').classList.contains('nudge') }`);
+      t.check('Enter with nothing typed nudges the box instead of starting a chat', empty.starts === 0 && empty.nudged, empty);
+      await b.eval(`const ta = document.getElementById('v6LText'); ta.value = 'Tighten the tavern intro'; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); return 1`);
+      await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      await sleep(400);
+      const start = await b.eval(`const o = window._starts[0]; return o ? { cwd: o.cwd, prov: o.prov, text: o.initialText, send: o.send, picked: document.getElementById('v6LProj')?.dataset.cwd, left: localStorage.getItem('v6-launch-draft') } : null`);
+      t.check('Enter starts a chat in the picked project with the message, and sends it', start && start.cwd === start.picked && start.text === 'Tighten the tavern intro' && start.send === true && !!start.prov, start);
+      t.check('and the box is cleared for the next thing', start && !start.left, start);
+
+      // A suggestion goes where it says.
+      await b.eval(`document.querySelector('[data-v6s="work"]').click(); return 1`); await sleep(900);
+      t.check('“Your work” goes to Your work', await b.eval(`return S.view === 'work'`));
+
+      // Off: the hub as before.
+      await b.eval(`V6.set(false); go('hub'); return 1`); await sleep(1000);
+      t.check('with the new design off, the hub has no box and no columns', await b.eval(`return !document.getElementById('v6Launch') && !document.querySelector('.v6-cols') && !!document.getElementById('secAwait')`));
+    },
+  },
 ];

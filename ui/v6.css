@@ -206,3 +206,201 @@
   /* A chat in focus mode takes the whole window: the rail steps aside too. */
   :root.v6:not([data-family]) body:has(.chat.focus:not([hidden])) .bar > * { display: none; }
 }
+
+/* ═══════════════════════════════════════ Stage 3: Home ═══════════════════════════════════════════════════════
+   The hub in the new design: a quieter, typographic hero; a box to start the next thing (ui/v6-home.js); what needs you
+   and what's moving on the left, your accounts, your day and Companion on the right; cards with a lit edge and the
+   pointer's glow, what needs you edged in warm light, what's working with a slow sweep of light beneath it. */
+@media (min-width:981px) {
+  /* ── The hero ── */
+  :root.v6:not([data-family]) .hero { background: none; border: 0; box-shadow: none; padding: 30px 4px 8px; min-height: 0; margin: 0; overflow: visible; }
+  :root.v6:not([data-family]) .hero :is(.hero-sigil, .hero-art, .stamp) { display: none; }
+  :root.v6:not([data-family]) .hero .hero-in { display: block; padding: 0; }
+  :root.v6:not([data-family]) .hero .eyebrow { display: block; font: 550 13px/1.3 var(--f-ui); letter-spacing: .01em; text-transform: none; color: var(--ash-2); margin: 0 0 6px; }
+  :root.v6:not([data-family]) .hero h1 { font: 720 36px/1.08 var(--f-ui); letter-spacing: -.04em; margin: 0; padding-bottom: 2px;
+    background: linear-gradient(180deg, var(--parch) 30%, color-mix(in srgb, var(--parch) 62%, var(--ash))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  :root.v6:not([data-family]) .hero h1 em { display: block; margin-top: 10px; font: 450 15px/1.5 var(--f-ui); letter-spacing: 0; font-style: normal; color: var(--parch-2); -webkit-text-fill-color: var(--parch-2); }
+  :root.v6:not([data-family]) .hero .hero-say { display: block; margin: 8px 0 0; max-width: 78ch; font: 450 13px/1.55 var(--f-ui); color: var(--ash); }
+  :root.v6:not([data-family]) .hero .hero-say b { color: var(--parch); font-weight: 620; }
+  :root.v6:not([data-family]) .hero .hero-say.warn { color: color-mix(in srgb, var(--needs, var(--gilt)) 80%, var(--parch)); }
+  :root.v6:not([data-family]) .hero .hero-act { margin-top: 16px; gap: 8px; }
+
+  /* ── The box to start the next thing ── */
+  :root.v6:not([data-family]) .v6-launch { margin: 18px 0 30px; animation: v6-rise .55s var(--v6-ease-out) .04s both; }
+  :root.v6:not([data-family]) .v6-l-box { position: relative; border-radius: var(--v6-r-xl); padding: 14px 12px 10px 18px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 92%, white 8%), var(--vellum) 64px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg);
+    transition: box-shadow var(--v6-dur-m); }
+  :root.v6:not([data-family])[data-mode="light"] .v6-l-box { background: var(--vellum); }
+  :root.v6:not([data-family]) .v6-l-box::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0; transition: opacity var(--v6-dur-m);
+    background: conic-gradient(from var(--v6-orbit, 0deg), transparent 0 58%, var(--claude), var(--focus), transparent 92%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: v6-orbit 4s linear infinite; }
+  :root.v6:not([data-family]) .v6-l-box:focus-within::before { opacity: 1; }
+  :root.v6:not([data-family]) .v6-l-box:focus-within { box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-3), 0 0 0 5px color-mix(in srgb, var(--focus) 12%, transparent), var(--v6-shadow-lg); }
+  :root.v6:not([data-family]) .v6-l-box.nudge { animation: v6-nudge .42s var(--v6-ease-out); }
+  :root.v6:not([data-family]) #v6LText { display: block; width: 100%; min-height: 50px; resize: none; border: 0; outline: 0; background: none; padding: 2px 0; color: var(--parch); font: 450 16px/1.55 var(--f-ui); scrollbar-width: none; }
+  :root.v6:not([data-family]) #v6LText::placeholder { color: var(--ash-2); }
+  :root.v6:not([data-family]) .v6-l-bar { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  :root.v6:not([data-family]) .v6-l-grow { flex: 1; }
+  :root.v6:not([data-family]) .v6-l-hint { font-size: 12px; color: var(--ash-2); margin-right: 4px; white-space: nowrap; }
+  :root.v6:not([data-family]) .v6-l-chip, :root.v6:not([data-family]) .v6-l-who select {
+    display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--v6-line-2); color: var(--parch-2); font: 560 12.5px/1 var(--f-ui); cursor: pointer;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 90%, white 10%), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .18);
+    transition: border-color var(--v6-dur-s), background-color var(--v6-dur-s), transform var(--v6-dur-xs) var(--v6-ease-out); }
+  :root.v6:not([data-family]) .v6-l-chip:hover, :root.v6:not([data-family]) .v6-l-who select:hover { border-color: var(--v6-line-3); }
+  :root.v6:not([data-family]) .v6-l-chip:active { transform: scale(.965); }
+  :root.v6:not([data-family]) .v6-l-chip i { font-style: normal; color: var(--ash-2); font-size: 10px; }
+  :root.v6:not([data-family]) .v6-l-crest { width: 16px; height: 16px; border-radius: 5px; }
+  :root.v6:not([data-family]) .v6-l-who { display: contents; }
+  :root.v6:not([data-family]) .v6-l-who .who-f { display: inline-flex; font-size: 0; }
+  :root.v6:not([data-family]) .v6-l-who select { appearance: none; -webkit-appearance: none; padding-right: 26px; max-width: 270px; text-overflow: ellipsis;
+    background-image: linear-gradient(45deg, transparent 50%, var(--ash-2) 50%), linear-gradient(135deg, var(--ash-2) 50%, transparent 50%), linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 90%, white 10%), var(--vellum-2));
+    background-position: calc(100% - 14px) 13px, calc(100% - 10px) 13px, 0 0; background-size: 4px 4px, 4px 4px, 100% 100%; background-repeat: no-repeat; }
+  :root.v6:not([data-family])[data-mode="light"] :is(.v6-l-chip, .v6-l-who select) { background-color: #fff; }
+  :root.v6:not([data-family]) .v6-l-go { position: relative; width: 36px; height: 36px; flex: none; border: 0; border-radius: 11px; display: grid; place-items: center; cursor: pointer; color: var(--abyss);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--parch) 96%, white), color-mix(in srgb, var(--parch) 82%, var(--abyss))); box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 6px 18px -6px color-mix(in srgb, var(--parch) 55%, transparent);
+    transition: transform var(--v6-dur-xs) var(--v6-ease-out); }
+  :root.v6:not([data-family]) .v6-l-go:active { transform: scale(.93); }
+  :root.v6:not([data-family]) .v6-l-go svg { position: absolute; transition: opacity var(--v6-dur-s), transform var(--v6-dur-l) var(--v6-spring); }
+  :root.v6:not([data-family]) .v6-l-go .wait { opacity: 0; transform: scale(.5); }
+  :root.v6:not([data-family]) .v6-l-go.busy .go { opacity: 0; transform: translateY(-6px) scale(.6); }
+  :root.v6:not([data-family]) .v6-l-go.busy .wait { opacity: 1; transform: none; animation: v6-spin .9s linear infinite; }
+  :root.v6:not([data-family]) .v6-l-sugg { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  :root.v6:not([data-family]) .v6-l-s { display: inline-flex; align-items: center; gap: 8px; height: 32px; max-width: 360px; padding: 0 12px 0 6px; border-radius: 999px; border: 1px solid var(--v6-line-2); background: transparent; color: var(--parch-2);
+    font: 560 12.5px/1 var(--f-ui); cursor: pointer; transition: background-color var(--v6-dur-s), border-color var(--v6-dur-s), transform var(--v6-dur-xs) var(--v6-ease-out); animation: v6-rise .5s var(--v6-ease-out) both; }
+  :root.v6:not([data-family]) .v6-l-s:nth-child(2) { animation-delay: .05s; } :root.v6:not([data-family]) .v6-l-s:nth-child(3) { animation-delay: .1s; }
+  :root.v6:not([data-family]) .v6-l-s:nth-child(4) { animation-delay: .15s; } :root.v6:not([data-family]) .v6-l-s:nth-child(5) { animation-delay: .2s; }
+  :root.v6:not([data-family]) .v6-l-s:hover { background: var(--v6-hover); border-color: var(--v6-line-3); }
+  :root.v6:not([data-family]) .v6-l-s:active { transform: scale(.965); }
+  :root.v6:not([data-family]) .v6-l-s .ti { width: 22px; height: 22px; border-radius: 999px; display: grid; place-items: center; flex: none; font-size: 11px; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
+  :root.v6:not([data-family]) .v6-l-s .tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ── Two columns ── */
+  :root.v6:not([data-family]) .v6-cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
+  :root.v6:not([data-family]) .v6-main, :root.v6:not([data-family]) .v6-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; align-content: start; min-width: 0; }
+  :root.v6:not([data-family]) .v6-cols .sec { animation: v6-rise .55s var(--v6-ease-out) both; }
+  :root.v6:not([data-family]) .v6-cols .sec:nth-child(2) { animation-delay: .06s; } :root.v6:not([data-family]) .v6-cols .sec:nth-child(3) { animation-delay: .12s; }
+  :root.v6:not([data-family]) .v6-side .sec { animation-delay: .1s; }
+
+  /* ── Section heads: sentence case, a quiet count ── */
+  :root.v6:not([data-family]) .sec-h { border: 0; margin: 8px 2px 10px; padding: 0; }
+  :root.v6:not([data-family]) .sec-h .eyebrow { display: none; }
+  :root.v6:not([data-family]) .sec-h h2, :root.v6:not([data-family]) .sec-h .sec-fold { font: 650 14px/1.3 var(--f-ui); letter-spacing: -.005em; color: var(--parch-2); }
+  :root.v6:not([data-family]) .sec-h .sec-n { font: 600 11px/1 var(--f-ui); color: var(--ash-2); background: var(--v6-hover); border-radius: 999px; padding: 3px 7px; min-width: 0; }
+  :root.v6:not([data-family]) .sec-h .sf-c { color: var(--ash-2); transition: transform var(--v6-dur-m) var(--v6-spring); }
+
+  /* ── Cards: a lit edge, the pointer's glow, warm light on what needs you, a sweep under what's working ── */
+  :root.v6:not([data-family]) :is(.omen, .dial-card) { position: relative; border-radius: var(--v6-r-lg); border: 0;
+    background: radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), var(--v6-spot), transparent 45%), linear-gradient(180deg, color-mix(in srgb, var(--vellum) 94%, white 6%) 0, var(--vellum) 72px);
+    box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 1px 2px rgb(0 0 0 / .22), 0 12px 32px -16px rgb(0 0 0 / .6);
+    transition: box-shadow var(--v6-dur-m), transform var(--v6-dur-m) var(--v6-spring); }
+  :root.v6:not([data-family])[data-mode="light"] :is(.omen, .dial-card) { background: radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), var(--v6-spot), transparent 45%), var(--vellum); box-shadow: 0 0 0 1px var(--v6-line-2), 0 1px 2px rgb(0 0 0 / .06), 0 12px 32px -18px rgb(0 0 0 / .22); }
+  :root.v6:not([data-family]) :is(.omen, .dial-card):hover { box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-3), 0 2px 4px rgb(0 0 0 / .2), 0 18px 40px -18px rgb(0 0 0 / .65); }
+  :root.v6:not([data-family]) .omen.summons.needs { background: linear-gradient(90deg, color-mix(in srgb, var(--needs, var(--gilt)) 9%, transparent), transparent 48%), radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), var(--v6-spot), transparent 45%), var(--vellum);
+    box-shadow: inset 3px 0 0 var(--needs, var(--gilt)), inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px color-mix(in srgb, var(--needs, var(--gilt)) 35%, transparent), 0 14px 36px -18px color-mix(in srgb, var(--needs, var(--gilt)) 45%, transparent); }
+  :root.v6:not([data-family]) .omen.summons.reply { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--claude) 80%, transparent), inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 12px 32px -16px rgb(0 0 0 / .6); }
+  :root.v6:not([data-family]) .omen.working { overflow: hidden; }
+  :root.v6:not([data-family]) .omen.working::after { content: ''; position: absolute; left: 16px; right: 16px; bottom: 0; height: 1px; pointer-events: none; opacity: .85;
+    background: linear-gradient(90deg, transparent, var(--working), transparent) no-repeat; background-size: 34% 100%; animation: v6-sweep 2.6s var(--v6-ease-out) infinite; }
+  :root.v6:not([data-family]) .omen .o-top { font: 620 12px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; }
+  :root.v6:not([data-family]) .omen .o-title { font: 620 15px/1.35 var(--f-ui); letter-spacing: -.006em; }
+  :root.v6:not([data-family]) .omen .o-where { font-size: 12px; color: var(--ash-2); }
+  :root.v6:not([data-family]) .omen :is(.o-cmd, .o-line) { border-radius: var(--v6-r); }
+  :root.v6:not([data-family]) .gilt-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--needs, var(--gilt)) 22%, transparent); animation: v6-ping-soft 2.4s var(--v6-ease-out) infinite; }
+
+  /* ── The right column ── */
+  :root.v6:not([data-family]) .v6-side .sec-h { flex-wrap: wrap; row-gap: 4px; }
+  :root.v6:not([data-family]) .v6-side .sec-h .sec-x { width: 100%; justify-content: flex-start; margin-left: -6px; }
+  :root.v6:not([data-family]) .v6-side .accts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  :root.v6:not([data-family]) .v6-side .dial-card .ring, :root.v6:not([data-family]) .v6-side .dial-card svg { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ring, var(--claude)) 50%, transparent)); }
+
+  @media (max-width:1279px) { :root.v6:not([data-family]) .v6-cols { grid-template-columns: minmax(0, 1fr); } }
+}
+@keyframes v6-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes v6-nudge { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
+@keyframes v6-spin { to { transform: rotate(360deg); } }
+@keyframes v6-sweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+@keyframes v6-ping-soft { 0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--needs, var(--gilt)) 22%, transparent); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--needs, var(--gilt)) 0%, transparent); } }
+@property --v6-orbit { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes v6-orbit { to { --v6-orbit: 360deg; } }
+
+/* ═══════════════════════════════════════ Stage 4: the chat ═════════════════════════════════════════════════════
+   One quiet header row (project / title, then the account, state and mode as chips, then the icons); the conversation
+   with the assistant's mark beside each turn (a ring that turns while it works), your messages in a lit bubble, tool
+   steps as soft rows, code on its own dark plate; the message box as a raised panel whose edge lights up when you type;
+   the side panel as a calmer column. Every button, menu and shortcut is the same element it was. */
+@media (min-width:981px) {
+  /* ── Header ── */
+  :root.v6:not([data-family]) .chat .c-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "back titles icons" "back meta meta"; align-items: center; column-gap: 10px; row-gap: 8px; min-height: 58px; padding: 12px 14px 10px 20px; border-bottom: 1px solid var(--v6-line);
+    background: color-mix(in srgb, var(--v6-sheet) 88%, transparent); backdrop-filter: blur(12px); box-shadow: none; }
+  :root.v6:not([data-family]) .chat .c-backm { grid-area: back; }
+  :root.v6:not([data-family]) .chat .c-titles { grid-area: titles; min-width: 0; display: flex; align-items: center; gap: 10px; }
+  :root.v6:not([data-family]) .chat .c-crest { width: 22px; height: 22px; flex: none; }
+  :root.v6:not([data-family]) .chat .c-crest .crest { --s: 22px !important; border-radius: 7px; }
+  :root.v6:not([data-family]) .chat .c-tt { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  :root.v6:not([data-family]) .chat .c-folder { display: inline-flex; align-items: baseline; gap: 6px; margin: 0; flex: none; font: 520 13px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash); }
+  :root.v6:not([data-family]) .chat .c-folder::after { content: '/'; color: var(--v6-line-3); margin-left: 2px; }
+  :root.v6:not([data-family]) .chat .c-return { border: 0; background: none; padding: 0 2px; color: var(--ash-2); cursor: pointer; border-radius: 6px; }
+  :root.v6:not([data-family]) .chat .c-return:hover { color: var(--parch); background: var(--v6-hover); }
+  :root.v6:not([data-family]) .chat .c-return [data-return-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :root.v6:not([data-family]) .chat .c-return-sep { display: none; }
+  :root.v6:not([data-family]) .chat .c-folder-b { font: inherit; letter-spacing: 0; text-transform: none; color: var(--ash); }
+  :root.v6:not([data-family]) .chat .c-title { margin: 0; font: 660 16px/1.3 var(--f-ui); letter-spacing: -.012em; color: var(--parch); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root.v6:not([data-family]) .chat .c-meta { grid-area: meta; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 0 32px; }
+  :root.v6:not([data-family]) .chat :is(.c-acct, .c-mode, .c-state) { height: 26px; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--v6-line-2); font: 560 12px/1 var(--f-ui); color: var(--parch-2);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 90%, white 10%), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+  :root.v6:not([data-family]) .chat .c-state:empty { display: none; }
+  :root.v6:not([data-family]) .chat .c-mode { appearance: none; -webkit-appearance: none; padding-right: 26px; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--ash-2) 50%), linear-gradient(135deg, var(--ash-2) 50%, transparent 50%), linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 90%, white 10%), var(--vellum-2));
+    background-position: calc(100% - 14px) 11px, calc(100% - 10px) 11px, 0 0; background-size: 4px 4px, 4px 4px, 100% 100%; background-repeat: no-repeat; }
+  :root.v6:not([data-family])[data-mode="light"] .chat :is(.c-acct, .c-mode, .c-state) { background-color: #fff; }
+  :root.v6:not([data-family]) .chat .c-icons { grid-area: icons; display: flex; align-items: center; gap: 2px; }
+  :root.v6:not([data-family]) .chat .c-icons .icon { width: 32px; height: 32px; border-radius: var(--v6-r); color: var(--ash); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
+  :root.v6:not([data-family]) .chat .c-icons .icon:hover { background: var(--v6-hover); color: var(--parch); }
+  :root.v6:not([data-family]) .chat .c-icons .icon.c-output { width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; font: 560 12px/1 var(--f-ui); white-space: nowrap; }
+
+  /* ── The conversation ── */
+  :root.v6:not([data-family]) .chat .c-scroll { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 16px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 16px, #000 calc(100% - 22px), transparent); }
+  :root.v6:not([data-family]) .chat .umsg .ububble { border: 0; border-radius: 18px 18px 6px 18px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-3) 90%, white 10%), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); }
+  :root.v6:not([data-family])[data-mode="light"] .chat .umsg .ububble { background: linear-gradient(180deg, #fff, var(--vellum-3)); }
+  :root.v6:not([data-family]) .chat .umsg { animation: v6-rise .4s var(--v6-spring) both; }
+  :root.v6:not([data-family]) .chat .turn .who { display: flex; align-items: center; gap: 8px; }
+  :root.v6:not([data-family]) .chat .turn .who::before { content: none; display: none; }
+  :root.v6:not([data-family]) .chat .turn .who-n { display: inline-flex; align-items: center; gap: 8px; font: 650 13px/1.2 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--parch); }
+  :root.v6:not([data-family]) .chat .turn .who-n::before { content: ''; position: relative; width: 18px; height: 18px; border-radius: 50%; flex: none;
+    background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--who-c, var(--claude)) 40%, white), var(--who-c, var(--claude)) 55%, color-mix(in srgb, var(--who-c, var(--claude)) 55%, black));
+    box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 2px 10px -2px color-mix(in srgb, var(--who-c, var(--claude)) 70%, transparent); }
+  :root.v6:not([data-family]) .chat .turn[data-prov="codex"] { --who-c: var(--codex); }
+  :root.v6:not([data-family]) .chat .turn[data-prov="gemini"] { --who-c: var(--gemini); }
+  :root.v6:not([data-family]) .chat .turn[data-prov="cursor"] { --who-c: var(--cursor); }
+  :root.v6:not([data-family]) .chat .turn.live .who-n::before { animation: v6-orb 1.6s ease-in-out infinite; }
+  :root.v6:not([data-family]) .chat .turn :is(.who-m, .who-time) { font: 500 12px/1.2 var(--f-ui); color: var(--ash-2); letter-spacing: 0; text-transform: none; }
+  :root.v6:not([data-family]) .chat .tool, :root.v6:not([data-family]) .chat .tools .tg-sum { border-radius: var(--v6-r-lg); border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+  :root.v6:not([data-family]) .chat .tool .t-name { font-weight: 620; }
+  :root.v6:not([data-family]) .chat .tool .t-st.ok { color: var(--ok, var(--cursor)); }
+  :root.v6:not([data-family]) .chat .md :not(pre) > code { padding: 1px 6px; border-radius: 6px; border: 1px solid var(--v6-line-2); background: var(--v6-hover); }
+  :root.v6:not([data-family]) .chat .md pre { border-radius: var(--v6-r-lg); border: 1px solid var(--v6-line-2); background: rgb(var(--c-050406)); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+  :root.v6:not([data-family]) .chat .turn-act { gap: 2px; }
+  :root.v6:not([data-family]) .chat .turn-act .btn { border-radius: var(--v6-r); }
+
+  /* ── The message box ── */
+  :root.v6:not([data-family]) .chat .c-box { position: relative; border-radius: var(--v6-r-xl); border: 0;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 92%, white 8%), var(--vellum) 60px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg);
+    transition: box-shadow var(--v6-dur-m); }
+  :root.v6:not([data-family])[data-mode="light"] .chat .c-box { background: var(--vellum); }
+  :root.v6:not([data-family]) .chat .c-box::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0; transition: opacity var(--v6-dur-m);
+    background: conic-gradient(from var(--v6-orbit, 0deg), transparent 0 60%, var(--who-c, var(--claude)), var(--focus), transparent 92%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: v6-orbit 5s linear infinite; }
+  :root.v6:not([data-family]) .chat .c-box:focus-within::before { opacity: 1; }
+  :root.v6:not([data-family]) .chat .c-box:focus-within { box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-3), 0 0 0 5px color-mix(in srgb, var(--focus) 10%, transparent), var(--v6-shadow-lg); }
+  :root.v6:not([data-family]) .chat .crew { border-radius: 999px; border: 1px solid var(--v6-line-2); background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 90%, white 10%), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+  :root.v6:not([data-family]) .chat .c-go.prime { border-radius: 11px; min-width: 36px; }
+  :root.v6:not([data-family]) .chat .c-hint { color: var(--ash-2); }
+
+  /* ── The side panel ── */
+  :root.v6:not([data-family]) .chat .ledger { background: color-mix(in srgb, rgb(var(--c-050406)) 35%, var(--v6-sheet)); border-left: 1px solid var(--v6-line-2); }
+  :root.v6:not([data-family]) .chat .ledger .lg-h { font: 650 12px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash-2); border: 0; }
+  :root.v6:not([data-family]) .chat .ledger .lg-i { border-radius: var(--v6-r); transition: background-color var(--v6-dur-s); }
+  :root.v6:not([data-family]) .chat .ledger .lg-i:hover { background: var(--v6-hover); }
+}
+@keyframes v6-orb { 0%, 100% { box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 0 0 0 color-mix(in srgb, var(--who-c, var(--claude)) 55%, transparent); } 50% { box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 0 0 6px color-mix(in srgb, var(--who-c, var(--claude)) 0%, transparent); } }

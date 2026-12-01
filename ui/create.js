@@ -403,16 +403,26 @@ async function ncStart() {
   const run = /^preset:/.test(model) ? { preset: model.slice(7) } : Who.runOf(Who.kindOf(prov, ncAccount()), model, effort);
   store(`nc:${cwd}`, JSON.stringify({ prov, as: chosen, with: crew, how, model, effort }));
   $('ncDlg').close();
+  await startChat({ cwd, prov, as, run, initialText, crew, how });
+}
+// Starts a new chat: in a project, with an assistant (and account), on a model or preset, with a first message, and
+// optionally a partner working with it (Together). New chat and the new design's "What should we work on?" box both
+// start chats this one way.
+// send: the first message goes at once (the Home box); otherwise it waits in the message box (New chat).
+async function startChat({ cwd, prov = 'claude', as = null, run = {}, initialText = '', crew = [], how = null, send = false }) {
   if (prov === 'codex' && as && S.codex && as !== S.codex.id) await setCodexActive(as);
   const was = C.key;
   await ChatUI.open({ cwd, mode: 'new', ...(prov === 'claude' ? (as && as !== S.acct ? { accountId: as } : {}) : { provider: prov, ...(prov === 'cursor' && as ? { accountId: as } : {}) }), ...(run.model ? { model: run.model } : {}), ...(run.effort ? { effort: run.effort } : {}), initialText });
+  const started = ChatUI.isOpen() && C.key !== was;
   // A preset whose model wasn't known yet: put on as soon as the new chat knows its models (chat-live.js applyStartPreset).
-  if (run.preset && ChatUI.isOpen() && C.key !== was) { C.startPreset = { key: C.key, id: run.preset }; applyStartPreset(); }
-  if (crew.length && ChatUI.isOpen() && C.key !== was) {
+  if (run.preset && started) { C.startPreset = { key: C.key, id: run.preset }; applyStartPreset(); }
+  if (crew.length && started) {
     C.group = { kinds: [prov, ...crew], how };
     store('together', JSON.stringify(C.group));
     setTarget('both', false);
   }
+  if (send && started && $c('cText').value.trim()) await sendMessage();
+  return started;
 }
 
 /* ---------- a copy of the app for someone else ---------- */
