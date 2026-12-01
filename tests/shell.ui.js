@@ -80,7 +80,7 @@ module.exports = [{
       t.check(`${tag}: /model switches it too`, await b.eval(`return _model.some(x => x.model === 'haiku')`), await b.eval(`return _model`));
       await b.eval(`api = _api0; ChatUI.close(); return 1`); await sleep(400);
     }
-    await b.eval(`Shell.setNext(false); return 1`);
+    await b.eval(`if (typeof V6 === "object") V6.set(false); Shell.setNext(false); return 1`);
   },
 }, {
   name: 'setup in groups',
@@ -114,7 +114,7 @@ module.exports = [{
     await b.eval(`window._opened = []; window._open = window.open; window.open = (u, n) => { _opened.push([u, n]); return null; }; document.querySelector('[data-fix="lite"]').click(); window.open = _open; return 1`); await sleep(200);
     const opened = await b.eval(`return _opened`);
     t.check('Open Switcher Lite opens it', opened.length === 1 && /\/lite$/.test(opened[0][0]), opened);
-    await b.eval(`document.getElementById('setup').close(); Shell.setNext(false); return 1`);
+    await b.eval(`document.getElementById('setup').close(); if (typeof V6 === "object") V6.set(false); Shell.setNext(false); return 1`);
   },
 }, {
   name: 'new layout',
@@ -150,7 +150,7 @@ module.exports = [{
     await b.eval(`Look.set({ theme: 'imperial' }); ChatUI.open({ sessionId: ${id} }); return 1`); await sleep(2200);
     r = await shape();
     t.check('Imperial keeps its chat list and layout', r.rail && r.chatLeft === 0, r);
-    await b.eval(`ChatUI.close(); Shell.setNext(false); Look.reset(); go('hub'); return 1`); await sleep(1200);
+    await b.eval(`ChatUI.close(); if (typeof V6 === "object") V6.set(false); Shell.setNext(false); Look.reset(); go('hub'); return 1`); await sleep(1200);
     t.check('off again: the hub is as it was', await b.eval(`return !!document.getElementById('hubJump') && !!document.getElementById('secRecent') && !!document.getElementById('secWorlds')`));
   },
 }, {
@@ -285,7 +285,7 @@ module.exports = [{
         await b.eval(`document.getElementById('setup').close(); return 1`); await sleep(350);
       }
     }
-    await b.eval(`Look.set({ ui: 100 }); Shell.setNext(false); return 1`);
+    await b.eval(`Look.set({ ui: 100 }); if (typeof V6 === "object") V6.set(false); Shell.setNext(false); return 1`);
 
     // The dialogs Setup opens keep their insides to their scrolling bodies too (Subagents has a hidden "Name" on
     // each card).
@@ -325,7 +325,7 @@ module.exports = [{
     const st = () => b.eval(`return { page: document.getElementById('page').inert, nav: document.getElementById('nav').inert, rail: document.getElementById('cRail').inert, skip: document.getElementById('skipLink').textContent }`);
     for (const next of [false, true]) {
       const tag = next ? 'new layout' : 'as before';
-      await b.eval(`Shell.setNext(${next}); await ChatUI.open({ sessionId: ${id} }); return 1`); await sleep(1200);
+      await b.eval(`if (!${next} && typeof V6 === "object") V6.set(false); Shell.setNext(${next}); await ChatUI.open({ sessionId: ${id} }); return 1`); await sleep(1200);
       let s = await st();
       t.check(`${tag}: the page under a chat can't be reached`, s.page && /conversation/.test(s.skip), s);
       t.check(next ? `${tag}: the sidebar beside the chat can` : `${tag}: nor the sidebar it covers`, s.nav === !next, s);
@@ -348,7 +348,7 @@ module.exports = [{
       t.check(`${tag}: watching a chat (no message box), focus and the skip link go into it`, !w.compose && w.opened && w.skip, w);
       await b.eval(`ChatUI.close(); return 1`); await sleep(500);
     }
-    await b.eval(`Shell.setNext(false); return 1`);
+    await b.eval(`if (typeof V6 === "object") V6.set(false); Shell.setNext(false); return 1`);
 
     const phone = await t.open({ width: 390, height: 844, mobile: true, state: 'busy', respond: responder() });
     await sleep(600);
@@ -499,10 +499,11 @@ module.exports = [{
       await b.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: e2[0], y: e2[1], button: 'left', clickCount: 2 }); await b.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: e2[0], y: e2[1], button: 'left', clickCount: 2 }); await sleep(400);
       t.check('a double-click puts it back to its usual width', Math.round(await b.eval(`return document.getElementById('nav').getBoundingClientRect().width`)) === w0 && !(await b.eval(`return localStorage.getItem('nav-width')`)));
       await b.eval(`await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} }); return 1`); await sleep(1000);
-      t.check('with a chat over the sidebar (as before), its edge isn’t there to grab', await b.eval(`return !document.getElementById('navSize').getClientRects().length`));
+      // (In the new layout, which the new design builds in, the sidebar stays beside a chat, so its edge stays too.)
+      t.check('with a chat over the sidebar (as before), its edge isn’t there to grab', await b.eval(`return Shell.next() ? !!document.getElementById('navSize').getClientRects().length : !document.getElementById('navSize').getClientRects().length`));
       await b.eval(`Shell.setNext(true); return 1`); await sleep(300);
       t.check('in the new layout, beside a chat, it is', await b.eval(`return document.getElementById('navSize').getClientRects().length > 0`));
-      await b.eval(`Shell.setNext(false); ChatUI.close(); return 1`); await sleep(400);
+      await b.eval(`if (typeof V6 === "object") V6.set(false); Shell.setNext(false); ChatUI.close(); return 1`); await sleep(400);
     }
 
     // Imperial keeps its own sidebar.
@@ -520,14 +521,15 @@ module.exports = [{
       const b = await t.open({ width: w, height: h, state: 'busy', respond: responder() });
       await sleep(600);
       await b.eval(`await ChatUI.open({ sessionId: ${id} }); return 1`); await sleep(1200);
-      const r = await b.eval(`const g = s => { const el = document.querySelector(s); return el && el.getClientRects().length ? Math.round(el.getBoundingClientRect().height) : 0; }; return { head: g('#chat .c-head'), relay: g('#cRelay'), scroll: g('#cScroll'), title: !!document.getElementById('cTitle').textContent.trim(), back: document.querySelector('.c-return').getClientRects().length > 0, mode: document.getElementById('cMode').getClientRects().length > 0 }`);
+      const r = await b.eval(`const g = s => { const el = document.querySelector(s); return el && el.getClientRects().length ? Math.round(el.getBoundingClientRect().height) : 0; }; return { v6: typeof V6 === 'object' && V6.active(), head: g('#chat .c-head'), relay: g('#cRelay'), scroll: g('#cScroll'), title: !!document.getElementById('cTitle').textContent.trim(), back: document.querySelector('.c-return').getClientRects().length > 0, mode: document.getElementById('cMode').getClientRects().length > 0 }`);
       b.close();
       return r;
     };
     const short = await size(1366, 680), tall = await size(1440, 900);
     t.check('a short window gives the conversation more room (header and relay slimmer)', short.head <= 95 && short.relay <= 32 && short.scroll >= 340, short);
     t.check('with the title, the way back and the mode all still there', short.title && short.back && short.mode, short);
-    t.check('a tall window keeps its header as it was', tall.head >= 120 && tall.relay >= 40, tall);
+    // (The new design's header is compact everywhere: there, a tall window isn't squeezed any further than a short one.)
+    t.check('a tall window keeps its header as it was', (tall.v6 ? tall.head >= short.head : tall.head >= 120) && tall.relay >= 40, tall);
   },
 }, {
   name: 'layout watch',
@@ -536,6 +538,8 @@ module.exports = [{
   async run(t) {
     const b = await t.open({ width: 1280, height: 900, respond: responder() });
     await sleep(600);
+    // (The classic Setup, one sheet with its jump list, where 6.13's fault was: the new layout's Setup shows one group at a time.)
+    await b.eval(`if (typeof V6 === 'object') V6.set(false); return 1`);
     await b.eval(`window._slips = []; const a0 = api; api = async (u, body) => { if (u === '/api/problems' && body && body.message) _slips.push(body.message); return a0(u, body); }; return 1`);
     await b.eval(`await openSetup(); return 1`); await sleep(4200);
     t.check('a sound Setup notes nothing', (await b.eval(`return _slips`)).length === 0, await b.eval(`return _slips`));
