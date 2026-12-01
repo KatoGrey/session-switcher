@@ -830,7 +830,10 @@
 :root.v6:not([data-family]) .sk-md { padding: 14px 16px; }
 /* Neighbours with breathing room: the chat header's icons, and the message box's assistant chips. */
 :root.v6:not([data-family]) .chat .c-icons { gap: 4px; }
-:root.v6:not([data-family]) .chat .c-crew { gap: 6px; }
+:root.v6:not([data-family]) .chat .c-crew { gap: 4px; }
+/* The message box's assistants keep one line: they get the width the attach and prompt buttons and Send (or Send and
+   Stop, while busy) leave, instead of a fixed share that a slightly longer model name pushed onto a second line. */
+:root.v6:not([data-family]) body:not(.aide-panel) #cCompose .c-crew { max-width: calc(100% - 15rem); }
 /* The hover peek beside the sidebar (ui/v6-peek.js): a small sheet that slides out from the row you rest on. */
 .v6-peek { display: none; }
 :root.v6:not([data-family]) .v6-peek { display: block; position: fixed; z-index: 80; width: 320px; padding: 14px 16px 12px; border-radius: 14px; pointer-events: none; opacity: 0; transform: translateX(-8px) scale(.98); transform-origin: left center;
@@ -887,3 +890,17 @@
 :root.v6:not([data-family]) dialog select:not([multiple]):hover { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%23ede9dd' stroke-opacity='.9' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 :root.v6:not([data-family])[data-mode="light"] dialog select:not([multiple]) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%23282320' stroke-opacity='.55' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 :root.v6:not([data-family])[data-mode="light"] dialog select:not([multiple]):hover { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%23282320' stroke-opacity='.85' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+/* In a narrower chat the assistants get the message box's top line to themselves, and Attach, Prompts and Send share
+   the next (Send no longer drops onto a line of its own). */
+@container cmain (max-width:850px) {
+  :root.v6:not([data-family]) body:not(.aide-panel) #cCompose .c-crew { flex: 1 0 100%; max-width: none; }
+}
+/* The search box in the sidebar keeps its words at every width (the classic top bar hid them below 1320 pixels to
+   save room it doesn't need here). */
+@media (min-width:981px) { :root.v6:not([data-family]) #seek .s-t { display: block; font: 450 13px/1 var(--f-ui); font-style: normal; color: var(--ash); } }
+@media (min-width:981px) {
+  :root.v6:not([data-family]) #seek .s-t { font-size: 0; }
+  :root.v6:not([data-family]) #seek .s-t::before { content: 'Search'; font: 450 13px/1 var(--f-ui); color: var(--ash); }
+}
+/* Home's box: the assistant picker shows its whole choice ("Claude · whichever has the most room") when there's room. */
+@media (min-width:981px) { :root.v6:not([data-family]) .v6-l-who select { max-width: 360px; } }
