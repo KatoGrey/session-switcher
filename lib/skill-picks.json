@@ -1,0 +1,174 @@
+{
+  "schema": 1,
+  "updated": "2026-12-01",
+  "about": "Skills packs we have read and tried, with the skills we suggest from each. The app refreshes this list from the app's repo every 12 hours and keeps this copy for when it is offline. 'tested' is the release we reviewed; installs still take each pack's latest release, pinned to its commit.",
+  "categories": [
+    { "id": "coding", "label": "Coding", "query": "coding", "picks": ["superpowers", "find-skills"] },
+    { "id": "writing", "label": "Writing", "query": "writing", "picks": ["humanizer", "last30days"] },
+    { "id": "design", "label": "Design", "query": "frontend design", "picks": ["taste-skill", "baoyu-skills"] },
+    { "id": "video", "label": "Video", "query": "video", "picks": ["hyperframes"] },
+    { "id": "images", "label": "Images", "query": "image generation", "picks": ["baoyu-skills"] },
+    { "id": "research", "label": "Research", "query": "research", "picks": ["last30days", "find-skills"] },
+    { "id": "games", "label": "Games", "query": "game development", "picks": ["game-studios"] },
+    { "id": "docs", "label": "Docs", "query": "documents", "picks": ["book-to-skill"] }
+  ],
+  "picks": [
+    {
+      "id": "superpowers",
+      "name": "Superpowers",
+      "owner": "obra",
+      "repo": "superpowers",
+      "line": "Plan the work, build it test-first, debug systematically and get it reviewed before calling it done.",
+      "categories": ["coding"],
+      "skillCount": 15,
+      "tested": { "tag": "v7.0.2", "commit": "22f0b46" },
+      "suggest": [
+        "diagnosing-superpowers", "dispatching-parallel-agents", "executing-plans", "finishing-a-development-branch",
+        "receiving-code-review", "requesting-code-review", "subagent-driven-development", "systematic-debugging",
+        "test-driven-development", "using-git-worktrees", "verification-before-completion", "writing-plans", "writing-skills"
+      ],
+      "leaveOut": [
+        { "name": "using-superpowers", "why": "Always on: with its start-of-session hook it makes every chat load skills before replying." },
+        { "name": "brainstorming", "why": "Pushy: “You MUST use this before any creative work”. It insists on a question round and a design doc first." }
+      ],
+      "notes": ["Its plugin’s start-of-session hook isn’t installed: only the skills you tick are."]
+    },
+    {
+      "id": "game-studios",
+      "name": "Claude Code Game Studios",
+      "owner": "Donchitos",
+      "repo": "Claude-Code-Game-Studios",
+      "line": "A whole game studio as a Claude Code project: 49 agents, 78 skills and hooks for designing and balancing games.",
+      "categories": ["games"],
+      "skillCount": 78,
+      "tested": { "tag": "v1.3.0", "commit": "abc0de7" },
+      "template": true,
+      "assistants": ["claude"],
+      "suggest": [],
+      "notes": ["Most of its skills depend on its project.yaml, scripts and hooks, so it only works as a project. Create a project from it, then run /start."]
+    },
+    {
+      "id": "humanizer",
+      "name": "Humanizer",
+      "owner": "blader",
+      "repo": "humanizer",
+      "line": "Rewrites AI-sounding text so it reads like you, without changing what it says.",
+      "categories": ["writing"],
+      "skillCount": 1,
+      "tested": { "tag": "v4.0.0", "commit": "b48c832" },
+      "suggest": ["humanizer"]
+    },
+    {
+      "id": "last30days",
+      "name": "Last30Days",
+      "owner": "mvanhorn",
+      "repo": "last30days-skill",
+      "line": "Researches what people have said about a topic over the last 30 days, across Reddit, X, YouTube and more.",
+      "categories": ["research", "writing"],
+      "skillCount": 1,
+      "tested": { "tag": "v4.8.1", "commit": "5aabbc2" },
+      "suggest": ["last30days"],
+      "notes": ["On its first run it asks about browser cookies (for X) and your Reddit login. Saying no still works."]
+    },
+    {
+      "id": "taste-skill",
+      "name": "Taste Skill",
+      "owner": "Leonxlnx",
+      "repo": "taste-skill",
+      "line": "Websites and landing pages that don’t look AI-made: real copy, one design system, checked in a real browser.",
+      "categories": ["design"],
+      "skillCount": 1,
+      "tested": { "tag": "v2.5.1", "commit": "f6b7657" },
+      "suggest": ["design-taste-frontend"]
+    },
+    {
+      "id": "hyperframes",
+      "name": "Hyperframes",
+      "owner": "heygen-com",
+      "repo": "hyperframes",
+      "line": "Videos written as HTML: trailers, explainers, captions and motion graphics, rendered to MP4.",
+      "categories": ["video"],
+      "skillCount": 9,
+      "tested": { "tag": "v0.10.4", "commit": "0ccc108" },
+      "suggest": ["hyperframes", "hyperframes-cli", "hyperframes-registry", "media-use", "reverse-any-video", "style-sampling", "slideshow"],
+      "leaveOut": [
+        { "name": "figma", "why": "On demand: add it when you want to bring Figma designs into a video." },
+        { "name": "remotion-to-hyperframes", "why": "On demand: only for moving a Remotion project over." }
+      ],
+      "telemetry": { "how": "hyperframes telemetry disable", "why": "Hyperframes sends usage notes unless switched off." },
+      "notes": ["Needs FFmpeg and Bun. On Windows, tools added with winget reach chats after the app restarts."]
+    },
+    {
+      "id": "baoyu-skills",
+      "name": "Baoyu Skills",
+      "owner": "JimLiu",
+      "repo": "baoyu-skills",
+      "line": "Cover images, article illustrations, comics, diagrams and infographics.",
+      "categories": ["images", "design"],
+      "skillCount": 21,
+      "tested": { "tag": "v2.5.2", "commit": "f490f7e" },
+      "suggest": ["baoyu-article-illustrator", "baoyu-comic", "baoyu-cover-image", "baoyu-diagram", "baoyu-image-gen", "baoyu-infographic"],
+      "leaveOut": [
+        { "name": "baoyu-danger-gemini-web", "why": "Uses your browser cookies with a reverse-engineered Gemini API." },
+        { "name": "baoyu-danger-x-to-markdown", "why": "Uses your browser cookies with a reverse-engineered X API." },
+        { "name": "baoyu-electron-extract", "why": "Unrelated to images." },
+        { "name": "baoyu-post-to-wechat", "why": "Posts publicly, to WeChat." },
+        { "name": "baoyu-post-to-weibo", "why": "Posts publicly, to Weibo." },
+        { "name": "baoyu-post-to-x", "why": "Posts publicly, to X." },
+        { "name": "baoyu-wechat-summary", "why": "Only for WeChat." },
+        { "name": "baoyu-compress-image", "why": "Breaks on Windows for PNG and JPEG: it calls convert, which is a disk tool there." }
+      ]
+    },
+    {
+      "id": "book-to-skill",
+      "name": "Book to Skill",
+      "owner": "virgiliojr94",
+      "repo": "book-to-skill",
+      "line": "Turns a book or document (PDF, EPUB, Word and more) into a skill your assistants can use.",
+      "categories": ["docs"],
+      "skillCount": 1,
+      "tested": { "tag": "v2.0.1", "commit": "57f3db5" },
+      "suggest": ["book-to-skill"],
+      "notes": ["MOBI and AZW need Calibre."]
+    },
+    {
+      "id": "find-skills",
+      "name": "Find Skills",
+      "owner": "vercel-labs",
+      "repo": "skills",
+      "line": "Lets your assistant look for a skill when you ask “is there a skill for…”. It suggests; you approve.",
+      "categories": ["coding", "research"],
+      "skillCount": 1,
+      "tested": { "tag": "v1.9.1", "commit": "e7fd0e9" },
+      "suggest": ["find-skills"]
+    }
+  ],
+  "kits": [
+    { "id": "writer", "name": "Writer", "line": "Write like yourself, and know what people are saying.", "items": [{ "pick": "humanizer" }, { "pick": "last30days" }, { "pick": "book-to-skill" }] },
+    { "id": "builder", "name": "Builder", "line": "Plan, test, debug and review code properly.", "items": [{ "pick": "superpowers" }, { "pick": "taste-skill" }, { "pick": "find-skills" }] },
+    { "id": "video", "name": "Video", "line": "Trailers, explainers and motion graphics.", "items": [{ "pick": "hyperframes" }, { "pick": "baoyu-skills", "skills": ["baoyu-cover-image"] }] },
+    { "id": "visual", "name": "Visual", "line": "Covers, illustrations, diagrams, infographics and pages that look designed.", "items": [{ "pick": "baoyu-skills" }, { "pick": "taste-skill" }] }
+  ],
+  "verified": [
+    "anthropics", "openai", "vercel-labs", "remotion-dev",
+    "obra", "Donchitos", "blader", "mvanhorn", "Leonxlnx", "heygen-com", "JimLiu", "virgiliojr94"
+  ],
+  "wellKnown": [
+    { "name": "superpowers", "of": "obra/superpowers", "kind": "pack" },
+    { "name": "hyperframes", "of": "heygen-com/hyperframes", "kind": "pack" },
+    { "name": "humanizer", "of": "blader/humanizer", "kind": "pack" },
+    { "name": "baoyu-skills", "of": "JimLiu/baoyu-skills", "kind": "pack" },
+    { "name": "last30days-skill", "of": "mvanhorn/last30days-skill", "kind": "pack" },
+    { "name": "taste-skill", "of": "Leonxlnx/taste-skill", "kind": "pack" },
+    { "name": "book-to-skill", "of": "virgiliojr94/book-to-skill", "kind": "pack" },
+    { "name": "Claude-Code-Game-Studios", "of": "Donchitos/Claude-Code-Game-Studios", "kind": "pack" },
+    { "name": "humanizer", "of": "blader/humanizer", "kind": "skill" },
+    { "name": "find-skills", "of": "vercel-labs/skills", "kind": "skill" },
+    { "name": "hyperframes", "of": "heygen-com/hyperframes", "kind": "skill" },
+    { "name": "last30days", "of": "mvanhorn/last30days-skill", "kind": "skill" },
+    { "name": "design-taste-frontend", "of": "Leonxlnx/taste-skill", "kind": "skill" },
+    { "name": "book-to-skill", "of": "virgiliojr94/book-to-skill", "kind": "skill" },
+    { "name": "using-superpowers", "of": "obra/superpowers", "kind": "skill" },
+    { "name": "subagent-driven-development", "of": "obra/superpowers", "kind": "skill" }
+  ]
+}
