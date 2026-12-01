@@ -19,8 +19,8 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # (Windows takes 42 to 49 minutes now, depending on the machine GitHub lends.)
-    timeout-minutes: 60
+    # (Windows took 42 to 49 minutes before the new design and Skills added their suites; room to spare.)
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
