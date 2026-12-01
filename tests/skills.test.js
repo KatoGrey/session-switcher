@@ -857,3 +857,13 @@ test('review B: every health fix that needs a skill names it, and summary.health
   w.skills.fix(h.fix);
   assert.equal(row(w, 'pushy').mode, 'manual');
 });
+
+test('a settings file that is a link stays a link when a skill setting is written', t => {
+  const dir = fs.mkdtempSync(path.join(SCRATCH, 'link-'));
+  const real = path.join(dir, 'real.json'), link = path.join(dir, 'settings.json');
+  fs.writeFileSync(real, '{ "a": 1 }\n');
+  try { fs.symlinkSync(real, link, 'file'); } catch (err) { t.skip(`can't make a file link here (${err.code})`); return; }
+  F.writeTextAtomic(link, '{ "a": 2 }\n');
+  assert.ok(fs.lstatSync(link).isSymbolicLink(), 'still a link');
+  assert.equal(fs.readFileSync(real, 'utf8'), '{ "a": 2 }\n', 'written where it leads');
+});
