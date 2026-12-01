@@ -817,7 +817,9 @@ button.c-acct:hover .ca-n,button.c-acct[aria-expanded="true"] .ca-n{color:var(--
 .watchbar{max-width:860px;margin:0 auto;padding:16px 28px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .watchbar p{margin:0;flex:1;min-width:240px;font:italic 15px var(--f-body);color:var(--parch-2)}
 .watchbar p b{font-style:normal;font-weight:600;color:var(--violet)}
-.lightbox{position:fixed;inset:0;z-index:90;background:rgb(var(--c-050406) / .94);display:grid;grid-template-rows:minmax(0,1fr) auto;outline:none}
+/* (Its one column is the window's width: a caption longer than the screen (a picture's prompt, on one line)
+   once widened it, and the picture then opened huge, off to one side.) */
+.lightbox{position:fixed;inset:0;z-index:90;background:rgb(var(--c-050406) / .94);display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);outline:none}
 .lightbox[hidden]{display:none}
 .lb-stage{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;overflow:hidden;min-height:0;padding:20px 64px 8px;cursor:zoom-out;touch-action:pan-x pan-y;overscroll-behavior:contain}
 .lb-stage img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:6px;cursor:zoom-in;box-shadow:0 18px 60px -20px rgb(var(--c-000000) / .8);user-select:none;-webkit-user-drag:none}
@@ -829,7 +831,7 @@ button.c-acct:hover .ca-n,button.c-acct[aria-expanded="true"] .ca-n{color:var(--
 .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border:1px solid var(--seam-2);border-radius:10px;background:rgb(var(--c-141117) / .7);color:var(--parch);font:400 30px/1 var(--f-body);cursor:pointer}
 .lb-nav:hover{border-color:var(--gilt);color:var(--gilt)}
 .lb-nav.prev{left:12px}.lb-nav.next{right:12px}
-.lb-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--seam);background:rgb(var(--c-0e0c10) / .85);color:var(--parch-2);font-size:14px}
+.lb-bar{min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--seam);background:rgb(var(--c-0e0c10) / .85);color:var(--parch-2);font-size:14px}
 .lb-cap{min-width:0;flex:1 1 200px;color:var(--parch);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lb-n{font:400 12px var(--f-mono);color:var(--ash)}
 .lb-acts{display:flex;flex-wrap:wrap;gap:4px}

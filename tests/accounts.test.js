@@ -49,3 +49,37 @@ test('accounts: an older copy of CLAUDE.md becomes a link, keeping a backup', { 
   assert.equal(fs.readFileSync(`${rules}.switcher-bak`, 'utf8'), '# older rules\n');
   assert.deepEqual(accounts.syncSettings(cfg, a), []);
 });
+
+// The app's regular check (every 90 s) used to run `claude auth status` for every account each time.
+test('accounts: the regular check asks Claude Code again only when the sign-in files change, or after a long while', async () => {
+  const sys = require('../lib/system');
+  const realRun = sys.runClaude, realNow = Date.now;
+  let runs = 0, answer = { code: 0, stdout: JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'me@example.com' }) }, t = realNow();
+  sys.runClaude = async () => { runs++; return answer; };
+  Date.now = () => t;
+  try {
+    const a = { ...cfg.accounts.find(x => x.isDefault), id: 'poll-test' };
+    const poll = () => accounts.verify(cfg, a, { maxAgeMs: accounts.RECHECK_MS });
+    await poll();
+    assert.equal(runs, 1);
+    t += 90 * 1000; await poll();
+    t += 20 * 60 * 1000; await poll();
+    assert.equal(runs, 1, 'nothing changed: the answer stands');
+    fs.writeFileSync(path.join(a.configDir, '.credentials.json'), '{"claudeAiOauth":{}}');   // a sign-in (or out) writes these
+    await poll();
+    assert.equal(runs, 2, 'signed in or out: asked again at once');
+    t += accounts.RECHECK_MS; await poll();
+    assert.equal(runs, 3, 'and every half hour anyway');
+    await accounts.verify(cfg, a, { maxAgeMs: 0 });
+    assert.equal(runs, 4, 'a check the app asks for itself (after a sign-in) still always runs');
+    answer = { code: 1, stdout: '', stderr: 'network down' };
+    await accounts.verify(cfg, a, { maxAgeMs: 0 });
+    t += 60 * 1000; await poll();
+    assert.equal(runs, 5);
+    t += 5 * 60 * 1000; await poll();
+    assert.equal(runs, 6, 'one that failed is tried again sooner');
+  } finally {
+    sys.runClaude = realRun; Date.now = realNow;
+    try { fs.unlinkSync(path.join(cfg.accounts.find(x => x.isDefault).configDir, '.credentials.json')); } catch { /* never made */ }
+  }
+});

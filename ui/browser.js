@@ -371,6 +371,8 @@ function brSyncButton(active = false) {
   BR.on('dialog', d => { if (Browser.box && d.id === Browser.tabId) brNote(`The page said: “${String(d.message).slice(0, 200)}” (answered ${d.answer}).`, 9000); });
   BR.on('show', s => { if (!s.owner || s.owner === brOwnerNow()) { brOpen({ quiet: true }); if (s.id) { BR.call('current', { id: s.id }).catch(() => {}); brShow(s.id); brRender(); } } });
   BR.call('list').then(l => brTabsChanged(l)).catch(() => {});
+  // A popped-out chat's window says when it's hidden. (The main window never does, as it keeps running in the tray:
+  // the desktop app stops its frames itself while it's hidden or minimized, and sends a whole one when it's back.)
   document.addEventListener('visibilitychange', () => {
     if (!Browser.tabId) return;
     if (document.hidden) BR.call('unview', { id: Browser.tabId }).catch(() => {});

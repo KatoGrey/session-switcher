@@ -64,7 +64,7 @@ const browserLib = require('./lib/browser');
 const playtestLib = require('./lib/playtest');
 const { ownText } = require('./lib/shared');
 
-const APP_VERSION = '6.18.5-cursor.4';
+const APP_VERSION = '6.18.6';
 const PORT = Number(process.env.SWITCHER_PORT) || 4777;
 // Installed as a desktop app (desktop/main.js): the app starts and stops this server, and does restarts.
 const SHELL = process.env.SWITCHER_SHELL === 'electron' && typeof process.send === 'function' ? 'electron' : null;
@@ -89,6 +89,8 @@ const subagents = subagentsLib.createSubagents({ file: path.join(DATA_DIR, 'suba
 const OWN_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^SWITCHER_/.test(k) && k !== 'SWITCHER_RESTART_FROM' && k !== 'SWITCHER_KEEP_TOKEN'));
 for (const k of Object.keys(OWN_ENV)) delete process.env[k];
 fs.mkdirSync(DATA_DIR, { recursive: true });
+// Temp files a save left behind (the app was ended mid-save, or the disk was full), once an hour old.
+try { store.cleanTempFiles(DATA_DIR); } catch { /* best effort */ }
 // Settings copied in from your home PC (lib/homepc.js) go in place before anything reads them.
 const HOME_PC_APPLIED = homePcLib.applyIncoming(DATA_DIR);
 const CONFIG_FILE = path.join(DATA_DIR, 'accounts.json');
@@ -245,10 +247,32 @@ const restarted = (() => {
 const OPEN_LAST_TIME = restarted ? restarted.chats : toReopen();
 // Chats of those left running by the app before it was closed (see checkLeftovers): id -> { pid, title, since }.
 const leftovers = new Map();
+// What stopForQuit ended that takes a moment to go (a project's run, with what it started): the
+// exits below wait for it, up to 3.5 s, so it's gone before this copy is (lib/runner.js).
+let stoppedRuns = Promise.resolve();
+function exitAfterStop(code = 0) {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  // (A last look: what was stopped after stopForQuit, Codex's app-servers say, is covered too.)
+  let late = null; try { late = sys.finishStopping(2500); } catch { /* not started */ }
+  Promise.all([Promise.race([Promise.all([stoppedRuns, late]), wait(3500)]), wait(300)]).then(() => process.exit(code), () => process.exit(code));
+}
 function stopForQuit() {
-  shuttingDown = true; clearTimeout(openTimer); chats.stopAll({ keepKept: handingOver }); try { runner.stopAll(); } catch { /* not started yet */ } try { agentIndex.stop(); } catch { /* not started yet */ } try { mcpAuth.stopAll(); } catch { /* not started yet */ }
+  shuttingDown = true; clearTimeout(openTimer);
+  const going = [];
+  // A self-check under way stops too, with everything it started (on a Mac it would carry on, alone):
+  // asked, then made to after 2.5 s, within the 3.5 s the exits below wait.
+  if (selfCheckChild) { try { going.push(selfCheckChild.stop({ graceMs: 2500 })); } catch { /* gone */ } selfCheckChild = null; }
+  try { require('./lib/routines').stopCommands(); } catch { /* none running */ }
+  chats.stopAll({ keepKept: handingOver }); try { going.push(runner.stopAll()); } catch { /* not started yet */ }
+  stoppedRuns = Promise.all(going.map(p => Promise.resolve(p).catch(() => {}))); try { agentIndex.stop(); } catch { /* not started yet */ } try { mcpAuth.stopAll(); } catch { /* not started yet */ }
+  try { require('./lib/lite-signin').stopAll(); } catch { /* none under way */ }
+  try { prs.cancelSignIn(); } catch { /* not started yet */ }
   // Quitting (not handing over): whatever the keeper holds ends too.
   if (!handingOver && keeper && keeper.usable()) keeper.killAll();
+  // On a Mac or Linux, every group being stopped (a Gemini reply's commands, a routine's, a chat's) is seen
+  // gone, or ended outright within 2.5 s, before this copy exits: the timers that would do it go with it.
+  try { going.push(sys.finishStopping(2500)); } catch { /* not started yet */ }
+  stoppedRuns = Promise.all(going.map(p => Promise.resolve(p).catch(() => {})));
 }
 
 // ---------- the keeper: chats that carry on over a restart (lib/keeper.js) ----------
@@ -376,6 +400,8 @@ const chats = chatLib.createChatManager({
     // (Switching accounts, it carries on with the chat once that resumes: /api/chat/stop.)
     if (chat && chat.state === 'ended' && !chat.parentKey && !chat.switchingAway && (chat.companionKey || chat.crew)) for (const p of pairs.crewOf(chat)) if (p.state !== 'ended') p.stop();
     if (chat && chat.state === 'ended') routines.onActivity(chat);
+    // Its browser settings file goes now, its tabs a little later (lib/browser.js).
+    if (chat && chat.state === 'ended') { try { browser.ended(chat); } catch { /* not set up yet */ } }
     broadcast('live', chats.live()); scheduleActivity(); schedulePush(); saveOpenChats();
     if (chat && chat.aide) { clearTimeout(aideTimer); aideTimer = setTimeout(() => broadcast('aide'), 1500); }   // its list says what was asked last
   },
@@ -566,12 +592,12 @@ function requireGeminiReady() {
 const codexExtra = new Map(); // id -> instance, for config().codexAccounts
 function codexAll() {
   const want = (config().codexAccounts || []).filter(x => x && /^codex-[a-z0-9-]{1,30}$/.test(x.id));
-  for (const [id, inst] of codexExtra) if (!want.some(x => x.id === id)) { inst.stop(); codexExtra.delete(id); }
+  for (const [id, inst] of codexExtra) if (!want.some(x => x.id === id)) { (inst.dispose || inst.stop)(); codexExtra.delete(id); }
   for (const x of want) {
     const home = codexHomes.homeFor(x.id);
     const cur = codexExtra.get(x.id);
     if (cur && cur.ACCOUNT.name === x.name && cur.ACCOUNT.kind === (x.kind || 'chatgpt') && cur.ACCOUNT.authFile === (x.authFile || null)) continue;
-    if (cur) cur.stop();
+    if (cur) (cur.dispose || cur.stop)();
     codexExtra.set(x.id, makeCodex({ id: x.id, name: x.name, home, kind: x.kind || 'chatgpt', provider: 'codex', authFile: x.authFile || null }));
   }
   return [codex, ...codexExtra.values()];
@@ -1994,7 +2020,10 @@ function activityList() {
         ...(headlessLib.isHeadless(s, said.get(id), since) ? { headless: true } : {}),
         accountId: s.lastOpened ? s.lastOpened.account : null, accountName: s.lastOpened ? s.lastOpened.accountName : null,
         state: phase === 'idle' ? 'ready' : 'busy', phase, tool: t.tool, detail: t.detail, lastText: t.lastText, lastPrompt: t.lastPrompt, steps: t.steps,
-        turnStartedAt: null, lastEventAt: s.updated, finishedAt: phase === 'idle' ? s.updated : null, ok: true, pending: [], pids, spark: [],
+        // Finished when its last reply was written, not when the file last changed: Claude Code adds lines
+        // after a reply (what was used, who has it open) that aren't one, and each counted as a new reply,
+        // chiming and coming back unread, every few seconds. (Old transcripts without times: the file's.)
+        turnStartedAt: null, lastEventAt: s.updated, finishedAt: phase === 'idle' ? (t.textAt || s.updated) : null, ok: true, pending: [], pids, spark: [],
       });
     }
   }
@@ -2021,7 +2050,8 @@ function scheduleActivity() {
 }
 
 const statusSnapshot = () => JSON.stringify(config().accounts.map(a => acc.publicAccount(cfg, a)).map(x => [x.id, x.signedIn, x.email, x.orgId, x.plan, x.lock.ok, x.authMethod]));
-async function pollAccounts(maxAgeMs = 60000) {
+// Each account's sign-in is asked of Claude Code again only when its sign-in files change, or half an hour on (lib/accounts.js).
+async function pollAccounts(maxAgeMs = acc.RECHECK_MS) {
   const before = statusSnapshot();
   await Promise.all(config().accounts.map(a => acc.verify(cfg, a, { maxAgeMs }).catch(() => null)));
   if (statusSnapshot() !== before) broadcast('accounts');
@@ -2125,7 +2155,7 @@ function prepareSummary(p) {
 
 function stateFor() {
   const c = config();
-  for (const a of c.accounts) if (acc.statusAge(a) > 60000) acc.verify(c, a).then(() => broadcast('accounts')).catch(() => {});
+  for (const a of c.accounts) if (acc.statusAge(a) > acc.RECHECK_MS) acc.verify(c, a, { maxAgeMs: acc.RECHECK_MS }).then(() => broadcast('accounts')).catch(() => {});
   return {
     accounts: c.accounts.map(a => acc.publicAccount(c, a)),
     prefs: c.prefs, claudeCommand: c.claudeCommand,
@@ -2313,6 +2343,17 @@ const liteRoutes = createLiteRoutes({
 // a phone couldn't see.
 const LOCAL_ONLY = new Set(['/api/cursor/settings', '/api/cursor/login', '/api/cursor/check', '/api/cursor/logout', '/api/cursor/install', '/api/cursor/editor', '/api/cursor/mcp', '/api/file/browser', '/api/file/editor', '/api/file/preview', '/api/codex/update', '/api/gemini/update', '/api/gemini/install', '/api/gemini/login', '/api/gemini/settings', '/api/claude/install', '/api/phone/firewall', '/api/tools/copy', '/api/quit', '/api/restart', '/api/shortcut', '/api/share-copy', '/api/project/pick', '/api/codex/install', '/api/update-claude', '/api/openclaw/archive', '/api/openclaw/send', '/api/routines/secret']);
 
+// Which window alerts for each thing (ui/setup.js claimAlert): the first to ask, for a minute. The desktop
+// window, a browser tab and a phone's page each used to ring for the same thing.
+const alertClaims = new Map();
+function claimAlert(id) {
+  const now = Date.now();
+  for (const [k, t] of alertClaims) if (now - t > 60000) alertClaims.delete(k);
+  if (alertClaims.size > 2000) alertClaims.clear();
+  if (alertClaims.has(id)) return false;
+  alertClaims.set(id, now);
+  return true;
+}
 async function handleApi(req, res, url, remote = false) {
   const c = config();
   const route = `${req.method} ${url.pathname}`;
@@ -3427,6 +3468,11 @@ async function handleApi(req, res, url, remote = false) {
       saveDrafts();
       return send(res, 200, { ok: true });
     }
+    case '/api/alerts/claim': {
+      const id = typeof body.id === 'string' ? body.id.slice(0, 300) : '';
+      if (!id) throw fail(400, 'Which alert?');
+      return send(res, 200, { ring: claimAlert(id) });
+    }
     case '/api/chat/done': {
       // Done (off the lists until it's used again) or not done.
       if (!/^[\w-]{8,80}$/.test(String(body.id || ''))) throw fail(400, 'Which chat?');
@@ -3531,7 +3577,7 @@ async function handleApi(req, res, url, remote = false) {
       routines.stop();
       stopForQuit();
       for (const x of codexAll()) if (!(handingOver && x.serverSnapshot())) x.stop(true);
-      setTimeout(() => process.exit(0), 300);
+      exitAfterStop();
       return;
     }
   }
@@ -3982,30 +4028,31 @@ let restartWait = null, restartStarting = false, restartError = null;
 // result. Anything that failed shows on the hub and in Setup → Problems. (Setup can turn it off.)
 const SELFCHECK_FILE = path.join(DATA_DIR, 'selfcheck.json');
 let selfCheck = store.loadOwnJson(SELFCHECK_FILE, null, log);
-let selfCheckRun = null;
+let selfCheckRun = null, selfCheckChild = null;
+const selfCheckLib = require('./lib/selfcheck');
 function runSelfCheck(why) {
   if (selfCheckRun) return selfCheckRun;
   if (!fs.existsSync(path.join(APP_DIR, 'tests', 'run.js'))) return Promise.resolve(null);
-  const { spawn } = require('child_process');
   const started = Date.now();
-  const pass = args => new Promise(resolve => {
-    let out = '';
-    const child = spawn(process.execPath, ['tests/run.js', ...args], { cwd: APP_DIR, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...RUN_AS_NODE } });
-    try { os.setPriority(child.pid, os.constants.priority.PRIORITY_LOW); } catch { /* not allowed */ }
-    child.stdout.on('data', d => { out += d; if (out.length > 4e6) out = out.slice(-2e6); });
-    child.stderr.on('data', d => { out += d; });
-    const kill = setTimeout(() => { try { child.kill(); } catch { /* gone */ } }, 40 * 60e3);
-    child.on('error', err => { clearTimeout(kill); resolve({ code: 1, out: err.message }); });
-    child.on('exit', code => { clearTimeout(kill); resolve({ code, out }); });
-  });
+  // Each run is stopped at 40 minutes, with everything it started (its browsers, its copy of the app),
+  // and when this app quits or restarts meanwhile (lib/selfcheck.js).
+  const pass = async args => {
+    if (shuttingDown) return { code: 0, out: '' };
+    const run = selfCheckLib.startRun({ cwd: APP_DIR, args, env: { ...process.env, ...RUN_AS_NODE }, limitMs: 40 * 60e3 });
+    selfCheckChild = run;
+    try { return await run.done; } finally { if (selfCheckChild === run) selfCheckChild = null; }
+  };
   selfCheckRun = (async () => {
     log(`Self-check started (${why}).`);
+    await selfCheckLib.sweepLeftovers({ log });
     const a = await pass([]), b = await pass(['look checks']);
     const failures = [];
     for (const r of [a, b]) {
-      for (const f of require('./lib/selfcheck').readFailures(r.out)) if (!failures.includes(f)) failures.push(f);
-      if (r.code && !failures.length) failures.push(`The tests stopped early: ${r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300)}`);
+      for (const f of selfCheckLib.readFailures(r.out)) if (!failures.includes(f)) failures.push(f);
+      if (r.timedOut) failures.push(`The tests took over 40 minutes and were stopped${failures.length ? '' : `: ${r.out.trim().split(/\r?\n/).slice(-2).join(' ').slice(0, 240)}`}`);
+      else if (r.code && !failures.length) failures.push(`The tests stopped early: ${r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300)}`);
     }
+    if (shuttingDown) return selfCheck;   // stopped partway by a quit or restart: nothing to report
     selfCheck = { at: new Date().toISOString(), ok: !failures.length, ms: Date.now() - started, failures: failures.slice(0, 30), why };
     try { store.writeJsonAtomic(SELFCHECK_FILE, selfCheck); } catch (err) { log(`Couldn’t save selfcheck.json: ${err.message}`); }
     for (const f of failures.slice(0, 10)) noteProblem('Self-check', f, '');
@@ -4057,7 +4104,7 @@ async function restartNow(why) {
   handOver();
   stopForQuit();
   for (const x of codexAll()) if (!(handingOver && x.serverSnapshot())) x.stop(true);
-  setTimeout(() => process.exit(0), 300);
+  exitAfterStop();
   return true;
 }
 function restartWhenIdle() {
@@ -4403,6 +4450,15 @@ async function handleChat(req, res, url, body, c, remote = false) {
       keepWorking.stop(keepOwnId(pairs.leadOf(chat)), 'stop');   // Stop means stop: it isn't told to carry on a few minutes later
       await chat.interrupt();
       return send(res, 200, { ok: true });
+    }
+    // Codex not answering a Stop: its app-server is started afresh (the chats on it open their conversations
+    // again on the new one; lib/codex.js CodexChat.serverDied). For a chat with Codex as its partner, the partner's.
+    case '/api/chat/codex-restart': {
+      const chat = chats.get(body.key);
+      const cx = chat.provider === 'codex' ? chat : [...chats.chats.values()].find(c => c.parentKey === chat.key && c.provider === 'codex' && c.state !== 'ended');
+      if (!cx || !cx.srv || typeof cx.srv.restart !== 'function') throw fail(400, 'There’s no Codex here to restart.');
+      const running = !!cx.srv.proc;
+      return send(res, 200, { ok: true, running, restarted: cx.srv.restart('You restarted Codex', { unlessRecent: true }) });
     }
     case '/api/chat/keep': {
       const lead = pairs.leadOf(chats.get(body.key));
@@ -5098,7 +5154,7 @@ server.on('error', err => {
   }
 });
 process.on('uncaughtException', err => { log(`Unexpected error: ${err.stack || err.message}`); noteProblem('PC', err.message, err.stack); });
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { stopForQuit(); for (const x of codexAll()) { try { x.stop(true); } catch { /* not running */ } } setTimeout(() => process.exit(0), 300); });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { stopForQuit(); for (const x of codexAll()) { try { x.stop(true); } catch { /* not running */ } } exitAfterStop(); });
 process.on('exit', () => { try { routines.stop(); } catch { /* not started */ } try { mcpAuth.stopAll(); } catch { /* not started */ } stopForQuit(); try { chatPrefs.flush(); organize.flush(); } catch { /* best effort */ } handover.clearLock(PORT, process.pid); });
 // In the desktop app: if the app itself goes (it crashed, or was ended in Task Manager), this server
 // goes too, keeping what it can, rather than staying behind on the port with no window.
@@ -5108,8 +5164,28 @@ if (SHELL) process.on('disconnect', () => {
   try { writeOpenChats(); store.writeJsonAtomic(RESTART_FILE, { at: Date.now(), from: process.pid }); } catch { /* best effort */ }
   stopForQuit();
   for (const x of codexAll()) { try { x.stop(true); } catch { /* not running */ } }
-  setTimeout(() => process.exit(0), 300);
+  exitAfterStop();
 });
+// A test copy of the app (tests/run.js) goes when the run that started it does, however that ends
+// (a kill included). SWITCHER_EXIT_WITH_PARENT is the run's process id. The copy the run started has
+// a pipe from it as its input, which closes with it; a copy it restarts into (which inherits the
+// setting, not the pipe) watches for the run's process to go. One left behind on a Mac once kept
+// serving the run's leftover browser pages for nine days.
+const EXIT_WITH_RUN = SHELL ? 0 : Number(OWN_ENV.SWITCHER_EXIT_WITH_PARENT) || 0;
+if (EXIT_WITH_RUN) {
+  const runGone = why => {
+    if (shuttingDown) return;
+    log(`The test run that started this copy has gone (${why}); stopping too.`);
+    try { stopForQuit(); } catch (err) { log(`Stopping: ${err.message}`); }
+    for (const x of codexAll()) { try { x.stop(true); } catch { /* not running */ } }
+    exitAfterStop();
+  };
+  if (!process.env.SWITCHER_RESTART_FROM) {
+    for (const ev of ['end', 'close', 'error']) process.stdin.on(ev, () => runGone('its pipe closed'));
+    process.stdin.resume();
+  }
+  setInterval(() => { try { process.kill(EXIT_WITH_RUN, 0); } catch (err) { if (err.code !== 'EPERM') runGone('its process ended'); } }, 3000).unref();
+}
 process.on('unhandledRejection', err => { log(`Unexpected error: ${err && (err.stack || err.message)}`); noteProblem('PC', err && err.message, err && err.stack); });
 
 // Started by Restart: the copy being replaced is still exiting, so wait for it (up to 20 s) first.
@@ -5135,6 +5211,8 @@ if (restartFrom && process.send) process.send({ type: restartLib.READY, pid: pro
   publishToken();
   console.log('Keep this window open while you use it, or use “Quit” in the app.');
   sys.cleanupLaunchScripts();
+  // Hidden browsers and test copies of the app an earlier self-check or test run left running (a Mac or Linux; lib/selfcheck.js).
+  if (!sys.DRY_RUN) setTimeout(() => { selfCheckLib.sweepLeftovers({ log }).catch(() => {}); }, 20000).unref();
   for (const a of config().accounts) {
     if (a.isDefault) continue;
     const r = acc.ensureLinks(cfg, a);

@@ -876,6 +876,8 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'limithand': { noAutopilot(c); return handOver(c.dataset.to); }
       case 'mcpsign': case 'mcpall': case 'mcpcopy': case 'mcpcancel': case 'mcppaste': case 'mcpskip': return mcpCardAction(c.dataset.c, c);
       case 'stuckwait': return c.closest('.stuck-card').remove();
+      // Codex didn't take a Stop: start it afresh (its chats carry on, on the new one).
+      case 'codexrestart': { c.disabled = true; return api('/api/chat/codex-restart', { key: C.key }).then(r => toast(r.restarted ? 'Starting Codex afresh…' : r.running ? 'Codex was just started afresh.' : 'Codex isn’t running now: it starts afresh with your next message.', 3000)).catch(err => { c.disabled = false; toast(err.message, 6000); }); }
       case 'stuckstop': { const card = c.closest('.stuck-card'); C.interruptedAt = Date.now(); card.remove(); return api('/api/chat/interrupt', { key: keyOfCard(card, card.dataset.src) }); }
       case 'limitwait': case 'limitnowait': { const card = c.closest('.limit-card'); noAutopilot(c); return card && card._ev ? waitForReset(card._ev, card.dataset.src || 'main', c.dataset.c === 'limitnowait', keyOfCard(card, card.dataset.src || 'main')) : undefined; }
       case 'rvfix': case 'rvfixall': case 'rvloop': case 'rvstop': return reviewAction(c.dataset.c, c.closest('.review'), Number(c.dataset.i));

@@ -220,3 +220,12 @@ test('command words: quoted for the shell, and on Windows anything that could br
   assert.equal(shq("it's here", false), "'it'\\''s here'");
   assert.equal(shq('%PATH%', false), "'%PATH%'");
 });
+
+test('openclaw: a damaged titles file is set aside and said, not silently saved over', () => {
+  const dataDir = tmp(), file = path.join(dataDir, 'openclaw-titles.json'), said = [];
+  fs.writeFileSync(file, '{"version":1,"byId":{"sess-1":');   // cut off mid-write
+  createOpenClaw({ home: home().h, dataDir, log: m => said.push(m), run: async () => ({ code: 0, stdout: '{}', stderr: '' }) });
+  assert.equal(fs.existsSync(file), false);
+  assert.equal(fs.readdirSync(dataDir).filter(f => f.startsWith('openclaw-titles.json.corrupt-')).length, 1, 'kept under another name');
+  assert.ok(said.some(m => /openclaw-titles\.json/.test(m)), 'and the log says so');
+});

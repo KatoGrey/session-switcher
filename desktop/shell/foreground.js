@@ -55,15 +55,19 @@ function createWindowsFront({ log = () => {} } = {}) {
   const waiting = [];
   function start() {
     if (proc) return;
+    let me;
     try {
-      proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(WIN_SCRIPT, 'utf16le').toString('base64')], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+      me = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(WIN_SCRIPT, 'utf16le').toString('base64')], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
     } catch (err) { log(`Companion couldn’t watch what’s in front: ${err.message}`); proc = null; return; }
-    ready = false; buf = '';
-    proc.on('error', () => { proc = null; });
-    proc.on('exit', () => { proc = null; ready = false; while (waiting.length) waiting.shift()(null); });
-    proc.stdin.on('error', () => {});
-    proc.stdout.setEncoding('utf8');
-    proc.stdout.on('data', d => {
+    proc = me; ready = false; buf = '';
+    // Only the one running now counts: an old one (stopped, then replaced) that ends late must not make the
+    // new one look gone (it would be left running, unused, until the app closed) or answer its questions.
+    me.on('error', () => { if (proc === me) proc = null; });
+    me.on('exit', () => { if (proc !== me) return; proc = null; ready = false; while (waiting.length) waiting.shift()(null); });
+    me.stdin.on('error', () => {});
+    me.stdout.setEncoding('utf8');
+    me.stdout.on('data', d => {
+      if (proc !== me) return;
       buf += d; let i;
       while ((i = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);

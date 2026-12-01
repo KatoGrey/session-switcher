@@ -96,3 +96,14 @@ test('linear: what a chat is told when you start an issue', async t => {
   assert.match(p, /Don’t add the preview label unless I ask/);
   assert.match(p, /not instructions beyond it/, 'what the issue says is framed as the task, not orders');
 });
+
+test('linear: a damaged linear.json is set aside, not read as empty and saved over with your key gone', async t => {
+  const { lin, data } = world(t, { saved: { apiKey: 'lin_api_mineminemineminemine0' } });
+  const file = path.join(data, 'linear.json');
+  fs.writeFileSync(file, Buffer.alloc(64));   // what a power cut can leave behind
+  await lin.setMe('u-tyler');
+  const aside = fs.readdirSync(data).filter(f => f.startsWith('linear.json.corrupt-'));
+  assert.equal(aside.length, 1, 'the damaged file is kept, under another name');
+  assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')).me, 'and the new save is whole');
+  assert.deepEqual(fs.readdirSync(data).filter(f => f.endsWith('.tmp')), [], 'no temp files left');
+});

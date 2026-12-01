@@ -1,5 +1,11 @@
 // A small headless-browser driver over the Chrome DevTools protocol. No packages: it finds Edge or
-// Chrome on this machine (or the one in $BROWSER) and talks to it with Node's built-in WebSocket.
+// Chrome on this machine (or the one in $BROWSER) and talks to it over a pipe.
+//
+// A pipe, not a port: the browser closes itself as soon as the pipe does. So however a run ends
+// (Ctrl+C, a closed terminal, a timeout's kill, a crash), no browser it started is left behind.
+// Started on a port, a browser outlived a run that was killed on a Mac or Linux: three copies of the
+// app's page once sat chiming in the background of a colleague's Mac for nine days. (Windows ends a
+// program's children with it, which is why it never happened here.) The browsers are muted too.
 const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -20,56 +26,112 @@ function findBrowser() {
   return found;
 }
 
-async function launch({ width = 1440, height = 900, mobile = false, scale = null } = {}) {
-  if (typeof WebSocket === 'undefined') throw new Error('The tests need Node.js 22 or newer (for its built-in WebSocket).');
+// Every browser this process started that's still open. They close when it exits, whichever way it
+// does (the pipe closing covers the ways that run no code, like a kill).
+const open = new Set();
+process.on('exit', () => { for (const b of [...open]) b.close(); });
+
+async function launchOnce({ width = 1440, height = 900, mobile = false, scale = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-browser-'));
   const proc = spawn(findBrowser(), [
-    // Port 0: the browser takes a free one and says which in its profile. (A port picked here could already be another
-    // browser's when tests run side by side, and this test would quietly drive that one's page.)
-    '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, `--window-size=${width},${height}`,
-    '--no-first-run', '--no-default-browser-check', '--disable-gpu',
+    '--remote-debugging-pipe', '--headless=new', `--user-data-dir=${dir}`, `--window-size=${width},${height}`,
+    '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--mute-audio',
     // Keep the page "visible": extensions and sync pages in a fresh profile would push it into the
     // background, where timers, animation frames and resize observers slow down or stop.
     '--disable-extensions', '--disable-sync', '--disable-features=msEdgeSyncConsent,EdgeSync',
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
     'about:blank',
-  ], { stdio: 'ignore' });
-  let ws, port = null;
-  for (let i = 0; i < 150 && !ws; i++) {   // up to 30 s: a busy PC starts a browser slowly
-    try {
-      if (!port) port = Number(fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]) || null;
-      if (!port) throw new Error('not yet');
-      const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-      const pg = list.find(x => x.type === 'page');
-      if (pg) ws = new WebSocket(pg.webSocketDebuggerUrl);
-    } catch { /* not up yet */ }
-    if (!ws) await sleep(200);
-  }
-  if (!ws) { proc.kill(); throw new Error('The browser didn’t start.'); }
-  await new Promise((res, rej) => { ws.addEventListener('open', res, { once: true }); ws.addEventListener('error', rej, { once: true }); });
+  ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  // The protocol's own pipe: messages are JSON, each ended by a NUL.
+  const toBrowser = proc.stdio[3], fromBrowser = proc.stdio[4];
 
-  let id = 0;
+  let id = 0, sessionId = null, gone = false, b = null;
   const wait = new Map(), logs = [], hooks = [];
-  ws.addEventListener('message', e => {
-    const m = JSON.parse(e.data);
-    if (m.method) for (const h of hooks) h(m);
-    if (m.id && wait.has(m.id)) { wait.get(m.id)(m); wait.delete(m.id); }
-    else if (m.method === 'Runtime.consoleAPICalled') logs.push(m.params.args.map(a => a.value ?? a.description).join(' '));
+  // Closed (by close(), or it crashed): whatever is still waiting for an answer gets an error instead of hanging.
+  const ended = () => {
+    if (gone) return;
+    gone = true;
+    for (const r of wait.values()) r({ error: { message: 'The browser has closed.' } });
+    wait.clear();
+    if (b) open.delete(b);
+    open.delete(starting);
+  };
+  proc.on('error', ended); proc.on('exit', ended); fromBrowser.on('close', ended);
+  toBrowser.on('error', () => { /* it closed */ }); fromBrowser.on('error', () => { /* it closed */ });
+
+  const handle = text => {
+    let m; try { m = JSON.parse(text); } catch { return; }
+    if (m.id && wait.has(m.id)) { wait.get(m.id)(m); wait.delete(m.id); return; }
+    // Only the page's own events (not the browser's, nor another target's).
+    if (!m.method || !sessionId || m.sessionId !== sessionId) return;
+    for (const h of hooks) h(m);
+    if (m.method === 'Runtime.consoleAPICalled') logs.push(m.params.args.map(a => a.value ?? a.description).join(' '));
     else if (m.method === 'Runtime.exceptionThrown') logs.push(`EXC ${m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text}`);
+  };
+  let parts = [];
+  fromBrowser.on('data', d => {
+    let from = 0;
+    for (let at = d.indexOf(0); at >= 0; at = d.indexOf(0, from)) {
+      parts.push(d.subarray(from, at));
+      const text = Buffer.concat(parts).toString('utf8');
+      parts = [];
+      from = at + 1;
+      handle(text);
+    }
+    if (from < d.length) parts.push(d.subarray(from));
   });
-  const send = (method, params = {}) => new Promise(r => { const i = ++id; wait.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-  await send('Runtime.enable'); await send('Page.enable');
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('tour-test')) localStorage.setItem('toured', '1'); if (!sessionStorage.getItem('tips-test')) { localStorage.setItem('tips', 'off'); localStorage.setItem('whats-new-seen', 'test'); } } catch (e) {}" });
-  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale || (mobile ? 2.6 : 1), mobile });
-  // The same on every machine: some (GitHub's, Windows Server) have the system's "reduce motion" on,
-  // which the app rightly follows, and then its animations couldn't be checked. A test that wants
-  // reduced motion asks for it itself.
-  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
-  if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  // page: false sends to the browser itself (before the page is attached, or for Target.* and Browser.*).
+  const raw = (method, params = {}, page = true) => new Promise(r => {
+    if (gone) { r({ error: { message: 'The browser has closed.' } }); return; }
+    const i = ++id;
+    wait.set(i, r);
+    toBrowser.write(`${JSON.stringify({ id: i, method, params, ...(page && sessionId ? { sessionId } : {}) })}\0`);
+  });
+  const send = (method, params = {}) => raw(method, params);
+  const shut = () => { try { toBrowser.end(); } catch { /* gone */ } if (proc.exitCode === null && proc.signalCode === null) try { proc.kill(); } catch { /* gone */ } ended(); };
+  // Closed with this process from the moment it starts, not only once it's ready.
+  const starting = { close: shut };
+  open.add(starting);
+
+  const setup = async () => {
+    // Up to 30 s: a busy PC starts a browser slowly. (It answers once it's up; what's sent before waits in the pipe.)
+    const startBy = Date.now() + 30000;
+    let page = null;
+    while (!page && !gone && Date.now() < startBy) {
+      let wait = null;
+      const r = await Promise.race([raw('Target.getTargets', {}, false), new Promise(res => { wait = setTimeout(() => res(null), Math.max(0, startBy - Date.now())); })]);
+      clearTimeout(wait);
+      page = ((r && r.result && r.result.targetInfos) || []).find(x => x.type === 'page');
+      if (!page && r) await sleep(200);
+    }
+    if (!page) throw new Error('The browser didn’t start.');
+    const att = await raw('Target.attachToTarget', { targetId: page.targetId, flatten: true }, false);
+    if (!att.result || !att.result.sessionId) throw new Error(`Couldn’t reach the browser’s page${att.error ? `: ${att.error.message}` : ''}.`);
+    sessionId = att.result.sessionId;
+
+    await send('Runtime.enable'); await send('Page.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('tour-test')) localStorage.setItem('toured', '1'); if (!sessionStorage.getItem('tips-test')) { localStorage.setItem('tips', 'off'); localStorage.setItem('whats-new-seen', 'test'); } } catch (e) {}" });
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale || (mobile ? 2.6 : 1), mobile });
+    // The same on every machine: some (GitHub's, Windows Server) have the system's "reduce motion" on,
+    // which the app rightly follows, and then its animations couldn't be checked. A test that wants
+    // reduced motion asks for it itself.
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+    if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    if (gone) throw new Error('The browser closed while starting.');
+  };
+  // All of it within a minute: a browser that stops answering partway is closed, not left waiting.
+  const ready = setup();
+  ready.catch(() => { /* given up on: what's left of it fails quietly */ });
+  let limit = null;
+  try {
+    const inTime = await Promise.race([ready.then(() => true), new Promise(r => { limit = setTimeout(() => r(false), 60000); })]);
+    if (!inTime) throw new Error('The browser didn’t get ready within a minute.');
+  } catch (err) { open.delete(starting); shut(); throw err; } finally { clearTimeout(limit); }
 
   const fetchHandlers = [];
-  const b = {
-    logs, send,
+  const answer = r => { if (r.error) throw new Error(r.error.message); return r.result; };
+  b = {
+    logs, send, pid: proc.pid,
     on: fn => hooks.push(fn),
     // Answers matching requests itself. Every handler sees every request (pass null to let it through);
     // the first one to answer wins.
@@ -93,12 +155,12 @@ async function launch({ width = 1440, height = 900, mobile = false, scale = null
     nav: async (url, settle = 2500) => { await send('Page.navigate', { url }); await sleep(settle); },
     // Runs code in the page (inside an async function, so it can await) and returns its JSON result.
     eval: async expr => {
-      const r = await send('Runtime.evaluate', { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true });
-      if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
-      return r.result.result.value;
+      const r = answer(await send('Runtime.evaluate', { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true }));
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+      return r.result.value;
     },
-    shotData: async () => (await send('Page.captureScreenshot', { format: 'png' })).result.data,
-    shot: async file => { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(file, Buffer.from(r.result.data, 'base64')); },
+    shotData: async () => answer(await send('Page.captureScreenshot', { format: 'png' })).data,
+    shot: async file => { fs.writeFileSync(file, Buffer.from(answer(await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); },
     // Real input, as a person would give it.
     key: async (key, code = key, vk = 0, modifiers = 0) => {
       await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk, modifiers });
@@ -130,11 +192,31 @@ async function launch({ width = 1440, height = 900, mobile = false, scale = null
       await b.click(r.p[0], r.p[1]);
       return r.covered;
     },
-    close: () => { try { ws.close(); } catch { /* gone */ } proc.kill(); setTimeout(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* still locked */ } }, 1500); },
+    // Safe to call more than once, and after the browser has gone by itself.
+    close: () => {
+      open.delete(b);
+      try { toBrowser.end(); } catch { /* gone */ }
+      if (proc.exitCode === null && proc.signalCode === null) try { proc.kill(); } catch { /* gone */ }
+      ended();
+      setTimeout(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* still locked */ } }, 1500);
+    },
+    get closed() { return gone; },
   };
   b.esc = () => b.key('Escape', 'Escape', 27);
   b.down = () => b.key('ArrowDown', 'ArrowDown', 40);
+  open.delete(starting);
+  if (gone) { shut(); throw new Error('The browser closed while starting.'); }
+  open.add(b);
   return b;
 }
 
-module.exports = { launch, sleep, findBrowser };
+// A browser that doesn't start (now and then one doesn't answer at all on a busy machine) is closed, and
+// one more is started in its place before the test is told.
+async function launch(opts) {
+  try { return await launchOnce(opts); } catch (err) {
+    if (!/didn’t start|didn’t get ready|closed while starting/.test(err.message)) throw err;
+    return launchOnce(opts);
+  }
+}
+
+module.exports = { launch, sleep, findBrowser, openBrowsers: () => open.size };

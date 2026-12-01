@@ -14,9 +14,22 @@ const VOL = { knock: 0.55, card: 0.5, slide: 0.32, shove: 0.35, fan: 0.3, close:
 const prefs = { sound: local.get('sound', true), notify: local.get('notify', 'Notification' in window && Notification.permission === 'granted') };
 const audioCache = new Map();
 let lastSound = 0;
+// The two that alert (a knock when something needs you, chips when a chat finished) stay sounds, not
+// an alarm, however the chats behave: never twice within 2 s, and no more than 6 in a minute.
+const ALERT_SFX = new Set(['knock', 'done']);
+let alerted = [];
+function mayAlert(now = Date.now()) {
+  alerted = alerted.filter(t => now - t < 60000 && t <= now);
+  if (alerted.length >= 6 || (alerted.length && now - alerted[alerted.length - 1] < 2000)) return false;
+  alerted.push(now);
+  return true;
+}
 function sfx(kind, { force = false } = {}) {
+  // A page a program is driving (a test, a script) makes no sound at all.
+  if (navigator.webdriver) return;
   if (!prefs.sound && !force) return;
   const list = SFX[kind]; if (!list) return;
+  if (!force && ALERT_SFX.has(kind) && !mayAlert()) return;
   const now = performance.now();
   if (!force && now - lastSound < 70) return; // a burst of moves is one sound, not a drumroll
   lastSound = now;
@@ -35,6 +48,16 @@ function sfx(kind, { force = false } = {}) {
 const keyOfLive = x => x.sessionId || x.key;
 // Looking at a chat counts as reading it: no sound or notification for the one on screen.
 const viewing = x => S.view === 'chat' && CV.id && x.sessionId && x.sessionId.toLowerCase() === String(CV.id).toLowerCase() && document.hasFocus() && !document.hidden;
+// One window alerts for each thing (see ui/setup.js claimAlert, which names things the same way): the one
+// you're using asks the app at once, others a moment later; if the app can't be asked, it alerts.
+const alertId = (kind, x) => `${kind}:${String(x.sessionId || x.key || '').toLowerCase()}:${kind === 'needs' ? (x.pending || []).map(p => p.requestId).join(',') || `t${x.lastEventAt || ''}` : x.finishedAt || ''}`;
+function claimAlert(kind, x) {
+  const wait = document.hidden ? 700 : document.hasFocus() ? 0 : 250;
+  return new Promise(r => setTimeout(r, wait)).then(() => Promise.race([
+    api('/api/alerts/claim', { id: alertId(kind, x) }).then(r => r.ring !== false, () => true),
+    new Promise(r => setTimeout(() => r(true), 2000)),
+  ]));
+}
 function onLiveChange(before, after) {
   if (S.view === 'chat' && typeof paintHead === 'function') paintHead();
   if (!S.loaded || !before) { updateBadge(); return; }
@@ -47,18 +70,20 @@ function onLiveChange(before, after) {
     if (pend && pend !== wpend) need = x;
     else if (x.finishedAt && w && w.finishedAt !== x.finishedAt && !x.working) reply = x;
   }
-  if (need) { sfx('knock'); notifyDesktop(`Needs you · ${titleOf(need)}`, need.pending[0].question ? 'Asks you a question.' : `Wants to ${wantsTo(need.pending[0].toolName)}${need.pending[0].detail ? `: ${need.pending[0].detail}` : ''}`, need); }
+  const would = () => prefs.sound || (prefs.notify && 'Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus()));
+  if (need && would()) claimAlert('needs', need).then(mine => { if (!mine) return; sfx('knock'); notifyDesktop(`Needs you · ${titleOf(need)}`, need.pending[0].question ? 'Asks you a question.' : `Wants to ${wantsTo(need.pending[0].toolName)}${need.pending[0].detail ? `: ${need.pending[0].detail}` : ''}`, need); });
   else if (reply) {
     // Finished: chips stacking, and a line to open it (or a desktop notification when Lite is in the background).
-    sfx('done');
-    if (!document.hidden && document.hasFocus()) {
+    const shown = !document.hidden && document.hasFocus();
+    if (would()) claimAlert('reply', reply).then(mine => { if (!mine) return; sfx('done'); if (!shown) notifyDesktop(`Finished · ${titleOf(reply)}`, reply.lastText || 'Finished its turn.', reply); });
+    if (shown) {
       if (reply.sessionId) toast(`Finished · ${titleOf(reply)}`, () => openChat(reply.sessionId), { label: 'Open' });
       // Once: offer desktop notifications for when Lite is in the background.
       if (!prefs.notify && 'Notification' in window && Notification.permission === 'default' && !local.get('notifyAsked', false)) {
         local.set('notifyAsked', true);
         setTimeout(() => toast('Want a desktop notification when a chat finishes while Lite is in the background?', () => setNotify(true), { label: 'Turn on' }), 6500);
       }
-    } else notifyDesktop(`Finished · ${titleOf(reply)}`, reply.lastText || 'Finished its turn.', reply);
+    }
   }
   updateBadge();
 }

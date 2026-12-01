@@ -1835,7 +1835,7 @@ module.exports = [
         handle({ kind: 'state', state: 'ready', seq: 801 }); return { text, buttons, gone: !document.querySelector('.stuck-card') }`);
       t.check('a chat quiet for a long while says so, offering to stop it or keep waiting', /working for 12 minutes without a word/.test(stuck.text) && stuck.buttons.join() === 'Stop Claude,Keep waiting', stuck);
       t.check('and the note goes once it moves on', stuck.gone, stuck);
-      const al = await b.eval(`const played = [], real = window.chime; window.chime = k => played.push(k); Local.sound = true;
+      const al = await b.eval(`const played = [], real = window.chime; window.chime = k => played.push(k); Local.sound = true; Alerts.rings = { at: [], by: new Map() };
         const x = { sessionId: 'AbC-1', title: 'T', pending: [] };
         setAlertLevel('abc-1', 'needs'); notify('reply', x); notify('needs', x);
         setAlertLevel('abc-1', 'off'); notify('needs', x);
@@ -1843,10 +1843,48 @@ module.exports = [
         store('quiet-hours', JSON.stringify({ on: true, from: '22:00', to: '08:00' }));
         const night = inQuietHours(new Date(2026, 9, 11, 23, 30)), morning = inQuietHours(new Date(2026, 9, 11, 7, 59)), day = inQuietHours(new Date(2026, 9, 11, 12, 0));
         store('quiet-hours', JSON.stringify({ on: true, from: '00:00', to: '23:59' })); notify('needs', x);
+        await new Promise(r => setTimeout(r, 400));
         store('quiet-hours', 'null'); window.chime = real;
         return { played, night, morning, day }`);
       t.check('a chat can alert only when it needs you, or not at all', al.played.join() === 'needs', al);
       t.check('quiet hours hush alerts, overnight too', al.night && al.morning && !al.day, al);
+      // However the chats behave, the chime stays a chime: three leaked pages once rang several times a second.
+      const ring = await b.eval(`Alerts.rings = { at: [], by: new Map() };
+        const t = 1e12, out = [];
+        out.push(mayRing('needs', 'a', t), mayRing('needs', 'b', t + 500), mayRing('needs', 'b', t + 2500), mayRing('needs', 'a', t + 5000), mayRing('reply', 'a', t + 7500), mayRing('needs', 'a', t + 16000));
+        Alerts.rings = { at: [], by: new Map() };
+        let flood = 0; for (let i = 0; i < 24; i++) if (mayRing('needs', 'k' + i, t + i * 2500)) flood++;
+        Alerts.rings = { at: [], by: new Map() };
+        const played = [], real = window.chime; window.chime = k => played.push(k);
+        const x = { sessionId: 'ring-x', title: 'X', pending: [] }; notify('needs', x); notify('needs', x);
+        await new Promise(r => setTimeout(r, 400));
+        // Another window asked first for the same thing (here: this one, a moment ago): this one stays quiet,
+        // however its own limits stand; something new still rings.
+        Alerts.rings = { at: [], by: new Map() }; notify('needs', x); await new Promise(r => setTimeout(r, 400));
+        const again = played.length;
+        Alerts.rings = { at: [], by: new Map() }; notify('needs', { ...x, pending: [{ requestId: 'ring-r2', toolName: 'Bash' }] }); await new Promise(r => setTimeout(r, 400));
+        window.chime = real; Alerts.rings = { at: [], by: new Map() };
+        return { out, flood, played, again }`);
+      t.check('the chime never rings twice within 2 s, nor for the same chat and reason within 15 s', ring.out.join() === 'true,false,true,false,true,true' && ring.played[0] === 'needs', ring);
+      t.check('and no more than 6 times in a minute, however many chats change', ring.flood === 6, ring);
+      t.check('one window alerts for each thing: once another has, this one doesn’t; something new does', ring.again === 1 && ring.played.length === 2, ring);
+      const muted = await b.eval(`const was = actx; let made = 0;
+        const node = () => ({ gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, frequency: {}, buffer: null, playbackRate: {}, connect() {}, start() {}, stop() {} });
+        actx = { state: 'running', currentTime: 0, destination: {}, resume() {}, createGain() { made++; return node(); }, createOscillator() { made++; return node(); }, createBufferSource() { made++; return node(); }, decodeAudioData: async () => ({}) };
+        chime('needs'); chime('reply'); actx = was;
+        return { made, driven: navigator.webdriver }`);
+      t.check('a page a program drives (this test) makes no sound at all', muted.driven === true && muted.made === 0, muted);
+      // A partner asking for an OK: one alert (its own, with what it asks), not a second from the chat it works in.
+      const pair = await b.eval(`const said = [], real = window.notify, was = S.activity, seen = Alerts.seen, primed = Alerts.primed;
+        window.notify = (k, x) => said.push(k + ':' + x.key);
+        S.activity = withPartners([{ source: 'app', key: 'lead', phase: 'tool', pending: [] }, { source: 'app', key: 'mate', parentKey: 'lead', phase: 'tool', pending: [] }]);
+        Alerts.seen = new Map(); Alerts.primed = false; watchActivity();
+        S.activity = withPartners([{ source: 'app', key: 'lead', phase: 'tool', pending: [] }, { source: 'app', key: 'mate', parentKey: 'lead', phase: 'waiting', pending: [{ requestId: 'r1', toolName: 'Bash' }] }]);
+        watchActivity();
+        const lead = statusOf(S.activity[0]);
+        window.notify = real; S.activity = was; Alerts.seen = seen; Alerts.primed = primed;
+        return { said, lead }`);
+      t.check('a partner that needs you alerts once, not twice', pair.said.join() === 'needs:mate' && pair.lead === 'approve', pair);
       const used = await b.eval(`ChatUI.close(); S.spent = { studio: [{ sessionId: ${JSON.stringify(demo.ID['s-bard'])}, title: '', provider: 'claude', five: 7500, week: 9000 }, { sessionId: 'x', title: 'Old chat', provider: 'claude', five: 2500, week: 3000 }] };
         S.acctOpen.add('studio'); renderLive(true); await new Promise(r => setTimeout(r, 300));
         const p = document.querySelector('.dc-used'); return p && p.textContent.replace(/\\s+/g, ' ').trim()`);
@@ -2962,6 +3000,18 @@ module.exports = [
       await b.key('ArrowRight', 'ArrowRight', 39); await sleep(200);
       x = await v();
       t.check('the arrow keys step to the next picture', x.n !== first && x.cap === 'A screenshot', x);
+      // A picture with a long caption (a generated picture's prompt) opens fitted and centred in the window too: the
+      // caption stays on one line, cut short, and never widens the viewer past the screen (it used to: the picture
+      // then opened huge, off to one side).
+      const long = await b.eval(`const c = document.createElement('canvas'); c.width = 1086; c.height = 1448; c.getContext('2d').fillRect(0, 0, 1086, 1448);
+        const src = c.toDataURL('image/png'), cap = 'Create a NEW standalone 3:4 character plate for The Sealed Heavens, in misty ink. '.repeat(40);
+        openGallery(src, null, [{ src, cap }]); const l = document.getElementById('cLight'), img = l.querySelector('.lb-stage img');
+        await new Promise(r => { if (img.complete && img.naturalWidth) r(); else img.onload = r; }); await new Promise(r => setTimeout(r, 150));
+        const r = img.getBoundingClientRect(), st = l.querySelector('.lb-stage').getBoundingClientRect(), W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+        const out = { img: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)], stage: Math.round(st.width), W, H, z: l.querySelector('.lb-z').textContent,
+          inside: r.left >= 0 && r.right <= W + 1 && r.top >= 0 && r.bottom <= H + 1, centred: Math.abs((r.left + r.right) / 2 - W / 2) < 40 };
+        galleryClose(); return out`);
+      t.check('a picture with a long caption (a prompt) opens fitted and centred in the window, not huge and off to one side', long.inside && long.centred && long.stage <= long.W, long);
       // A tall screenshot and a very wide one fit the screen whole, not cropped or bigger than it.
       const fits = await b.eval(`const pic = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#556b2f'; g.fillRect(0, 0, w, h); return c.toDataURL('image/png'); };
         const out = [];

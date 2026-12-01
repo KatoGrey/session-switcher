@@ -8,6 +8,32 @@ Use **Rules and tools → Tools** to manage Cursor MCP servers. The project menu
 
 Cursor checks the selected account before a message, at most once every 30 seconds. Queued tasks wait for that account to sign in. Cursor’s file changes have See the changes and Undo, and its approvals show the exact command or file. Cursor chats stay inside Switcher: they don’t resume in a terminal.
 
+## Earlier in 6.18 — Codex that recovers by itself, nothing left running behind, and a chime that stays a chime
+
+**Codex recovers when it stops answering.** Codex could lose its connection to Session Switcher and keep running, silent. A chat then showed "Using Bash…" for a reply Codex had already finished, the messages you sent after it never arrived, and **Stop** only said Codex didn't answer in time. Now Session Switcher notices within seconds. It starts Codex again, and each Codex chat carries on: it shows what it missed of the reply it was in (or says it was cut off), then sends what you wrote meanwhile. Your chats and their history stay as they were. If Codex doesn't take a **Stop**, the chat offers **Restart Codex**, and pressing **Stop** again does the same. When a request times out, the chat now shows what Codex last said went wrong. A Codex kept running over the app's restarts for more than a day is started afresh the next time it isn't busy.
+
+**Pictures open fitted to the window.** A picture with a long caption, such as a generated picture's prompt, could open huge and off to one side of the viewer. Now every picture opens fitted and centred, with its caption cut short on one line.
+
+**The nightly self-check cleans up after itself.** At half past three each night, Session Switcher checks itself by running its own tests. On a Mac, a check that ran past its 40-minute limit was only partly stopped. Hidden browser pages and a test copy of the app could keep running for days, using the processor and chiming. Now the whole check stops at its limit, and when you quit or restart. Anything an earlier check left running is closed. The test copy also no longer reads your own chats.
+
+**No more false self-check failures.** Four checks can only run next to the app's source code, so they failed every night in an installed copy and showed up in **Problems**. They're now skipped there.
+
+**A chat elsewhere replies once.** A chat in a terminal, or in Claude's desktop app, counted as replying again whenever Claude Code added a line to its transcript. Claude Code adds several of these after each reply. The chime rang again and the chat came back as unread every few seconds. Now only a real reply counts.
+
+**The chime never turns into an alarm.** However your chats behave, it rings at most once every 2 seconds, once per chat and reason in 15 seconds, and 6 times a minute. When a chat's partner asks for your OK, you get one alert, not two. With Session Switcher open in more than one place (the desktop window and a browser tab, or your phone), only one of them chimes: the one you're using. Pages that a program is driving, such as tests, make no sound at all.
+
+**Less work while you're away.** The window's animations pause while it's in the tray or minimized. They also pause when you haven't touched it for two minutes and your chats are only waiting for you. The built-in browser stops drawing for a window you can't see. A finished chat's browser tabs close two minutes after it ends, unless you're looking at them. Claude accounts are checked again when their sign-in changes, or every half hour, instead of every 90 seconds.
+
+**Quitting stops everything it started.** Quitting or restarting waits a moment for a project's run to stop, so its dev server isn't left holding its port. On a Mac, stopping a Gemini reply, a routine's command, or a Codex or Gemini subagent now also stops the commands it started. When you quit, anything that ignores being asked to stop is ended before Session Switcher closes.
+
+**Settings survive a power cut.** Settings are written all the way to disk before they replace the old copy, so a crash can't leave them empty. Your Linear key and Gemini chat names are now saved the same safe way. After a laptop or phone wakes up, **Problems** no longer fills with "write after end" errors.
+
+## Earlier in 6.18 — No terminal windows from Gemini, and a chat list that catches up after Windows starts
+
+**Gemini no longer opens a terminal window.** With Gemini turned on, a Windows Terminal window could pop up every 15 to 20 minutes. It came from Antigravity checking for its own updates. Session Switcher now runs that check itself, out of sight, so Antigravity still keeps itself up to date without opening a window. Gemini subagents do the same.
+
+**The chat list catches up after Windows starts.** When Session Switcher started with Windows, it could keep showing the chat list from its last start, days old, until you restarted it. That happened when a request failed while the PC's network was still coming up. Now the window tries again, at once when you open it, and reads the list again whenever its live connection comes back after a drop.
+
 ## Earlier in 6.18 — Accurate chat activity at startup
 
 Saved Companion questions stay in Companion history when you relaunch Session Switcher. A change to a transcript file no longer puts an old conversation in **Active now**. The Companion sidebar count now says how many saved chats you have.

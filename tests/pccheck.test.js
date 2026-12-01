@@ -140,7 +140,9 @@ test('pc check: clearing deletes only what the check found, inside the places it
   } finally { s.cleanup(); }
 });
 
-test('pc check: a real close, of a throwaway process of its own: asked first, then forced only when told', { skip: process.platform !== 'win32', timeout: 180000 }, async () => {
+// (Not under the app's own Electron, as in the nightly self-check: the throwaway process would be
+// "Session Switcher.exe", which the check rightly never offers to close.)
+test('pc check: a real close, of a throwaway process of its own: asked first, then forced only when told', { skip: process.platform !== 'win32' || (!!process.versions.electron && 'the throwaway process would be the app’s own'), timeout: 180000 }, async () => {
   const s = sandbox();
   const dummy = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });
   try {
