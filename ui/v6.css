@@ -206,7 +206,7 @@
   :root.v6:not([data-family]) body.nav-collapsed #updPill { width: 36px; overflow: hidden; }
   :root.v6:not([data-family]) body.nav-collapsed #setupBtn { left: 15px; }
   /* A chat in focus mode takes the whole window: the rail steps aside too. */
-  :root.v6:not([data-family]) body:has(.chat.focus:not([hidden])) .bar > * { display: none; }
+  :root.v6:not([data-family]) body.chat-open.chat-focus .bar > * { display: none; }
 }
 
 /* ═══════════════════════════════════════ Stage 3: Home ═══════════════════════════════════════════════════════
@@ -637,3 +637,9 @@
 :root.v6:not([data-family]) .wp-body .r-go, :root.v6:not([data-family]) #page ul.rows .r-go .btn { opacity: 1; color: var(--parch-2); }
 :root.v6:not([data-family]) .wp-body .row:is(:hover, :focus-within) .r-go, :root.v6:not([data-family]) #page ul.rows .row:is(:hover, :focus-within) .r-go .btn { color: var(--parch); }
 :root.v6:not([data-family])[data-mode="light"] .wp-hero h1 { text-shadow: none; }
+/* Calm and cheap while you work: the light around a message box sweeps round once as you click into it, then rests
+   (a ring turning forever repainted the box every frame while you typed), and the lights behind the frame hold still
+   while a chat is open, where only their edges show. */
+:root.v6:not([data-family]) :is(.chat .c-box, .v6-l-box)::before { animation: none; }
+:root.v6:not([data-family]) body.motion :is(.chat .c-box, .v6-l-box):focus-within::before { animation: v6-orbit 1.4s var(--v6-ease-out) 1 both; }
+:root.v6:not([data-family]) body.chat-open .v6-canvas i { animation-play-state: paused; }

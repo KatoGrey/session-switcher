@@ -709,11 +709,12 @@ document.addEventListener('selectionchange', onSelection);
 // toggles it; it's remembered on this device.
 function toggleFocus(on = !$c('chat').classList.contains('focus')) {
   $c('chat').classList.toggle('focus', on);
+  document.body.classList.toggle('chat-focus', on);   // for styles outside the chat (a :has() on the page would slow every chat down)
   Shell.sync();
   store('chat-focus', on ? '1' : '');
   toast(on ? 'Focus mode: just the conversation. Ctrl+\\ brings the rest back.' : 'The side list and panel are back.', 2500);
 }
-if (store('chat-focus') === '1') document.addEventListener('DOMContentLoaded', () => $c('chat').classList.add('focus'));
+if (store('chat-focus') === '1') document.addEventListener('DOMContentLoaded', () => { $c('chat').classList.add('focus'); document.body.classList.add('chat-focus'); });
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === '\\' && !$c('chat').hidden) { e.preventDefault(); toggleFocus(); }
 });
