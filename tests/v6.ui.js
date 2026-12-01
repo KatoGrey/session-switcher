@@ -335,4 +335,27 @@ module.exports = [
       await b.eval(`V6.set(false); return 1`);
     },
   },
+  {
+    name: 'new design: a peek at a chat in the sidebar',
+    // Resting the pointer on a chat in Active now shows a card beside the sidebar: its title, where it is, how it
+    // stands and its latest words, with Open. Moving away puts it away.
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 1200 });
+      await sleep(700);
+      await b.eval(`V6.set(true); S.navFold.delete('open'); renderNav(); return 1`); await sleep(500);
+      const row = await b.eval(`const el = document.querySelector('#nav .nav-chat[data-navopen]'); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, key: el.dataset.navopen, title: findActivity(el.dataset.navopen).title }`);
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: row.x, y: row.y }); await sleep(900);
+      const card = await b.eval(`const c = document.querySelector('.v6-peek'); return c && { on: c.classList.contains('on'), title: c.querySelector('.vp-t b')?.textContent, state: c.querySelector('.vp-state')?.textContent.trim(), say: c.querySelector('.vp-say')?.textContent || '', left: Math.round(c.getBoundingClientRect().left), nav: Math.round(document.getElementById('nav').getBoundingClientRect().right) }`);
+      t.check('resting on a chat in Active now shows a card beside the sidebar', card && card.on && card.left >= card.nav, card);
+      t.check('with its title, how it stands and its latest words', card && card.title === row.title && card.state.length > 3 && card.say.length > 3, card);
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 900, y: 400 }); await sleep(500);
+      t.check('moving away puts it away', await b.eval(`return !document.querySelector('.v6-peek').classList.contains('on')`));
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: row.x, y: row.y }); await sleep(900);
+      const btn = await b.eval(`const r = document.querySelector('.v6-peek [data-peek-open]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]`);
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: btn[0] - 30, y: btn[1] }); await sleep(120);
+      await b.click(btn[0], btn[1]); await sleep(1500);
+      t.check('Open opens that chat', await b.eval(`return ChatUI.isOpen()`));
+      await b.eval(`ChatUI.close(); V6.set(false); return 1`);
+    },
+  },
 ];
