@@ -9,7 +9,7 @@ const demo = require('./demo');
 const confirmOpen = `document.getElementById('confirmDlg')?.open`;
 const promptOpen = `document.getElementById('promptDlg')?.open`;
 const menuOpen = `!document.getElementById('menu').hidden`;
-const typeIntoPrompts = `const t = document.querySelector('#promptDlg textarea, #promptDlg input'); t.focus(); t.value += ' edited'; t.dispatchEvent(new Event('input', { bubbles: true })); return 1`;
+const typeIntoPrompts = `let t = null; for (let i = 0; i < 50 && !(t = document.querySelector('#promptDlg textarea, #promptDlg input')); i++) await new Promise(r => setTimeout(r, 100)); t.focus(); t.value += ' edited'; t.dispatchEvent(new Event('input', { bubbles: true })); return 1`;
 // This PC's checks for a Latitude clone (Your work → This PC, lib/winrepo.js): two to fix, a note, two set up.
 const thisPcFixture = () => ({ root: 'C:\\Latitude', windows: true, checks: [
   { id: 'longpaths', label: 'Long file paths', state: 'fix', detail: 'Off: some files in this repo have paths longer than Windows allows by default.', fix: 'here' },
