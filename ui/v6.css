@@ -1044,3 +1044,8 @@
 :root.v6:not([data-family]) #setupBody .row2 { align-items: center; }
 :root.v6:not([data-family]) #setupBody .row2 > .btn { align-self: center; flex: none; }
 :root.v6:not([data-family]) #skDrawer:focus-visible { outline: none; }
+/* A request for your OK in a chat: one solid warm surface, its footer (which stays put while a long request scrolls)
+   the same colour, so there's no band behind the buttons in light themes. Codex's in its own tint. */
+:root.v6:not([data-family]) .perm { --perm-bg: color-mix(in srgb, var(--gilt, #d9bf74) 7%, var(--v6-sheet)); background: var(--perm-bg); border-radius: var(--v6-r-lg); }
+:root.v6:not([data-family]) .perm.codex { --perm-bg: color-mix(in srgb, var(--codex) 8%, var(--v6-sheet)); }
+:root.v6:not([data-family]) .perm :is(.dec-note, .perm-b) { background: linear-gradient(180deg, color-mix(in srgb, var(--perm-bg) 0%, transparent), var(--perm-bg) 10px); }
