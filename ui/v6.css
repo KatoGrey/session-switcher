@@ -83,12 +83,12 @@
 :root.v6:not([data-family]) .btn.prime {
   background: linear-gradient(180deg, color-mix(in srgb, var(--parch) 96%, white), color-mix(in srgb, var(--parch) 84%, var(--abyss)));
   color: var(--abyss); border-color: transparent;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 1px 2px rgb(0 0 0 / .3), 0 6px 18px -8px color-mix(in srgb, var(--parch) 50%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 1px 2px rgb(0 0 0 / .3);
 }
 :root.v6:not([data-family]) .btn.prime:hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--parch) 90%, white), color-mix(in srgb, var(--parch) 92%, var(--abyss))); }
 :root.v6:not([data-family]) .btn.gilt {
   background: linear-gradient(180deg, color-mix(in srgb, var(--needs, var(--gilt)) 86%, white), var(--needs, var(--gilt)));
-  border-color: transparent; box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 4px 16px -6px color-mix(in srgb, var(--needs, var(--gilt)) 70%, transparent);
+  border-color: transparent; box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 1px 2px rgb(0 0 0 / .3);
 }
 :root.v6:not([data-family]) .btn.danger-prime { background: linear-gradient(180deg, color-mix(in srgb, var(--error) 88%, white), var(--error)); border-color: transparent; }
 :root.v6:not([data-family])[data-mode="light"] .btn:not(.prime, .gilt, .quiet, .danger-prime) { background: linear-gradient(180deg, #fff, var(--vellum-3)); box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgb(0 0 0 / .08); }
@@ -286,7 +286,7 @@
     background-position: calc(100% - 14px) 13px, calc(100% - 10px) 13px, 0 0; background-size: 4px 4px, 4px 4px, 100% 100%; background-repeat: no-repeat; }
   :root.v6:not([data-family])[data-mode="light"] :is(.v6-l-chip, .v6-l-who select) { background-color: #fff; }
   :root.v6:not([data-family]) .v6-l-go { position: relative; width: 36px; height: 36px; flex: none; border: 0; border-radius: var(--v6-r-lg); display: grid; place-items: center; cursor: pointer; color: var(--abyss);
-    background: linear-gradient(180deg, color-mix(in srgb, var(--parch) 96%, white), color-mix(in srgb, var(--parch) 82%, var(--abyss))); box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 6px 18px -6px color-mix(in srgb, var(--parch) 55%, transparent);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--parch) 96%, white), color-mix(in srgb, var(--parch) 82%, var(--abyss))); box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 1px 2px rgb(0 0 0 / .3);
     transition: transform var(--v6-dur-xs) var(--v6-ease-out); }
   :root.v6:not([data-family]) .v6-l-go:active { transform: scale(.93); }
   :root.v6:not([data-family]) .v6-l-go svg { position: absolute; transition: opacity var(--v6-dur-s), transform var(--v6-dur-l) var(--v6-spring); }
@@ -318,7 +318,7 @@
   :root.v6:not([data-family])[data-mode="light"] :is(.omen, .dial-card) { background: radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), var(--v6-spot), transparent 45%), var(--vellum); box-shadow: 0 0 0 1px var(--v6-line-2), 0 1px 2px rgb(0 0 0 / .06), 0 12px 32px -18px rgb(0 0 0 / .22); }
   :root.v6:not([data-family]) :is(.omen, .dial-card):hover { box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-3), 0 2px 4px rgb(0 0 0 / .2), 0 18px 40px -18px rgb(0 0 0 / .65); }
   :root.v6:not([data-family]) .omen.summons.needs { background: linear-gradient(90deg, color-mix(in srgb, var(--needs, var(--gilt)) 9%, transparent), transparent 48%), radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), var(--v6-spot), transparent 45%), var(--vellum);
-    box-shadow: inset 3px 0 0 var(--needs, var(--gilt)), inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px color-mix(in srgb, var(--needs, var(--gilt)) 35%, transparent), 0 14px 36px -18px color-mix(in srgb, var(--needs, var(--gilt)) 45%, transparent); }
+    box-shadow: inset 3px 0 0 var(--needs, var(--gilt)), inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px color-mix(in srgb, var(--needs, var(--gilt)) 30%, transparent), 0 12px 32px -16px rgb(0 0 0 / .6); }
   :root.v6:not([data-family]) .omen.summons.reply { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--claude) 80%, transparent), inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 12px 32px -16px rgb(0 0 0 / .6); }
   :root.v6:not([data-family]) .omen.working { overflow: hidden; }
   :root.v6:not([data-family]) .omen.working::after { content: ''; position: absolute; left: 16px; right: 16px; bottom: 0; height: 1px; pointer-events: none; opacity: .85;
@@ -383,7 +383,7 @@
   :root.v6:not([data-family]) .chat .turn .who-n { display: inline-flex; align-items: center; gap: 8px; font: 650 13px/1.2 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--parch); }
   :root.v6:not([data-family]) .chat .turn .who-n::before { content: ''; position: relative; width: 18px; height: 18px; border-radius: 50%; flex: none;
     background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--who-c, var(--claude)) 40%, white), var(--who-c, var(--claude)) 55%, color-mix(in srgb, var(--who-c, var(--claude)) 55%, black));
-    box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 2px 10px -2px color-mix(in srgb, var(--who-c, var(--claude)) 70%, transparent); }
+    box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 1px 2px rgb(0 0 0 / .35); }
   :root.v6:not([data-family]) .chat .turn[data-prov="codex"] { --who-c: var(--codex); }
   :root.v6:not([data-family]) .chat .turn[data-prov="gemini"] { --who-c: var(--gemini); }
   :root.v6:not([data-family]) .chat .turn[data-prov="cursor"] { --who-c: var(--cursor); }
@@ -507,7 +507,7 @@
 :root.v6:not([data-family]) .wk-metric>span { font: 620 12.5px/1.3 var(--f-ui); }
 :root.v6:not([data-family]) .wk-metric small { font-size: 12px; }
 :root.v6:not([data-family]) .wk-metric::after { left: 18px; right: 18px; bottom: 0; border-radius: 2px; }
-:root.v6:not([data-family]) .wk-metric.focus { background: linear-gradient(180deg, color-mix(in srgb, var(--ember) 9%, var(--vellum)), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px color-mix(in srgb, var(--ember) 32%, transparent), 0 14px 34px -22px var(--ember); }
+:root.v6:not([data-family]) .wk-metric.focus { background: linear-gradient(180deg, color-mix(in srgb, var(--ember) 9%, var(--vellum)), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px color-mix(in srgb, var(--ember) 32%, transparent), var(--v6-shadow); }
 /* Tabs like a project's, tools as pills */
 :root.v6:not([data-family]) .wk-toolbar { border-bottom-color: var(--v6-line); }
 :root.v6:not([data-family]) .wk-filters { gap: 20px; }
@@ -565,7 +565,7 @@
   transition: transform var(--v6-dur-m) var(--v6-spring), box-shadow var(--v6-dur-m); animation: v6-rise .5s var(--v6-ease-out) both; }
 :root.v6:not([data-family]) .rt-tpl:nth-child(2) { animation-delay: .04s; } :root.v6:not([data-family]) .rt-tpl:nth-child(3) { animation-delay: .08s; } :root.v6:not([data-family]) .rt-tpl:nth-child(n+4) { animation-delay: .12s; }
 :root.v6:not([data-family])[data-mode="light"] .rt-tpl { background: var(--vellum); }
-:root.v6:not([data-family]) .rt-tpl:hover { transform: translateY(-2px); background-color: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px color-mix(in srgb, var(--ember) 40%, transparent), 0 16px 36px -24px var(--ember); }
+:root.v6:not([data-family]) .rt-tpl:hover { transform: translateY(-2px); background-color: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px color-mix(in srgb, var(--ember) 40%, transparent), var(--v6-shadow); }
 :root.v6:not([data-family]) .rt-tpl:active { transform: translateY(0) scale(.99); }
 :root.v6:not([data-family]) .rt-tpl b { font: 680 16px/1.3 var(--f-ui); letter-spacing: -.01em; }
 :root.v6:not([data-family]) .rt-tpl span:last-child { font-size: 13px; line-height: 1.5; }
@@ -1089,3 +1089,24 @@
 :root.v6:not([data-family]) .mcp-paste-row input { padding: 7px 12px; }
 :root.v6:not([data-family]) #aideQ { padding-left: 14px; padding-right: 14px; }
 :root.v6:not([data-family]) .wk-search { padding: 6px 12px; }
+
+/* ═══════════════════════════════════════ Crisp: chosen things in ink, Dark fully flat ═══════════════════════
+   Gold means "this needs you", so a chosen option (an account, a mode, a step) is marked in ink like every other
+   chosen chip. The chosen theme card gets a crisp ring, no halo. Dark drops the last gradients: solid buttons, flat
+   orbs, and a quieter ring on the box you're writing in (its colour still says who you're writing to). */
+:root.v6:not([data-family]) :is(.opt, .cmdr-acct, .lt-step):has(input:checked) { border-color: color-mix(in srgb, var(--parch) 42%, transparent); background: var(--vellum-2); }
+:root.v6:not([data-family]) .rc-mode label:has(:checked) { border-color: color-mix(in srgb, var(--parch) 42%, transparent); }
+:root.v6:not([data-family]) .lk-theme[aria-checked="true"] { border-color: var(--sw-acc); box-shadow: 0 0 0 1px var(--sw-acc); }
+:root.v6[data-theme="studio-dark"]:not([data-family]) .btn.prime { background: var(--parch); box-shadow: 0 1px 0 rgb(0 0 0 / .5); }
+:root.v6[data-theme="studio-dark"]:not([data-family]) .btn.prime:hover:not(:disabled) { background: color-mix(in srgb, var(--parch) 86%, white); }
+:root.v6[data-theme="studio-dark"]:not([data-family]) .btn.gilt { background: var(--needs, var(--gilt)); box-shadow: 0 1px 0 rgb(0 0 0 / .5); }
+:root.v6[data-theme="studio-dark"]:not([data-family]) .btn.gilt:hover:not(:disabled) { background: color-mix(in srgb, var(--needs, var(--gilt)) 86%, white); }
+:root.v6[data-theme="studio-dark"]:not([data-family]) .btn.danger-prime { background: var(--error); }
+:root.v6[data-theme="studio-dark"]:not([data-family]) .v6-l-go { background: var(--parch); box-shadow: 0 1px 0 rgb(0 0 0 / .5); }
+:root.v6[data-theme="studio-dark"]:not([data-family]) body:not(.aide-panel) #chat .c-box:focus-within {
+  border-color: color-mix(in srgb, var(--c-target) 34%, var(--v6-line-2)); box-shadow: var(--v6-shadow-lg); }
+:root.v6[data-theme="studio-dark"]:not([data-family]) .chat .turn .who-n::before { width: 9px; height: 9px; border-radius: 2px; margin: 0 2px; background: var(--who-c, var(--claude)); box-shadow: none; }
+/* Dark: a project without a picture keeps its colour as a low wash, not a glow. */
+:root.v6[data-theme="studio-dark"]:not([data-family]) .wp-hero .w-glyph::before { opacity: .32; }
+:root.v6[data-theme="studio-dark"]:not([data-family]) .wp-hero .w-glyph::after { opacity: .18; }
+:root.v6[data-theme="studio-dark"]:not([data-family]) .wp-hero .w-glyph b { opacity: .04; }
