@@ -1,7 +1,8 @@
 # A new design, and Skills
 
-**Try the new design.** Turn it on in **Setup → Appearance → Try the new design**. It works with the eight main themes; Imperial and Rebel look exactly as before. Everything you can do in Session Switcher is still where you'd look for it, and you can switch back at any time.
+**A new design.** Session Switcher has a new look: crisp corners, flat surfaces, quieter colour, and the sidebar beside your chats. It's on for the eight main themes; Imperial and Rebel look exactly as before. Everything you can do is still where you'd look for it. To go back to the classic look, turn off **Setup → Appearance → New design**.
 
+- **Dark** is now near-black and neutral, with off-white text, in the new design and the classic look alike. Colour is kept for what it means: who's working, what needs you, and what's open.
 - Your pages sit on one raised sheet over soft light in your theme's colours. The sidebar holds the search, your account and the alerts.
 - **The room reflects your work.** The light behind the sheet belongs to your assistants: Claude's brightens while a Claude chat works, Codex's, Gemini's and Cursor's too. A warm light rises over the room when a chat needs your OK, so you can tell from the corner of your eye.
 - Titles are in a serif (Source Serif 4), or in the heading font you picked. Home's headline puts its state word in italic, in that state's colour: in "Two chats *await* you", *await* is gold.

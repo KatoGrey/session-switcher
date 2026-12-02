@@ -1,4 +1,5 @@
-/* The new design, "v6" (Setup → Appearance → Try the new design), saved on this device and built in stages.
+/* The new design, "v6": on by default since 6.19.0, unless it was switched off on this device (Setup → Appearance →
+   New design saves 'false').
    It applies to the eight main themes only: html.v6 is set when the switch is on AND the theme is one of them
    (html.look-main, no data-family), so Imperial, Rebel and the other theme families never get it, whatever the
    switch says. It follows theme changes as they happen (theme.js's lookchange event).
@@ -6,7 +7,7 @@
    buttons that carry a title (the title comes back the moment the pointer leaves). */
 const V6 = (() => {
   const root = document.documentElement;
-  const on = () => store('design-v6') === 'true';
+  const on = () => store('design-v6') !== 'false';
   const eligible = () => root.classList.contains('look-main') && !root.dataset.family;
   const active = () => root.classList.contains('v6');
   function sync() {

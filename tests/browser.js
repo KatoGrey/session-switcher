@@ -111,9 +111,9 @@ async function launchOnce({ width = 1440, height = 900, mobile = false, scale = 
 
     await send('Runtime.enable'); await send('Page.enable');
     await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('tour-test')) localStorage.setItem('toured', '1'); if (!sessionStorage.getItem('tips-test')) { localStorage.setItem('tips', 'off'); localStorage.setItem('whats-new-seen', 'test'); } } catch (e) {}" });
-    // SS_TEST_V6=1: every page starts in the new design (Setup → Appearance → Try the new design), so the whole suite
-    // checks that nothing it does is hidden or blocked there. A test that switches it off keeps it off.
-    if (process.env.SS_TEST_V6) await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (localStorage.getItem('design-v6') === null) localStorage.setItem('design-v6', 'true'); } catch (e) {}" });
+    // The new design is the app's default. Suites run in the classic look unless SS_TEST_V6=1, which starts every page in
+    // the new design, so both looks stay covered. A test that switches the design keeps its choice.
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { if (localStorage.getItem('design-v6') === null) localStorage.setItem('design-v6', '${process.env.SS_TEST_V6 ? 'true' : 'false'}'); } catch (e) {}` });
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale || (mobile ? 2.6 : 1), mobile });
     // The same on every machine: some (GitHub's, Windows Server) have the system's "reduce motion" on,
     // which the app rightly follows, and then its animations couldn't be checked. A test that wants

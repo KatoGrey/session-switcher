@@ -130,7 +130,7 @@ module.exports = [{
     // AUDIT_LOOKS: looks to go round in, as Look.set takes them (a JSON list); the main look by default. The new layout
     // is only for the main themes, so another theme family goes round in its own layout.
     const looks = process.env.AUDIT_LOOKS ? JSON.parse(process.env.AUDIT_LOOKS) : [{}];
-    // AUDIT_V6=1: only the new design (Setup → Appearance → Try the new design), instead of the two layouts.
+    // AUDIT_V6=1: only the new design (the default; Setup → Appearance → New design), instead of the two layouts.
     const modes = process.env.AUDIT_V6 ? ['v6'] : [false, true];
     for (const look of looks) for (const next of modes) {
       if (next && look.theme && !/^studio|^(paper|midnight|sage|gold|garnet|crema)$/.test(look.theme)) continue;

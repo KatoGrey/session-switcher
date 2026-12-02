@@ -110,15 +110,18 @@ module.exports = [
     async run(t) {
       const b = await t.open({ width: 1440, height: 900 });
       await sleep(600);
-      // (As on a fresh install, also when every suite runs in the new design: SS_TEST_V6.)
-      if (process.env.SS_TEST_V6) { await b.eval(`localStorage.removeItem('design-v6'); V6.sync(); return 1`); await sleep(300); }
-      t.check('off until it’s switched on', await b.eval(`return !document.documentElement.classList.contains('v6') && !V6.on()`));
+      // A fresh install starts in the new design (the suites pin a look of their own; this clears it).
+      await b.eval(`localStorage.removeItem('design-v6'); V6.sync(); return 1`); await sleep(300);
+      t.check('on by default, on a fresh install', await b.eval(`return document.documentElement.classList.contains('v6') && V6.on()`));
 
-      // The switch, in Setup → Appearance, beside "Try the new layout".
+      // The switch, in Setup → Appearance: off goes back to the classic look at once and is kept; on brings it back.
       await b.eval(`openSetup('look'); return 1`); await sleep(700);
-      const flipped = await b.eval(`const c = document.querySelector('#setupBody input[data-design-v6]'); if (!c) return 'no switch'; c.click(); return c.checked`);
-      t.check('Appearance has “Try the new design”', flipped === true, flipped);
-      t.check('switching it on applies it at once', await b.eval(`return document.documentElement.classList.contains('v6')`));
+      const off = await b.eval(`const c = document.querySelector('#setupBody input[data-design-v6]'); if (!c) return 'no switch'; const was = c.checked, label = c.closest('label').textContent; c.click(); return { was, now: c.checked, label }`);
+      t.check('Appearance has “New design”, switched on', off && off.was === true && /New design/.test(off.label), off);
+      const classic = await b.eval(`return { v6: document.documentElement.classList.contains('v6'), saved: localStorage.getItem('design-v6') }`);
+      t.check('switching it off goes back to the classic look at once, and is remembered', off && off.now === false && !classic.v6 && classic.saved === 'false', { off, classic });
+      const on = await b.eval(`const c = document.querySelector('#setupBody input[data-design-v6]'); c.click(); return c.checked`);
+      t.check('switching it on applies it at once', on === true && await b.eval(`return document.documentElement.classList.contains('v6')`), on);
       await b.eval(`document.getElementById('setup').open && document.getElementById('setup').close(); return 1`); await sleep(300);
 
       // Only the eight main themes.
