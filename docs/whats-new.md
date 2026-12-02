@@ -2,12 +2,13 @@
 
 **A new design.** Session Switcher has a new look: crisp corners, flat surfaces, quieter colour, and the sidebar beside your chats. It's on for the eight main themes; Imperial and Rebel look exactly as before. Everything you can do is still where you'd look for it. To go back to the classic look, turn off **Setup → Appearance → New design**.
 
-- **Dark** is now near-black and neutral, with off-white text, in the new design and the classic look alike. Colour is kept for what it means: who's working, what needs you, and what's open.
+- **Dark** is now near-black and neutral, with off-white text and a cobalt accent, in the new design and the classic look alike. Colour is kept for what it means: who's working, what needs you, and what's open.
 - Your pages sit on one raised sheet over soft light in your theme's colours. The sidebar holds the search, your account and the alerts.
 - **The room reflects your work.** The light behind the sheet belongs to your assistants: Claude's brightens while a Claude chat works, Codex's, Gemini's and Cursor's too. A warm light rises over the room when a chat needs your OK, so you can tell from the corner of your eye. Dark keeps the room still: only a faint warm light when a chat needs you.
 - Titles are in a serif (Source Serif 4), or in the heading font you picked. Home's headline puts its state word in italic, in that state's colour: in "Two chats *await* you", *await* is gold.
 - **Home** opens with a box that asks what to work on next. Type, pick the project, the assistant and how it runs, and press Enter. Below it are one-click suggestions and a bar of the page's sections that stays in view. Pull requests, recent chats and your projects are all still there.
 - In a chat, the line beside each reply takes its assistant's colour, and light pours down it while one is replying. The light around the message box sweeps round once as you click into it.
+- In a long chat, the conversation map beside it is the scroll bar: drag it, click a mark or a point, or use the wheel over it. The browser's own scroll bar is hidden while it shows.
 - Going to another page, only the sheet moves, and the sidebar's highlight slides to where you went. A new theme opens out in a circle from the button you pressed. Dialogs, menus and Ctrl+K open with a spring.
 - The sidebar stays beside a chat; drag a chat in its **Active now** to put it in a new place. Focus mode (`Ctrl+\`) gives the conversation the whole window.
 - A project's page has its picture, or its colours, running to the edges. **Your work** shows its four counts as tiles you can press. Recent chats, Routines and every dialog use the same cards.
@@ -28,6 +29,9 @@
 
 ## Fixed
 
+- **Your work** shows your pull requests again: it asked GitHub for every list at once, which took too long and came back as an error (502).
+- **Review with Claude**, and with both, works from a Codex chat that hasn't had Claude in it yet.
+- **Skills** no longer refreshes over and over while chats are working, and Discover shows the newer lists from GitHub and skills.sh as soon as they arrive.
 - **Skills** no longer says a skill is installed twice, or refuses to add the same version again, when your user folder has a short (8.3) name somewhere in its path.
 - **Open Lite when the app starts** (Lite's Look menu) now works in the desktop app.
 - In the new layout on a smaller window, a chat no longer sits beside an empty column where the side panel would be.
