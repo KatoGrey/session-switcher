@@ -1138,3 +1138,13 @@
 :root.v6:not([data-family]) .wt::after { background: var(--parch); }
 :root.v6:not([data-family]) :is(.wk-filters, .wk-detail-tabs) button[aria-pressed="true"] { border-bottom-color: var(--parch); }
 :root.v6:not([data-family]) .wk-emblem { color: var(--ash-2); }
+/* In a reply, one frame per thing: a code block's code sits in its frame (no second box inside it), the folded steps'
+   summary is the group's own line, table headings are quiet type (colour is for state), and Latest is squared like
+   every other button. */
+:root.v6:not([data-family]) .chat .md .code { border-radius: var(--v6-r-lg); overflow: hidden; }
+:root.v6:not([data-family]) .chat .md .code > pre { border: 0; border-top: 1px solid var(--v6-line-2); border-radius: 0; box-shadow: none; }
+:root.v6:not([data-family]) .chat .tools .tg-sum { border-color: transparent; background: transparent; box-shadow: none; }
+:root.v6:not([data-family]) .chat .tools.folded .tg-sum { margin-bottom: 0; }
+:root.v6:not([data-family]) .chat .tools .tg-sum:hover { background: var(--v6-hover); }
+:root.v6:not([data-family]) :is(.tbl, .rd-tools) th { color: var(--ash-2); }
+:root.v6:not([data-family]) .c-jump { border-radius: var(--v6-r-lg); }
