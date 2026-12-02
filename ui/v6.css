@@ -55,7 +55,7 @@
 }
 
 /* Each main theme's own light behind everything, so the eight feel like eight, not one in eight colours. */
-:root.v6:not([data-family])[data-theme="studio-dark"] { --v6-glow-a: rgb(226 137 106 / .11); --v6-glow-b: rgb(124 172 248 / .09); --v6-glow-c: rgb(215 116 168 / .06); --v6-glow-d: rgb(230 232 235 / .04); }
+:root.v6:not([data-family])[data-theme="studio-dark"] { --v6-glow-a: rgb(226 137 106 / .11); --v6-glow-b: rgb(124 172 248 / .09); --v6-glow-c: rgb(90 125 255 / .06); --v6-glow-d: rgb(230 232 235 / .04); }
 :root.v6:not([data-family])[data-theme="midnight"] { --v6-glow-a: rgb(236 155 208 / .13); --v6-glow-b: rgb(138 180 248 / .12); --v6-glow-c: rgb(110 124 255 / .08); --v6-glow-d: rgb(232 148 111 / .06); }
 :root.v6:not([data-family])[data-theme="sage"] { --v6-glow-a: rgb(159 199 165 / .10); --v6-glow-b: rgb(224 160 204 / .10); --v6-glow-c: rgb(229 156 116 / .08); --v6-glow-d: rgb(142 188 179 / .07); }
 :root.v6:not([data-family])[data-theme="gold"] { --v6-glow-a: rgb(231 214 166 / .10); --v6-glow-b: rgb(253 174 80 / .08); --v6-glow-c: rgb(239 234 224 / .04); --v6-glow-d: rgb(224 127 98 / .06); }
