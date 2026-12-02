@@ -1031,3 +1031,10 @@
 :root.v6:not([data-family]) .toast-act:hover { background: var(--vellum-3); border-color: var(--v6-line-3); color: var(--parch); }
 :root.v6:not([data-family]) .toast[data-tone="error"] { box-shadow: inset 3px 0 0 var(--ember), inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 22px 50px -16px rgb(0 0 0 / .75); }
 :root.v6:not([data-family]) .toast-x { background: var(--v6-sheet); border-color: var(--v6-line-2); }
+/* The account popover (from your account in the sidebar): the sheet material, headings in sentence case. */
+:root.v6:not([data-family]) .acctpop { border: 0; border-radius: 14px; background: var(--v6-sheet); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 24px 60px -20px rgb(0 0 0 / .7), 0 8px 20px -10px rgb(0 0 0 / .45); }
+:root.v6:not([data-family])[data-mode="light"] .acctpop { box-shadow: 0 0 0 1px var(--v6-line-2), 0 24px 60px -20px rgb(40 30 20 / .3); }
+:root.v6:not([data-family]) .ap-h { font: 650 12px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash-2); }
+:root.v6:not([data-family]) .ap-row { border-radius: 10px; }
+:root.v6:not([data-family]) .ap-bar small { font: 600 11.5px/1 var(--f-ui); letter-spacing: 0; text-transform: none; }
+:root.v6:not([data-family]) .ap-bar small::first-letter { text-transform: uppercase; }
