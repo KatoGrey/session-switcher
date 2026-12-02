@@ -9,7 +9,11 @@
 /* ── Tokens ─────────────────────────────────────────────────────────────────────────────────────────────── */
 :root.v6:not([data-family]) {
   --v6-t-meta: 12px; --v6-t-small: 13px; --v6-t-body: 14px; --v6-t-title: 15px; --v6-t-h3: 17px; --v6-t-h2: 22px; --v6-t-h1: 30px;
-  --v6-r-xs: 6px; --v6-r: 8px; --v6-r-lg: 12px; --v6-r-xl: 16px;
+  /* Corners: crisp, not soft. Tags and checkboxes, then buttons, fields and chips, then cards, menus and toasts, then
+     the sheet and dialogs. Round only where a thing is round (orbs, dots, radio buttons, switches). */
+  --v6-r-xs: 3px; --v6-r: 4px; --v6-r-lg: 6px; --v6-r-xl: 8px; --v6-r-pill: 4px;
+  /* The classic Studio parts not restyled here follow the same scale. */
+  --st-r-xs: 3px; --st-r: 4px; --st-r-lg: 6px; --st-r-xl: 8px; --r-card: 6px; --radius: 4px;
   --v6-dur-xs: 90ms; --v6-dur-s: 160ms; --v6-dur-m: 240ms; --v6-dur-l: 420ms;
   --v6-ease-out: cubic-bezier(.16, 1, .3, 1);
   --v6-ease-in: cubic-bezier(.55, 0, .75, .25);
@@ -21,7 +25,10 @@
   /* Lines and states drawn in the theme's own ink, so they work on every surface in light and dark. */
   --v6-line: rgb(var(--c-ede6d9) / .075); --v6-line-2: rgb(var(--c-ede6d9) / .11); --v6-line-3: rgb(var(--c-ede6d9) / .17);
   --v6-hover: rgb(var(--c-ede6d9) / .045); --v6-press: rgb(var(--c-ede6d9) / .075);
-  --v6-edge-hi: rgb(255 255 255 / .13); --v6-sheen: rgb(255 255 255 / .06);
+  --v6-edge-hi: rgb(255 255 255 / .07); --v6-sheen: rgb(255 255 255 / .04);
+  /* A surface's top, a touch lighter than its foot (a hint of light, not a gloss). Dark sets these flat. */
+  --v6-lift: color-mix(in srgb, var(--vellum) 97%, white 3%); --v6-lift-2: color-mix(in srgb, var(--vellum-2) 96%, white 4%);
+  --v6-lift-3: color-mix(in srgb, var(--vellum-3) 95%, white 5%); --v6-lift-sheet: color-mix(in srgb, var(--v6-sheet) 98%, white 2%);
   --v6-spot: rgb(255 255 255 / .05); --v6-spot-edge: rgb(255 255 255 / .26);
   --v6-shadow: 0 1px 2px rgb(0 0 0 / .22), 0 12px 32px -16px rgb(0 0 0 / .6);
   --v6-shadow-lg: 0 2px 8px rgb(0 0 0 / .3), 0 30px 80px -30px rgb(0 0 0 / .8);
@@ -65,11 +72,11 @@
 /* ── Buttons: real material, a lit top edge, a press you can feel ─────────────────────────────────────────── */
 :root.v6:not([data-family]) .btn {
   border-radius: var(--v6-r); border: 1px solid var(--v6-line-2);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 88%, white 12%), var(--vellum-2));
+  background: linear-gradient(180deg, var(--v6-lift-2), var(--vellum-2));
   box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .2);
   transition: background-color var(--v6-dur-s), border-color var(--v6-dur-s), color var(--v6-dur-s), box-shadow var(--v6-dur-s), transform var(--v6-dur-xs) var(--v6-ease-out);
 }
-:root.v6:not([data-family]) .btn:hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-3) 86%, white 14%), var(--vellum-3)); border-color: var(--v6-line-3); }
+:root.v6:not([data-family]) .btn:hover:not(:disabled) { background: linear-gradient(180deg, var(--v6-lift-3), var(--vellum-3)); border-color: var(--v6-line-3); }
 :root.v6:not([data-family]) .btn:active:not(:disabled) { transform: scale(.965) translateY(.5px); }
 :root.v6:not([data-family]) .btn.quiet { background: transparent; border-color: transparent; box-shadow: none; }
 :root.v6:not([data-family]) .btn.quiet:hover:not(:disabled) { background: var(--v6-hover); border-color: transparent; }
@@ -94,7 +101,7 @@
 :root.v6:not([data-family]) :is(#page, #chat, dialog):focus-visible { outline: none; }
 
 /* ── Keys and scroll bars ───────────────────────────────────────────────────────────────────────────────── */
-:root.v6:not([data-family]) kbd { border: 1px solid var(--v6-line-2); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-weight: 600; }
+:root.v6:not([data-family]) kbd { border: 1px solid var(--v6-line-2); border-bottom-width: 2px; border-radius: var(--v6-r-xs); padding: 0 5px; font-weight: 600; }
 :root.v6:not([data-family]) * { scrollbar-width: thin; scrollbar-color: var(--v6-line-3) transparent; }
 
 /* ── The lit edge and glow that follow the pointer: for anything marked data-spot ───────────────────────── */
@@ -104,7 +111,7 @@
 :root.v6:not([data-family]) [data-spot]:hover::after { opacity: 1; }
 
 /* ── Tooltips (ui/v6.js): styled, quick once one has shown ──────────────────────────────────────────────── */
-.v6-tip { position: fixed; z-index: 2147483000; left: 0; top: 0; max-width: 320px; padding: 5px 9px; border-radius: 7px; background: var(--parch); color: var(--abyss); font: 560 12px/1.35 var(--f-ui, Inter, system-ui, sans-serif);
+.v6-tip { position: fixed; z-index: 2147483000; left: 0; top: 0; max-width: 320px; padding: 5px 9px; border-radius: var(--v6-r); background: var(--parch); color: var(--abyss); font: 560 12px/1.35 var(--f-ui, Inter, system-ui, sans-serif);
   pointer-events: none; box-shadow: 0 6px 20px -6px rgb(0 0 0 / .6); opacity: 0; transform: translateY(-3px) scale(.96); transition: opacity .12s, transform .28s var(--v6-spring, ease-out); }
 .v6-tip.on { opacity: 1; transform: none; }
 :root:not(.v6) .v6-tip { display: none; }
@@ -155,14 +162,14 @@
   :root.v6:not([data-family]) #seek { top: 96px; left: 12px; width: calc(var(--nav-w) - 24px); height: 34px; border-radius: var(--v6-r); background: var(--v6-hover); border: 1px solid var(--v6-line); box-shadow: none; }
   :root.v6:not([data-family]) #seek:hover { background: var(--v6-press); border-color: var(--v6-line-2); }
   :root.v6:not([data-family]) #usechip { left: 12px; bottom: 50px; width: calc(var(--nav-w) - 24px); height: 52px; padding: 0 12px 0 8px; gap: 10px; border: 1px solid var(--v6-line-2); border-radius: var(--v6-r-lg);
-    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 92%, white 8%), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), var(--v6-shadow); }
+    background: linear-gradient(180deg, var(--v6-lift), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), var(--v6-shadow); }
   :root.v6:not([data-family]) #usechip:hover { border-color: var(--v6-line-3); }
   :root.v6:not([data-family]) #usechip { display: flex; align-items: center; max-width: none; }
   :root.v6:not([data-family]) #usechip .ac-ring { display: grid; flex: none; }
   :root.v6:not([data-family]) #usechip :is(.ac-sep, .ac-win) { display: none; }
   :root.v6:not([data-family]) #usechip .ac-who small { font-size: 11.5px; }
   :root.v6:not([data-family]) #updPill { left: 12px; bottom: 110px; width: calc(var(--nav-w) - 24px); justify-content: center; }
-  :root.v6:not([data-family]) #pulse { bottom: 10px; left: calc(var(--nav-w) - 108px); height: 28px; padding: 0 9px; gap: 6px; font-size: 12px; border-radius: 999px; border: 1px solid var(--v6-line); background: var(--v6-hover); box-shadow: none; }
+  :root.v6:not([data-family]) #pulse { bottom: 10px; left: calc(var(--nav-w) - 108px); height: 28px; padding: 0 9px; gap: 6px; font-size: 12px; border-radius: var(--v6-r-pill); border: 1px solid var(--v6-line); background: var(--v6-hover); box-shadow: none; }
   :root.v6:not([data-family]) #pulse :is(.p-label, .sep) { display: none; }
   :root.v6:not([data-family]) #setupBtn { bottom: 9px; left: calc(var(--nav-w) - 44px); width: 30px; height: 30px; border-radius: var(--v6-r); }
   :root.v6:not([data-family]) #setupBtn:hover { background: var(--v6-hover); }
@@ -182,13 +189,13 @@
   :root.v6:not([data-family]) .nav .glyph { color: var(--ash); }
   :root.v6:not([data-family]) .nav .count { font: 500 12px/1 var(--f-ui); color: var(--ash-2); background: none; }
   :root.v6:not([data-family]) .nav .nav-h { font: 650 12px/1.2 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash-2); }
-  :root.v6:not([data-family]) .nav .ni-crest { border-radius: 7px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14), inset 0 -6px 10px -6px rgb(0 0 0 / .45), 0 2px 6px -2px rgb(0 0 0 / .5); }
+  :root.v6:not([data-family]) .nav .ni-crest { border-radius: var(--v6-r); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14), inset 0 -6px 10px -6px rgb(0 0 0 / .45), 0 2px 6px -2px rgb(0 0 0 / .5); }
   :root.v6:not([data-family]) .nav .nav-foot { display: none; }
 
   /* ── The sheet: pages and the chat sit on it ── */
-  :root.v6:not([data-family]) .page { height: calc(calc(100vh / var(--look-ui, 1)) - 16px); margin: 8px 8px 8px 0; overflow: auto; overscroll-behavior: contain; border-radius: 14px; background: var(--v6-sheet);
+  :root.v6:not([data-family]) .page { height: calc(calc(100vh / var(--look-ui, 1)) - 16px); margin: 8px 8px 8px 0; overflow: auto; overscroll-behavior: contain; border-radius: var(--v6-r-xl); background: var(--v6-sheet);
     box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg); position: relative; z-index: 1; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo) .chat { top: 8px; right: 8px; bottom: 8px; border-radius: 14px; overflow: hidden; background: var(--v6-sheet);
+  :root.v6:not([data-family]) body:not(.pane):not(.solo) .chat { top: 8px; right: 8px; bottom: 8px; border-radius: var(--v6-r-xl); overflow: hidden; background: var(--v6-sheet);
     box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg); }
   :root.v6:not([data-family]) .drawer { top: 16px; right: 16px; bottom: 16px; border-radius: var(--v6-r-xl); }
   :root.v6:not([data-family]) .hub-jump { background: color-mix(in srgb, var(--v6-sheet) 88%, transparent); }
@@ -250,7 +257,7 @@
   /* ── The box to start the next thing ── */
   :root.v6:not([data-family]) .v6-launch { margin: 18px 0 30px; animation: v6-rise .55s var(--v6-ease-out) .04s both; }
   :root.v6:not([data-family]) .v6-l-box { position: relative; border-radius: var(--v6-r-xl); padding: 14px 12px 10px 18px;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 92%, white 8%), var(--vellum) 64px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg);
+    background: linear-gradient(180deg, var(--v6-lift), var(--vellum) 64px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg);
     transition: box-shadow var(--v6-dur-m); }
   :root.v6:not([data-family])[data-mode="light"] .v6-l-box { background: var(--vellum); }
   :root.v6:not([data-family]) .v6-l-box::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0; transition: opacity var(--v6-dur-m);
@@ -265,20 +272,20 @@
   :root.v6:not([data-family]) .v6-l-grow { flex: 1; }
   :root.v6:not([data-family]) .v6-l-hint { font-size: 12px; color: var(--ash-2); margin-right: 4px; white-space: nowrap; }
   :root.v6:not([data-family]) .v6-l-chip, :root.v6:not([data-family]) .v6-l-who select {
-    display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--v6-line-2); color: var(--parch-2); font: 560 12.5px/1 var(--f-ui); cursor: pointer;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 90%, white 10%), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .18);
+    display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: var(--v6-r-pill); border: 1px solid var(--v6-line-2); color: var(--parch-2); font: 560 12.5px/1 var(--f-ui); cursor: pointer;
+    background: linear-gradient(180deg, var(--v6-lift-2), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .18);
     transition: border-color var(--v6-dur-s), background-color var(--v6-dur-s), transform var(--v6-dur-xs) var(--v6-ease-out); }
   :root.v6:not([data-family]) .v6-l-chip:hover, :root.v6:not([data-family]) .v6-l-who select:hover { border-color: var(--v6-line-3); }
   :root.v6:not([data-family]) .v6-l-chip:active { transform: scale(.965); }
   :root.v6:not([data-family]) .v6-l-chip i { font-style: normal; color: var(--ash-2); font-size: 10px; }
-  :root.v6:not([data-family]) .v6-l-crest { width: 16px; height: 16px; border-radius: 5px; }
+  :root.v6:not([data-family]) .v6-l-crest { width: 16px; height: 16px; border-radius: var(--v6-r-xs); }
   :root.v6:not([data-family]) .v6-l-who { display: contents; }
   :root.v6:not([data-family]) .v6-l-who .who-f { display: inline-flex; font-size: 0; }
   :root.v6:not([data-family]) .v6-l-who select { appearance: none; -webkit-appearance: none; padding-right: 26px; max-width: 270px; text-overflow: ellipsis;
-    background-image: linear-gradient(45deg, transparent 50%, var(--ash-2) 50%), linear-gradient(135deg, var(--ash-2) 50%, transparent 50%), linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 90%, white 10%), var(--vellum-2));
+    background-image: linear-gradient(45deg, transparent 50%, var(--ash-2) 50%), linear-gradient(135deg, var(--ash-2) 50%, transparent 50%), linear-gradient(180deg, var(--v6-lift-2), var(--vellum-2));
     background-position: calc(100% - 14px) 13px, calc(100% - 10px) 13px, 0 0; background-size: 4px 4px, 4px 4px, 100% 100%; background-repeat: no-repeat; }
   :root.v6:not([data-family])[data-mode="light"] :is(.v6-l-chip, .v6-l-who select) { background-color: #fff; }
-  :root.v6:not([data-family]) .v6-l-go { position: relative; width: 36px; height: 36px; flex: none; border: 0; border-radius: 11px; display: grid; place-items: center; cursor: pointer; color: var(--abyss);
+  :root.v6:not([data-family]) .v6-l-go { position: relative; width: 36px; height: 36px; flex: none; border: 0; border-radius: var(--v6-r-lg); display: grid; place-items: center; cursor: pointer; color: var(--abyss);
     background: linear-gradient(180deg, color-mix(in srgb, var(--parch) 96%, white), color-mix(in srgb, var(--parch) 82%, var(--abyss))); box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 6px 18px -6px color-mix(in srgb, var(--parch) 55%, transparent);
     transition: transform var(--v6-dur-xs) var(--v6-ease-out); }
   :root.v6:not([data-family]) .v6-l-go:active { transform: scale(.93); }
@@ -287,25 +294,25 @@
   :root.v6:not([data-family]) .v6-l-go.busy .go { opacity: 0; transform: translateY(-6px) scale(.6); }
   :root.v6:not([data-family]) .v6-l-go.busy .wait { opacity: 1; transform: none; animation: v6-spin .9s linear infinite; }
   :root.v6:not([data-family]) .v6-l-sugg { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  :root.v6:not([data-family]) .v6-l-s { display: inline-flex; align-items: center; gap: 8px; height: 32px; max-width: 360px; padding: 0 12px 0 6px; border-radius: 999px; border: 1px solid var(--v6-line-2); background: transparent; color: var(--parch-2);
+  :root.v6:not([data-family]) .v6-l-s { display: inline-flex; align-items: center; gap: 8px; height: 32px; max-width: 360px; padding: 0 12px 0 6px; border-radius: var(--v6-r-pill); border: 1px solid var(--v6-line-2); background: transparent; color: var(--parch-2);
     font: 560 12.5px/1 var(--f-ui); cursor: pointer; transition: background-color var(--v6-dur-s), border-color var(--v6-dur-s), transform var(--v6-dur-xs) var(--v6-ease-out); animation: v6-rise .5s var(--v6-ease-out) both; }
   :root.v6:not([data-family]) .v6-l-s:nth-child(2) { animation-delay: .05s; } :root.v6:not([data-family]) .v6-l-s:nth-child(3) { animation-delay: .1s; }
   :root.v6:not([data-family]) .v6-l-s:nth-child(4) { animation-delay: .15s; } :root.v6:not([data-family]) .v6-l-s:nth-child(5) { animation-delay: .2s; }
   :root.v6:not([data-family]) .v6-l-s:hover { background: var(--v6-hover); border-color: var(--v6-line-3); }
   :root.v6:not([data-family]) .v6-l-s:active { transform: scale(.965); }
-  :root.v6:not([data-family]) .v6-l-s .ti { width: 22px; height: 22px; border-radius: 999px; display: grid; place-items: center; flex: none; font-size: 11px; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
+  :root.v6:not([data-family]) .v6-l-s .ti { width: 22px; height: 22px; border-radius: var(--v6-r-pill); display: grid; place-items: center; flex: none; font-size: 11px; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
   :root.v6:not([data-family]) .v6-l-s .tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* ── Section heads: sentence case, a quiet count ── */
   :root.v6:not([data-family]) .sec-h { border: 0; margin: 8px 2px 10px; padding: 0; }
   :root.v6:not([data-family]) .sec-h .eyebrow { display: none; }
   :root.v6:not([data-family]) .sec-h h2, :root.v6:not([data-family]) .sec-h .sec-fold { font: 650 14px/1.3 var(--f-ui); letter-spacing: -.005em; color: var(--parch-2); }
-  :root.v6:not([data-family]) .sec-h .sec-n { font: 600 11px/1 var(--f-ui); color: var(--ash-2); background: var(--v6-hover); border-radius: 999px; padding: 3px 7px; min-width: 0; }
+  :root.v6:not([data-family]) .sec-h .sec-n { font: 600 11px/1 var(--f-ui); color: var(--ash-2); background: var(--v6-hover); border-radius: var(--v6-r-pill); padding: 3px 7px; min-width: 0; }
   :root.v6:not([data-family]) .sec-h .sf-c { color: var(--ash-2); transition: transform var(--v6-dur-m) var(--v6-spring); }
 
   /* ── Cards: a lit edge, the pointer's glow, warm light on what needs you, a sweep under what's working ── */
   :root.v6:not([data-family]) :is(.omen, .dial-card) { position: relative; border-radius: var(--v6-r-lg); border: 0;
-    background: radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), var(--v6-spot), transparent 45%), linear-gradient(180deg, color-mix(in srgb, var(--vellum) 94%, white 6%) 0, var(--vellum) 72px);
+    background: radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), var(--v6-spot), transparent 45%), linear-gradient(180deg, var(--v6-lift) 0, var(--vellum) 72px);
     box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 1px 2px rgb(0 0 0 / .22), 0 12px 32px -16px rgb(0 0 0 / .6);
     transition: box-shadow var(--v6-dur-m), transform var(--v6-dur-m) var(--v6-spring); }
   :root.v6:not([data-family])[data-mode="light"] :is(.omen, .dial-card) { background: radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), var(--v6-spot), transparent 45%), var(--vellum); box-shadow: 0 0 0 1px var(--v6-line-2), 0 1px 2px rgb(0 0 0 / .06), 0 12px 32px -18px rgb(0 0 0 / .22); }
@@ -342,22 +349,22 @@
   :root.v6:not([data-family]) .chat .c-backm { grid-area: back; }
   :root.v6:not([data-family]) .chat .c-titles { grid-area: titles; min-width: 0; display: flex; align-items: center; gap: 10px; }
   :root.v6:not([data-family]) .chat .c-crest { width: 22px; height: 22px; flex: none; }
-  :root.v6:not([data-family]) .chat .c-crest .crest { --s: 22px !important; border-radius: 7px; }
+  :root.v6:not([data-family]) .chat .c-crest .crest { --s: 22px !important; border-radius: var(--v6-r); }
   :root.v6:not([data-family]) .chat .c-tt { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   :root.v6:not([data-family]) .chat .c-folder { display: inline-flex; align-items: baseline; gap: 6px; margin: 0; flex: none; font: 520 13px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash); }
   :root.v6:not([data-family]) .chat .c-folder::after { content: '/'; color: var(--v6-line-3); margin-left: 2px; }
-  :root.v6:not([data-family]) .chat .c-return { border: 0; background: none; padding: 0 2px; color: var(--ash-2); cursor: pointer; border-radius: 6px; }
+  :root.v6:not([data-family]) .chat .c-return { border: 0; background: none; padding: 0 2px; color: var(--ash-2); cursor: pointer; border-radius: var(--v6-r-xs); }
   :root.v6:not([data-family]) .chat .c-return:hover { color: var(--parch); background: var(--v6-hover); }
   :root.v6:not([data-family]) .chat .c-return [data-return-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   :root.v6:not([data-family]) .chat .c-return-sep { display: none; }
   :root.v6:not([data-family]) .chat .c-folder-b { font: inherit; letter-spacing: 0; text-transform: none; color: var(--ash); }
   :root.v6:not([data-family]) .chat .c-title { margin: 0; font: 660 16px/1.3 var(--f-ui); letter-spacing: -.012em; color: var(--parch); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   :root.v6:not([data-family]) .chat .c-meta { grid-area: meta; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 0 32px; }
-  :root.v6:not([data-family]) .chat :is(.c-acct, .c-mode, .c-state) { height: 26px; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--v6-line-2); font: 560 12px/1 var(--f-ui); color: var(--parch-2);
-    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 90%, white 10%), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+  :root.v6:not([data-family]) .chat :is(.c-acct, .c-mode, .c-state) { height: 26px; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; border-radius: var(--v6-r-pill); border: 1px solid var(--v6-line-2); font: 560 12px/1 var(--f-ui); color: var(--parch-2);
+    background: linear-gradient(180deg, var(--v6-lift-2), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
   :root.v6:not([data-family]) .chat .c-state:empty { display: none; }
   :root.v6:not([data-family]) .chat .c-mode { appearance: none; -webkit-appearance: none; padding-right: 26px; cursor: pointer;
-    background-image: linear-gradient(45deg, transparent 50%, var(--ash-2) 50%), linear-gradient(135deg, var(--ash-2) 50%, transparent 50%), linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 90%, white 10%), var(--vellum-2));
+    background-image: linear-gradient(45deg, transparent 50%, var(--ash-2) 50%), linear-gradient(135deg, var(--ash-2) 50%, transparent 50%), linear-gradient(180deg, var(--v6-lift-2), var(--vellum-2));
     background-position: calc(100% - 14px) 11px, calc(100% - 10px) 11px, 0 0; background-size: 4px 4px, 4px 4px, 100% 100%; background-repeat: no-repeat; }
   :root.v6:not([data-family])[data-mode="light"] .chat :is(.c-acct, .c-mode, .c-state) { background-color: #fff; }
   :root.v6:not([data-family]) .chat .c-icons { grid-area: icons; display: flex; align-items: center; gap: 2px; }
@@ -367,8 +374,8 @@
 
   /* ── The conversation ── */
   :root.v6:not([data-family]) .chat .c-scroll { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 16px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 16px, #000 calc(100% - 22px), transparent); }
-  :root.v6:not([data-family]) .chat .umsg .ububble { border: 0; border-radius: 18px 18px 6px 18px;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 93%, white 7%), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); }
+  :root.v6:not([data-family]) .chat .umsg .ububble { border: 0; border-radius: var(--v6-r-xl) var(--v6-r-xl) var(--v6-r-xs) var(--v6-r-xl);
+    background: linear-gradient(180deg, var(--v6-lift-2), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); }
   :root.v6:not([data-family])[data-mode="light"] .chat .umsg .ububble { background: linear-gradient(180deg, #fff, var(--vellum-3)); }
   :root.v6:not([data-family]) .chat .umsg { animation: v6-rise .4s var(--v6-spring) both; }
   :root.v6:not([data-family]) .chat .turn .who { display: flex; align-items: center; gap: 8px; }
@@ -385,14 +392,14 @@
   :root.v6:not([data-family]) .chat .tool, :root.v6:not([data-family]) .chat .tools .tg-sum { border-radius: var(--v6-r-lg); border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
   :root.v6:not([data-family]) .chat .tool .t-name { font-weight: 620; }
   :root.v6:not([data-family]) .chat .tool .t-st.ok { color: var(--ok, var(--cursor)); }
-  :root.v6:not([data-family]) .chat .md :not(pre) > code { padding: 1px 6px; border-radius: 6px; border: 1px solid var(--v6-line-2); background: var(--v6-hover); }
+  :root.v6:not([data-family]) .chat .md :not(pre) > code { padding: 1px 6px; border-radius: var(--v6-r-xs); border: 1px solid var(--v6-line-2); background: var(--v6-hover); }
   :root.v6:not([data-family]) .chat .md pre { border-radius: var(--v6-r-lg); border: 1px solid var(--v6-line-2); background: rgb(var(--c-050406)); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
   :root.v6:not([data-family]) .chat .turn-act { gap: 2px; }
   :root.v6:not([data-family]) .chat .turn-act .btn { border-radius: var(--v6-r); }
 
   /* ── The message box ── */
   :root.v6:not([data-family]) .chat .c-box { position: relative; border-radius: var(--v6-r-xl); border: 0;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 92%, white 8%), var(--vellum) 60px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg);
+    background: linear-gradient(180deg, var(--v6-lift), var(--vellum) 60px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg);
     transition: box-shadow var(--v6-dur-m); }
   :root.v6:not([data-family])[data-mode="light"] .chat .c-box { background: var(--vellum); }
   :root.v6:not([data-family]) .chat .c-box::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0; transition: opacity var(--v6-dur-m);
@@ -400,8 +407,8 @@
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: v6-orbit 5s linear infinite; }
   :root.v6:not([data-family]) .chat .c-box:focus-within::before { opacity: 1; }
   :root.v6:not([data-family]) .chat .c-box:focus-within { box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-3), 0 0 0 5px color-mix(in srgb, var(--focus) 10%, transparent), var(--v6-shadow-lg); }
-  :root.v6:not([data-family]) .chat .crew { border-radius: 999px; border: 1px solid var(--v6-line-2); background: linear-gradient(180deg, color-mix(in srgb, var(--vellum-2) 90%, white 10%), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
-  :root.v6:not([data-family]) .chat .c-go.prime { border-radius: 11px; min-width: 36px; }
+  :root.v6:not([data-family]) .chat .crew { border-radius: var(--v6-r-pill); border: 1px solid var(--v6-line-2); background: linear-gradient(180deg, var(--v6-lift-2), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+  :root.v6:not([data-family]) .chat .c-go.prime { border-radius: var(--v6-r-lg); min-width: 36px; }
   :root.v6:not([data-family]) .chat .c-hint { color: var(--ash-2); }
 
   /* ── The side panel ── */
@@ -417,7 +424,7 @@
    and fades into it; the title is set large; what's working is a row of live chips; tabs and filters are pills; each
    chat is a calm row whose Open button waits until you point at it. Same elements, same actions. */
 @media (min-width:981px) {
-  :root.v6:not([data-family]) .wp-hero { margin: -14px calc(-1 * var(--pad, 24px)) 0; height: 212px; border: 0; border-radius: 14px 14px 0 0; box-shadow: none; overflow: hidden; animation: v6-rise .5s var(--v6-ease-out) both; }
+  :root.v6:not([data-family]) .wp-hero { margin: -14px calc(-1 * var(--pad, 24px)) 0; height: 212px; border: 0; border-radius: var(--v6-r-xl) var(--v6-r-xl) 0 0; box-shadow: none; overflow: hidden; animation: v6-rise .5s var(--v6-ease-out) both; }
   :root.v6:not([data-family]) .wp-hero .wp-shade { background: linear-gradient(180deg, transparent 15%, color-mix(in srgb, var(--v6-sheet) 55%, transparent) 55%, var(--v6-sheet)); }
   :root.v6:not([data-family]) .wp-hero .wp-art { transform-origin: 60% 40%; animation: v6-kb 34s ease-in-out infinite alternate; }
   /* No picture: the monogram's colour field glows softly behind the title instead of leaving a blank band. */
@@ -435,20 +442,20 @@
   :root.v6:not([data-family]) .wp-tools .btn { border-radius: var(--v6-r); }
   /* What's working, as live chips */
   :root.v6:not([data-family]) .wp-now { margin: 14px 0 6px; }
-  :root.v6:not([data-family]) .wp-now .wn-chat { border-radius: 999px; border: 1px solid var(--v6-line-2); background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 92%, white 8%), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), var(--v6-shadow);
+  :root.v6:not([data-family]) .wp-now .wn-chat { border-radius: var(--v6-r-pill); border: 1px solid var(--v6-line-2); background: linear-gradient(180deg, var(--v6-lift), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), var(--v6-shadow);
     transition: transform var(--v6-dur-m) var(--v6-spring), border-color var(--v6-dur-s); }
   :root.v6:not([data-family]) .wp-now .wn-chat:hover { transform: translateY(-1px); border-color: var(--v6-line-3); }
   /* Tabs and actions */
   :root.v6:not([data-family]) .wp-bar { border-bottom: 1px solid var(--v6-line); margin-top: 10px; }
   :root.v6:not([data-family]) .wtabs button { font: 600 14px/1 var(--f-ui); color: var(--ash); letter-spacing: -.005em; transition: color var(--v6-dur-s); }
   :root.v6:not([data-family]) .wtabs button[aria-selected="true"], :root.v6:not([data-family]) .wtabs button.on { color: var(--parch); }
-  :root.v6:not([data-family]) .wtabs .count { font: 600 11px var(--f-ui); color: var(--ash-2); background: var(--v6-hover); border-radius: 999px; padding: 2px 6px; }
+  :root.v6:not([data-family]) .wtabs .count { font: 600 11px var(--f-ui); color: var(--ash-2); background: var(--v6-hover); border-radius: var(--v6-r-pill); padding: 2px 6px; }
   :root.v6:not([data-family]) .wp-act .wp-newl { color: var(--ash-2); font-size: 12.5px; }
   /* Filters and rows */
-  :root.v6:not([data-family]) .wp-body .provseg { border-radius: 10px; padding: 3px; border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: none; }
-  :root.v6:not([data-family]) .wp-body .provseg button { border-radius: 7px; font: 600 12.5px var(--f-ui); }
+  :root.v6:not([data-family]) .wp-body .provseg { border-radius: var(--v6-r-lg); padding: 3px; border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: none; }
+  :root.v6:not([data-family]) .wp-body .provseg button { border-radius: var(--v6-r); font: 600 12.5px var(--f-ui); }
   :root.v6:not([data-family]) .wp-body .provseg button.on, :root.v6:not([data-family]) .wp-body .provseg button[aria-pressed="true"] { background: var(--vellum-3); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .25); }
-  :root.v6:not([data-family]) .wp-body .rows { border-radius: var(--v6-r-lg); background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 94%, white 6%), var(--vellum) 72px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); overflow: hidden; animation: v6-rise .5s var(--v6-ease-out) .06s both; }
+  :root.v6:not([data-family]) .wp-body .rows { border-radius: var(--v6-r-lg); background: linear-gradient(180deg, var(--v6-lift), var(--vellum) 72px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); overflow: hidden; animation: v6-rise .5s var(--v6-ease-out) .06s both; }
   :root.v6:not([data-family])[data-mode="light"] .wp-body .rows { background: var(--vellum); }
   :root.v6:not([data-family]) .wp-body .row { border: 0; border-top: 1px solid var(--v6-line); border-radius: 0; padding: 12px 16px; transition: background-color var(--v6-dur-s); }
   :root.v6:not([data-family]) .wp-body .row:first-child { border-top: 0; }
@@ -471,16 +478,16 @@
 :root.v6:not([data-family]) .wk-header-actions .btn { border-radius: var(--v6-r); }
 /* Connections as pills */
 :root.v6:not([data-family]) .wk-identities { gap: 8px; font-size: 12.5px; margin-bottom: 14px; }
-:root.v6:not([data-family]) .wk-identity { padding: 5px 11px 5px 9px; border-radius: 999px; border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+:root.v6:not([data-family]) .wk-identity { padding: 5px 11px 5px 9px; border-radius: var(--v6-r-pill); border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
 :root.v6:not([data-family]) .wk-identity i { width: 7px; height: 7px; }
 :root.v6:not([data-family]) .wk-identity i.connected { box-shadow: 0 0 0 3px color-mix(in srgb, var(--wk-green) 22%, transparent); }
 :root.v6:not([data-family]) .wk-manage { font-size: 12.5px; margin-left: 4px; transition: color var(--v6-dur-s); }
 /* Run-with defaults on one card */
-:root.v6:not([data-family]) .wk-runwith { margin: 0 0 18px; padding: 10px 14px; gap: 8px 16px; border: 0; border-radius: var(--v6-r-lg); background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 94%, white 6%), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2); font-size: 12.5px; }
+:root.v6:not([data-family]) .wk-runwith { margin: 0 0 18px; padding: 10px 14px; gap: 8px 16px; border: 0; border-radius: var(--v6-r-lg); background: linear-gradient(180deg, var(--v6-lift), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2); font-size: 12.5px; }
 :root.v6:not([data-family])[data-mode="light"] .wk-runwith { background: var(--vellum); }
 :root.v6:not([data-family]) .wk-run-label { font: 650 12.5px/1 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--parch-2); }
 :root.v6:not([data-family]) .wk-run-who { font-weight: 600; }
-:root.v6:not([data-family]) .wk-run select { border-radius: 8px; border-color: var(--v6-line-2); background-color: var(--vellum-2); padding: 5px 9px; font-size: 12px; transition: border-color var(--v6-dur-s); }
+:root.v6:not([data-family]) .wk-run select { border-radius: var(--v6-r); border-color: var(--v6-line-2); background-color: var(--vellum-2); padding: 5px 9px; font-size: 12px; transition: border-color var(--v6-dur-s); }
 :root.v6:not([data-family]) .wk-run select:hover { border-color: var(--v6-line-3); }
 :root.v6:not([data-family]) .wk-run-note { font-size: 12px; }
 /* Sign-in prompts as calm notes, with a gold dot instead of a gold frame */
@@ -488,10 +495,10 @@
 :root.v6:not([data-family]) .wk-setup::before { content: ""; position: absolute; left: 16px; top: 21px; width: 7px; height: 7px; border-radius: 50%; background: var(--gilt, #d9bf74); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gilt, #d9bf74) 20%, transparent); }
 :root.v6:not([data-family]) .wk-setup p { margin: 0 0 10px; }
 :root.v6:not([data-family]) .wk-setup b { color: var(--parch); }
-:root.v6:not([data-family]) .wk-setup .mcp-paste-row input { border-radius: 8px; }
+:root.v6:not([data-family]) .wk-setup .mcp-paste-row input { border-radius: var(--v6-r); }
 /* The four counts as lit tiles */
 :root.v6:not([data-family]) .wk-overview { gap: 10px; border: 0; background: none; margin: 18px 0 16px; }
-:root.v6:not([data-family]) .wk-metric { border: 0; border-radius: var(--v6-r-lg); padding: 16px 18px; background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 93%, white 7%), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow);
+:root.v6:not([data-family]) .wk-metric { border: 0; border-radius: var(--v6-r-lg); padding: 16px 18px; background: linear-gradient(180deg, var(--v6-lift), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow);
   transition: transform var(--v6-dur-m) var(--v6-spring), box-shadow var(--v6-dur-m), background-color var(--v6-dur-s); }
 :root.v6:not([data-family])[data-mode="light"] .wk-metric { background: var(--vellum); }
 :root.v6:not([data-family]) .wk-metric:hover { transform: translateY(-2px); background-color: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-3), var(--v6-shadow); }
@@ -507,11 +514,11 @@
 :root.v6:not([data-family]) .wk-filters button { font: 600 13.5px/1 var(--f-ui); letter-spacing: -.005em; padding: 14px 1px 13px; border-radius: 0; background: none; box-shadow: none; transition: color var(--v6-dur-s); }
 :root.v6:not([data-family]) .wk-filters button:hover { color: var(--parch-2); }
 :root.v6:not([data-family]) .wk-filters button[aria-pressed="true"] { color: var(--parch); background: none; box-shadow: none; }
-:root.v6:not([data-family]) .wk-tools select, :root.v6:not([data-family]) .wk-search { border-radius: 10px; border-color: var(--v6-line-2); background-color: var(--vellum); }
+:root.v6:not([data-family]) .wk-tools select, :root.v6:not([data-family]) .wk-search { border-radius: var(--v6-r-lg); border-color: var(--v6-line-2); background-color: var(--vellum); }
 :root.v6:not([data-family]) .wk-search input { font-size: 12.5px; }
-:root.v6:not([data-family]) .wk-layout { border-radius: 10px; overflow: hidden; }
+:root.v6:not([data-family]) .wk-layout { border-radius: var(--v6-r-lg); overflow: hidden; }
 /* The side panel as a card */
-:root.v6:not([data-family]) .wk-inspector { border: 0; border-radius: var(--v6-r-lg); background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 94%, white 6%), var(--vellum) 90px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); top: 18px; }
+:root.v6:not([data-family]) .wk-inspector { border: 0; border-radius: var(--v6-r-lg); background: linear-gradient(180deg, var(--v6-lift), var(--vellum) 90px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); top: 18px; }
 :root.v6:not([data-family])[data-mode="light"] .wk-inspector { background: var(--vellum); }
 :root.v6:not([data-family]) .wk-inspector-top>span:first-child { text-transform: none; }
 :root.v6:not([data-family]) .wk-inspector-top { font: 650 12.5px/1.5 var(--f-ui); letter-spacing: 0; text-transform: none; border-bottom-color: var(--v6-line); }
@@ -534,11 +541,11 @@
 :root.v6:not([data-family]) .f-act .btn { border-radius: var(--v6-r); }
 :root.v6:not([data-family]) .f-head + .rows, :root.v6:not([data-family]) .f-head + .sec-gap { margin-top: 22px; }
 /* The filter segment, anywhere */
-:root.v6:not([data-family]) #page .provseg { border-radius: 10px; padding: 3px; border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: none; }
-:root.v6:not([data-family]) #page .provseg button { border-radius: 7px; font: 600 12.5px var(--f-ui); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
+:root.v6:not([data-family]) #page .provseg { border-radius: var(--v6-r-lg); padding: 3px; border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: none; }
+:root.v6:not([data-family]) #page .provseg button { border-radius: var(--v6-r); font: 600 12.5px var(--f-ui); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
 :root.v6:not([data-family]) #page .provseg button.on, :root.v6:not([data-family]) #page .provseg button[aria-pressed="true"] { background: var(--vellum-3); color: var(--parch); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .25); }
 /* A list of chats: one lit card, calm rows, the Open button waiting for the pointer */
-:root.v6:not([data-family]) #page ul.rows { border: 0; border-radius: var(--v6-r-lg); background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 94%, white 6%), var(--vellum) 72px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); overflow: hidden; animation: v6-rise .5s var(--v6-ease-out) .05s both; }
+:root.v6:not([data-family]) #page ul.rows { border: 0; border-radius: var(--v6-r-lg); background: linear-gradient(180deg, var(--v6-lift), var(--vellum) 72px); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); overflow: hidden; animation: v6-rise .5s var(--v6-ease-out) .05s both; }
 :root.v6:not([data-family])[data-mode="light"] #page ul.rows { background: var(--vellum); }
 :root.v6:not([data-family]) #page ul.rows > .row { border: 0; border-top: 1px solid var(--v6-line); border-radius: 0; padding: 12px 16px; transition: background-color var(--v6-dur-s); }
 :root.v6:not([data-family]) #page ul.rows > .row:first-child { border-top: 0; }
@@ -554,7 +561,7 @@
 :root.v6:not([data-family]) #page .empty-line { font: 450 14px/1.6 var(--f-ui); color: var(--parch-2); }
 /* Routines: starter cards */
 :root.v6:not([data-family]) .rt-tpls { gap: 10px; margin-top: 14px; }
-:root.v6:not([data-family]) .rt-tpl { gap: 8px; padding: 16px 18px; border: 0; border-radius: var(--v6-r-lg); background: linear-gradient(180deg, color-mix(in srgb, var(--vellum) 93%, white 7%), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow);
+:root.v6:not([data-family]) .rt-tpl { gap: 8px; padding: 16px 18px; border: 0; border-radius: var(--v6-r-lg); background: linear-gradient(180deg, var(--v6-lift), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow);
   transition: transform var(--v6-dur-m) var(--v6-spring), box-shadow var(--v6-dur-m); animation: v6-rise .5s var(--v6-ease-out) both; }
 :root.v6:not([data-family]) .rt-tpl:nth-child(2) { animation-delay: .04s; } :root.v6:not([data-family]) .rt-tpl:nth-child(3) { animation-delay: .08s; } :root.v6:not([data-family]) .rt-tpl:nth-child(n+4) { animation-delay: .12s; }
 :root.v6:not([data-family])[data-mode="light"] .rt-tpl { background: var(--vellum); }
@@ -568,7 +575,7 @@
    Every dialog in the new design: a solid sheet with soft edges and a deep shadow, opening with the spring (the
    same fade and rise as before, a touch more scale), headings in the interface font, section labels in sentence
    case, and fields with rounded corners and an accent ring. Sizes and places stay as they were. */
-:root.v6:not([data-family]) dialog { border: 0; border-radius: 16px; background: linear-gradient(180deg, color-mix(in srgb, var(--v6-sheet) 96%, white 4%), var(--v6-sheet) 120px); color: var(--parch);
+:root.v6:not([data-family]) dialog { border: 0; border-radius: var(--v6-r-xl); background: linear-gradient(180deg, var(--v6-lift-sheet), var(--v6-sheet) 120px); color: var(--parch);
   box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 40px 90px -30px rgb(0 0 0 / .7), 0 12px 30px -12px rgb(0 0 0 / .45); }
 :root.v6:not([data-family])[data-mode="light"] dialog { background: var(--v6-sheet); box-shadow: 0 0 0 1px var(--v6-line-2), 0 40px 90px -30px rgb(40 30 20 / .35), 0 12px 30px -12px rgb(40 30 20 / .2); }
 :root.v6:not([data-family]) dialog::backdrop { background: rgb(var(--c-050406) / .55); backdrop-filter: blur(4px) saturate(.9); }
@@ -578,8 +585,8 @@
 @starting-style { :root.v6:not([data-family]) body.motion dialog[open] { opacity: 0; transform: translateY(10px) scale(.97); } }
 :root.v6:not([data-family]) dialog h3:not(.md h3) { font: 720 20px/1.25 var(--f-ui); letter-spacing: -.02em; }
 :root.v6:not([data-family]) dialog .setup-head { padding: 18px 22px 14px; border-bottom-color: var(--v6-line); }
-:root.v6:not([data-family]) dialog .setup-head .icon { border-radius: 9px; }
-:root.v6:not([data-family]) dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) { border-radius: 9px; border-color: var(--v6-line-2); transition: border-color var(--v6-dur-s), box-shadow var(--v6-dur-s); }
+:root.v6:not([data-family]) dialog .setup-head .icon { border-radius: var(--v6-r); }
+:root.v6:not([data-family]) dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) { border-radius: var(--v6-r); border-color: var(--v6-line-2); transition: border-color var(--v6-dur-s), box-shadow var(--v6-dur-s); }
 :root.v6:not([data-family]) dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):hover { border-color: var(--v6-line-3); }
 :root.v6:not([data-family]) dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus { border-color: color-mix(in srgb, var(--ember) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ember) 18%, transparent); outline: none; }
 /* Section labels: sentence case, the interface font */
@@ -592,8 +599,8 @@
 /* Setup's section labels and its two tabs */
 :root.v6:not([data-family]) .d-h { font: 650 12.5px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--parch-2); margin: 24px 0 12px; }
 :root.v6:not([data-family]) .d-h::after { background: var(--v6-line); }
-:root.v6:not([data-family]) .stabs { border: 1px solid var(--v6-line-2); background: var(--vellum); border-radius: 10px; padding: 3px; }
-:root.v6:not([data-family]) .stabs button { border-radius: 7px; font: 600 13px var(--f-ui); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
+:root.v6:not([data-family]) .stabs { border: 1px solid var(--v6-line-2); background: var(--vellum); border-radius: var(--v6-r-lg); padding: 3px; }
+:root.v6:not([data-family]) .stabs button { border-radius: var(--v6-r); font: 600 13px var(--f-ui); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
 :root.v6:not([data-family]) .stabs button[aria-selected="true"] { background: var(--vellum-3); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .25); }
 :root.v6:not([data-family]) .stabs button:focus-visible { outline-offset: 1px; }
 /* Page labels everywhere: sentence case in the interface font (the hero, a project's banner and page titles set
@@ -658,20 +665,20 @@
 :root.v6:not([data-family]) .menu .m-h { font: 650 12px/1.2 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash-2); }
 /* Ctrl+K: the new sheet material, a calm highlight with the accent edge, the query in the interface font. */
 :root.v6:not([data-family]) .palette { background: rgb(var(--c-050406) / .5); }
-:root.v6:not([data-family]) .palette .pal-box { border: 0; border-radius: 16px; background: linear-gradient(180deg, color-mix(in srgb, var(--v6-sheet) 96%, white 4%), var(--v6-sheet) 120px);
+:root.v6:not([data-family]) .palette .pal-box { border: 0; border-radius: var(--v6-r-xl); background: linear-gradient(180deg, var(--v6-lift-sheet), var(--v6-sheet) 120px);
   box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 40px 90px -30px rgb(0 0 0 / .7), 0 12px 30px -12px rgb(0 0 0 / .45); }
 :root.v6:not([data-family])[data-mode="light"] .palette .pal-box { background: var(--v6-sheet); box-shadow: 0 0 0 1px var(--v6-line-2), 0 40px 90px -30px rgb(40 30 20 / .35); }
 :root.v6:not([data-family]) .pal-in { border-bottom-color: var(--v6-line); }
 :root.v6:not([data-family]) .pal-in input { font: 450 18px var(--f-ui); font-style: normal; letter-spacing: -.01em; }
 :root.v6:not([data-family]) .pal-in .glyph { color: var(--ash); }
-:root.v6:not([data-family]) .pal-i { border-radius: 9px; position: relative; transition: background-color var(--v6-dur-xs); }
+:root.v6:not([data-family]) .pal-i { border-radius: var(--v6-r); position: relative; transition: background-color var(--v6-dur-xs); }
 :root.v6:not([data-family]) .pal-i[aria-selected="true"] { background: var(--v6-press); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
 :root.v6:not([data-family]) .pal-i[aria-selected="true"]::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--focus); box-shadow: 0 0 10px var(--focus); }
 :root.v6:not([data-family]) .pal-i[aria-selected="true"] .glyph { color: var(--parch); }
 /* Menus: the same material, quiet hints. */
-:root.v6:not([data-family]) .menu { border: 0; border-radius: 13px; padding: 6px; background: var(--v6-sheet); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 24px 60px -20px rgb(0 0 0 / .65), 0 8px 20px -10px rgb(0 0 0 / .4); }
+:root.v6:not([data-family]) .menu { border: 0; border-radius: var(--v6-r-xl); padding: 6px; background: var(--v6-sheet); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 24px 60px -20px rgb(0 0 0 / .65), 0 8px 20px -10px rgb(0 0 0 / .4); }
 :root.v6:not([data-family])[data-mode="light"] .menu { box-shadow: 0 0 0 1px var(--v6-line-2), 0 24px 60px -20px rgb(40 30 20 / .3), 0 8px 20px -10px rgb(40 30 20 / .18); }
-:root.v6:not([data-family]) .menu button { border-radius: 8px; font: 500 14px/1.3 var(--f-ui); transition: background-color var(--v6-dur-xs); }
+:root.v6:not([data-family]) .menu button { border-radius: var(--v6-r); font: 500 14px/1.3 var(--f-ui); transition: background-color var(--v6-dur-xs); }
 :root.v6:not([data-family]) .menu button:hover:not(:disabled), :root.v6:not([data-family]) .menu button:focus-visible { background: var(--v6-press); }
 :root.v6:not([data-family]) .menu .hint { font: 450 12px/1.35 var(--f-ui); font-style: normal; color: var(--ash-2); }
 :root.v6:not([data-family]) .menu hr { border-top-color: var(--v6-line); }
@@ -742,10 +749,10 @@
    a small glass bar, the section you're in lit. */
 :root.v6:not([data-family]) .hero .hero-say:not(.warn) { display: none; }
 :root.v6:not([data-family]) .hero { padding-top: 24px; }
-:root.v6:not([data-family]) .hub-jump { top: 10px; width: max-content; max-width: 100%; margin: -16px 0 22px; padding: 4px; gap: 2px; border: 0; border-radius: 999px;
+:root.v6:not([data-family]) .hub-jump { top: 10px; width: max-content; max-width: 100%; margin: -16px 0 22px; padding: 4px; gap: 2px; border: 0; border-radius: var(--v6-r-pill);
   background: color-mix(in srgb, var(--v6-sheet) 80%, transparent); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
   box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 10px 26px -14px rgb(0 0 0 / .55); }
-:root.v6:not([data-family]) .hj { border-radius: 999px; padding: 6px 12px; font: 560 12.5px/1.2 var(--f-ui); color: var(--ash); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
+:root.v6:not([data-family]) .hj { border-radius: var(--v6-r-pill); padding: 6px 12px; font: 560 12.5px/1.2 var(--f-ui); color: var(--ash); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
 :root.v6:not([data-family]) .hj:hover { background: var(--v6-hover); color: var(--parch); }
 :root.v6:not([data-family]) .hj[aria-current="true"] { background: var(--v6-press); color: var(--parch); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
 :root.v6:not([data-family]) .hj .count { font: 600 11px/1 var(--f-ui); opacity: .8; }
@@ -787,7 +794,7 @@
   :root.v6:not([data-family]) .wp-sub .f-path { margin: 0; font: 450 12px/1.4 var(--f-mono); color: var(--ash-2); }
   :root.v6:not([data-family]) .wp-sub .f-meta { margin: 0; font: 450 12.5px/1.4 var(--f-ui); color: var(--ash); }
   :root.v6:not([data-family]) .wp-sub .wp-tools { grid-area: tools; gap: 6px; align-self: center; }
-  :root.v6:not([data-family]) .wp-sub .wp-tools .btn { border-radius: 999px; padding: 6px 13px; border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi); font: 560 12.5px var(--f-ui); }
+  :root.v6:not([data-family]) .wp-sub .wp-tools .btn { border-radius: var(--v6-r-pill); padding: 6px 13px; border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi); font: 560 12.5px var(--f-ui); }
   :root.v6:not([data-family]) .wp-sub .wp-tools .btn:hover { border-color: var(--v6-line-3); background: var(--vellum-2); }
 }
 /* A chat's chips keep their words whole: they wrap to a new line before any is cut short. The day strip's now-line
@@ -800,15 +807,15 @@
 @media (max-width:980px) { :root.v6:not([data-family]) .v6-l-box { padding: 14px 14px 12px 16px; } }
 /* Room inside small things: a pasted key keeps its text off the field's edge, and badges and tags have a little more
    space for their round ends. */
-:root.v6:not([data-family]) .mcp-paste-row input { padding: 7px 11px; border-radius: 9px; }
+:root.v6:not([data-family]) .mcp-paste-row input { padding: 7px 11px; border-radius: var(--v6-r); }
 :root.v6:not([data-family]) .sk-b { padding: 0 9px; }
-:root.v6:not([data-family]) .tag { padding: 4px 9px 3px; border-radius: 999px; }
+:root.v6:not([data-family]) .tag { padding: 4px 9px 3px; border-radius: var(--v6-r-pill); }
 :root.v6:not([data-family]) :is(kbd, .kbd) { padding-left: 6px; padding-right: 6px; }
 /* On a phone the chat keeps its own compact layout, with the new design's lettering: sentence-case labels, the
    assistants' orbs, chips for the account and the mode, and titles sized for the screen. */
 @media (max-width:980px) {
   :root.v6:not([data-family]) .chat :is(.c-folder, .c-folder-b) { font: 520 12.5px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash); }
-  :root.v6:not([data-family]) .chat :is(.c-acct, .c-mode) { height: 28px; display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--v6-line-2); font: 560 12px/1 var(--f-ui); color: var(--parch-2); background-color: var(--vellum-2); }
+  :root.v6:not([data-family]) .chat :is(.c-acct, .c-mode) { height: 28px; display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; border-radius: var(--v6-r-pill); border: 1px solid var(--v6-line-2); font: 560 12px/1 var(--f-ui); color: var(--parch-2); background-color: var(--vellum-2); }
   :root.v6:not([data-family]) .chat .c-mode { appearance: none; -webkit-appearance: none; padding-right: 26px;
     background-image: linear-gradient(45deg, transparent 50%, var(--ash-2) 50%), linear-gradient(135deg, var(--ash-2) 50%, transparent 50%);
     background-position: calc(100% - 14px) 12px, calc(100% - 10px) 12px; background-size: 4px 4px, 4px 4px; background-repeat: no-repeat; }
@@ -836,22 +843,22 @@
 :root.v6:not([data-family]) body:not(.aide-panel) #cCompose .c-crew { max-width: calc(100% - 15rem); }
 /* The hover peek beside the sidebar (ui/v6-peek.js): a small sheet that slides out from the row you rest on. */
 .v6-peek { display: none; }
-:root.v6:not([data-family]) .v6-peek { display: block; position: fixed; z-index: 80; width: 320px; padding: 14px 16px 12px; border-radius: 14px; pointer-events: none; opacity: 0; transform: translateX(-8px) scale(.98); transform-origin: left center;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--v6-sheet) 96%, white 4%), var(--v6-sheet)); color: var(--parch);
+:root.v6:not([data-family]) .v6-peek { display: block; position: fixed; z-index: 80; width: 320px; padding: 14px 16px 12px; border-radius: var(--v6-r-xl); pointer-events: none; opacity: 0; transform: translateX(-8px) scale(.98); transform-origin: left center;
+  background: linear-gradient(180deg, var(--v6-lift-sheet), var(--v6-sheet)); color: var(--parch);
   box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 24px 60px -18px rgb(0 0 0 / .7), 0 8px 20px -10px rgb(0 0 0 / .45);
   transition: opacity .16s var(--v6-ease-out), transform .32s var(--v6-spring); }
 :root.v6:not([data-family])[data-mode="light"] .v6-peek { background: var(--v6-sheet); box-shadow: 0 0 0 1px var(--v6-line-2), 0 24px 60px -18px rgb(40 30 20 / .3), 0 8px 20px -10px rgb(40 30 20 / .18); }
 :root.v6:not([data-family]) .v6-peek.on { opacity: 1; transform: none; pointer-events: auto; }
 :root.v6:not([data-family]) body:not(.motion) .v6-peek { transition: none; }
 :root.v6:not([data-family]) .v6-peek .vp-top { display: flex; align-items: center; gap: 10px; }
-:root.v6:not([data-family]) .v6-peek .vp-crest { flex: none; border-radius: 7px; }
+:root.v6:not([data-family]) .v6-peek .vp-crest { flex: none; border-radius: var(--v6-r); }
 :root.v6:not([data-family]) .v6-peek .vp-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 :root.v6:not([data-family]) .v6-peek .vp-t b { font: 650 14px/1.3 var(--f-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root.v6:not([data-family]) .v6-peek .vp-t small { font: 450 12px/1.3 var(--f-ui); color: var(--ash); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root.v6:not([data-family]) .v6-peek .vp-state { display: flex; align-items: center; gap: 7px; margin: 10px 0 0; font: 620 12px/1.2 var(--f-ui); color: var(--parch-2); }
 :root.v6:not([data-family]) .v6-peek .vp-say { margin: 8px 0 0; font: 450 13px/1.5 var(--f-ui); color: var(--parch-2); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 :root.v6:not([data-family]) .v6-peek .vp-act { display: flex; justify-content: flex-end; margin-top: 10px; }
-:root.v6:not([data-family]) .v6-peek .vp-cmd { font: 500 12.5px/1.5 var(--f-mono); color: var(--parch); padding: 8px 10px; border-radius: 9px; background: var(--vellum); box-shadow: inset 0 0 0 1px var(--v6-line-2); }
+:root.v6:not([data-family]) .v6-peek .vp-cmd { font: 500 12.5px/1.5 var(--f-mono); color: var(--parch); padding: 8px 10px; border-radius: var(--v6-r); background: var(--vellum); box-shadow: inset 0 0 0 1px var(--v6-line-2); }
 /* The Companion's page fits the sheet it sits on (it was sized to the whole window, so its foot was cut off), with
    the new design's heading in its empty state. */
 @media (min-width:981px) { :root.v6:not([data-family]) .aide-page { height: 100%; min-height: 0; } }
@@ -861,7 +868,7 @@
 :root.v6:not([data-family]) .ai-foot { border-top-color: var(--v6-line); }
 /* New project's choices: a hint wraps onto a second line instead of being cut short. */
 :root.v6:not([data-family]) .np-opt .np-t small { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
-:root.v6:not([data-family]) .np-opt { border-radius: 11px; align-items: flex-start; }
+:root.v6:not([data-family]) .np-opt { border-radius: var(--v6-r-lg); align-items: flex-start; }
 :root.v6:not([data-family]) .np-opt > :first-child { margin-top: 3px; }
 
 /* Dialogs, round two (dark mode first):
@@ -872,8 +879,8 @@
   background-image: linear-gradient(45deg, transparent 50%, var(--ash) 50%), linear-gradient(135deg, var(--ash) 50%, transparent 50%);
   background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
 :root.v6:not([data-family]) dialog select:not([multiple]):hover { background-image: linear-gradient(45deg, transparent 50%, var(--parch-2) 50%), linear-gradient(135deg, var(--parch-2) 50%, transparent 50%); }
-:root.v6:not([data-family]) dialog .seg, :root.v6:not([data-family]) dialog .rc-mode.seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--v6-line-2); border-radius: 10px; background: var(--vellum); overflow: visible; }
-:root.v6:not([data-family]) dialog .seg button, :root.v6:not([data-family]) dialog .rc-mode label { border: 0; border-radius: 7px; padding: 6px 13px; font: 600 13px/1.2 var(--f-ui); color: var(--ash); background: none; transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
+:root.v6:not([data-family]) dialog .seg, :root.v6:not([data-family]) dialog .rc-mode.seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--v6-line-2); border-radius: var(--v6-r-lg); background: var(--vellum); overflow: visible; }
+:root.v6:not([data-family]) dialog .seg button, :root.v6:not([data-family]) dialog .rc-mode label { border: 0; border-radius: var(--v6-r); padding: 6px 13px; font: 600 13px/1.2 var(--f-ui); color: var(--ash); background: none; transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
 :root.v6:not([data-family]) dialog .seg button:hover, :root.v6:not([data-family]) dialog .rc-mode label:hover { color: var(--parch-2); }
 :root.v6:not([data-family]) dialog .seg button.on, :root.v6:not([data-family]) dialog .seg button[aria-pressed="true"],
 :root.v6:not([data-family]) dialog .rc-mode label:has(:checked) { background: var(--vellum-3); color: var(--parch); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .25); }
@@ -935,7 +942,7 @@
 :root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input) {
   appearance: none; -webkit-appearance: none; box-sizing: border-box; width: 16px; height: 16px; min-width: 16px; padding: 0; flex: none;
   display: inline-grid; place-content: center; vertical-align: -3px; cursor: pointer;
-  border: 1.5px solid color-mix(in srgb, var(--parch) 36%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--abyss) 55%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--parch) 36%, transparent); border-radius: var(--v6-r-xs); background: color-mix(in srgb, var(--abyss) 55%, transparent);
   transition: background-color var(--v6-dur-s), border-color var(--v6-dur-s), box-shadow var(--v6-dur-s); }
 :root.v6:not([data-family]) input[type="radio"]:not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input) { border-radius: 50%; }
 :root.v6:not([data-family]) input:is([type="checkbox"], [type="radio"]):not(.np-opt input, .sp-kind input, .rc-mode input, .lt-chip input):hover,
@@ -961,8 +968,8 @@
 :root.v6:not([data-family]) .rd-intro { font: 450 13.5px/1.55 var(--f-ui); color: var(--parch-2); }
 :root.v6:not([data-family]) .cn-yes { color: var(--ready, #7fb88a); }
 /* New chat's "With": one joined control, like the other choices of one. */
-:root.v6:not([data-family]) .nc-seg { gap: 2px; padding: 3px; border: 1px solid var(--v6-line-2); border-radius: 10px; background: var(--vellum); }
-:root.v6:not([data-family]) .nc-seg button { border: 0; border-radius: 7px; padding: 6px 14px; font: 600 13px/1.2 var(--f-ui); color: var(--ash); background: none; transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
+:root.v6:not([data-family]) .nc-seg { gap: 2px; padding: 3px; border: 1px solid var(--v6-line-2); border-radius: var(--v6-r-lg); background: var(--vellum); }
+:root.v6:not([data-family]) .nc-seg button { border: 0; border-radius: var(--v6-r); padding: 6px 14px; font: 600 13px/1.2 var(--f-ui); color: var(--ash); background: none; transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
 :root.v6:not([data-family]) .nc-seg button:hover:not(:disabled) { background: none; color: var(--parch-2); }
 :root.v6:not([data-family]) .nc-seg button[aria-pressed="true"] { background: var(--vellum-3); color: var(--parch); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .25); }
 /* The Commander's accounts: the name in the interface face like every other choice. */
@@ -985,7 +992,7 @@
 /* Playtest (and every form made of the same parts): section labels in sentence case; a row of chips is a choice of
    pills, the chosen one filled, without a radio dot inside it (the radio stays for the keyboard and screen readers). */
 :root.v6:not([data-family]) :is(.lt-h, .lt-k) { font: 650 12.5px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--parch-2); }
-:root.v6:not([data-family]) .lt-chip { position: relative; padding: 6px 13px; border: 1px solid var(--v6-line-2); border-radius: 999px; font: 560 13px/1.2 var(--f-ui); color: var(--ash); background: transparent; transition: background-color var(--v6-dur-s), border-color var(--v6-dur-s), color var(--v6-dur-s); }
+:root.v6:not([data-family]) .lt-chip { position: relative; padding: 6px 13px; border: 1px solid var(--v6-line-2); border-radius: var(--v6-r-pill); font: 560 13px/1.2 var(--f-ui); color: var(--ash); background: transparent; transition: background-color var(--v6-dur-s), border-color var(--v6-dur-s), color var(--v6-dur-s); }
 :root.v6:not([data-family]) .lt-chip:hover { color: var(--parch-2); border-color: var(--v6-line-3); }
 :root.v6:not([data-family]) .lt-chip:has(:checked) { background: var(--vellum-3); border-color: color-mix(in srgb, var(--parch) 30%, transparent); color: var(--parch); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
 :root.v6:not([data-family]) .lt-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
@@ -1022,20 +1029,20 @@
 /* ═══════════════════════════════════════ Toasts ═══════════════════════════════════════════════════════════════
    The same sheet material as menus and dialogs: soft corners, a lit edge, a deep shadow; words in the interface face;
    its action (Undo, Try it…) a small pill rather than an underlined link. A coloured edge still says error or success. */
-:root.v6:not([data-family]) .toast { border: 0; border-radius: 13px; padding: 11px 12px 11px 16px; gap: 12px; background: color-mix(in srgb, var(--v6-sheet) 92%, white 8%); color: var(--parch);
+:root.v6:not([data-family]) .toast { border: 0; border-radius: var(--v6-r-xl); padding: 11px 12px 11px 16px; gap: 12px; background: var(--vellum-2); color: var(--parch);
   font: 500 14px/1.45 var(--f-ui); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 22px 50px -16px rgb(0 0 0 / .75), 0 6px 16px -8px rgb(0 0 0 / .45); }
 :root.v6:not([data-family])[data-mode="light"] .toast { background: var(--v6-sheet); box-shadow: 0 0 0 1px var(--v6-line-2), 0 22px 50px -16px rgb(40 30 20 / .3), 0 6px 16px -8px rgb(40 30 20 / .18); }
 :root.v6:not([data-family]) .toast:not(.has-act) { padding-right: 16px; }
-:root.v6:not([data-family]) .toast-act { flex: none; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--v6-line-2); background: var(--vellum-2); color: var(--parch);
+:root.v6:not([data-family]) .toast-act { flex: none; height: 28px; padding: 0 12px; border-radius: var(--v6-r-pill); border: 1px solid var(--v6-line-2); background: var(--vellum-2); color: var(--parch);
   font: 620 12.5px/1 var(--f-ui); text-decoration: none; box-shadow: inset 0 1px 0 var(--v6-edge-hi); transition: background-color var(--v6-dur-s), border-color var(--v6-dur-s); }
 :root.v6:not([data-family]) .toast-act:hover { background: var(--vellum-3); border-color: var(--v6-line-3); color: var(--parch); }
 :root.v6:not([data-family]) .toast[data-tone="error"] { box-shadow: inset 3px 0 0 var(--ember), inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 22px 50px -16px rgb(0 0 0 / .75); }
 :root.v6:not([data-family]) .toast-x { background: var(--v6-sheet); border-color: var(--v6-line-2); }
 /* The account popover (from your account in the sidebar): the sheet material, headings in sentence case. */
-:root.v6:not([data-family]) .acctpop { border: 0; border-radius: 14px; background: var(--v6-sheet); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 24px 60px -20px rgb(0 0 0 / .7), 0 8px 20px -10px rgb(0 0 0 / .45); }
+:root.v6:not([data-family]) .acctpop { border: 0; border-radius: var(--v6-r-xl); background: var(--v6-sheet); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 24px 60px -20px rgb(0 0 0 / .7), 0 8px 20px -10px rgb(0 0 0 / .45); }
 :root.v6:not([data-family])[data-mode="light"] .acctpop { box-shadow: 0 0 0 1px var(--v6-line-2), 0 24px 60px -20px rgb(40 30 20 / .3); }
 :root.v6:not([data-family]) .ap-h { font: 650 12px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash-2); }
-:root.v6:not([data-family]) .ap-row { border-radius: 10px; }
+:root.v6:not([data-family]) .ap-row { border-radius: var(--v6-r-lg); }
 :root.v6:not([data-family]) .ap-bar small { font: 600 11.5px/1 var(--f-ui); letter-spacing: 0; text-transform: none; }
 :root.v6:not([data-family]) .ap-bar small::first-letter { text-transform: uppercase; }
 /* A row of words and a button (Setup's PC check-up, and others like it): the button keeps its own height, centred,
@@ -1051,9 +1058,27 @@
 :root.v6:not([data-family]) .perm :is(.dec-note, .perm-b) { background: linear-gradient(180deg, color-mix(in srgb, var(--perm-bg) 0%, transparent), var(--perm-bg) 10px); }
 /* Appearance: Match device / Light / Dark (and the other one-of choices built the same way) as one joined control,
    like every other choice of one in the new design. Theme cards keep their ring in each theme's own accent. */
-:root.v6:not([data-family]) .lk-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--v6-line-2); border-radius: 11px; background: var(--vellum); }
-:root.v6:not([data-family]) .lk-seg button { border: 0; border-radius: 8px; padding: 7px 14px; background: none; color: var(--ash); font: 600 13px/1.2 var(--f-ui); box-shadow: none; transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
+:root.v6:not([data-family]) .lk-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--v6-line-2); border-radius: var(--v6-r-lg); background: var(--vellum); }
+:root.v6:not([data-family]) .lk-seg button { border: 0; border-radius: var(--v6-r); padding: 7px 14px; background: none; color: var(--ash); font: 600 13px/1.2 var(--f-ui); box-shadow: none; transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
 :root.v6:not([data-family]) .lk-seg button:hover { color: var(--parch-2); }
 :root.v6:not([data-family]) .lk-seg button[aria-checked="true"] { background: var(--vellum-3); color: var(--parch); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .25); }
 :root.v6:not([data-family]) .lk-seg button small { font: 450 11.5px var(--f-ui); }
-:root.v6:not([data-family]) .lk-theme { border-radius: 13px; }
+:root.v6:not([data-family]) .lk-theme { border-radius: var(--v6-r-xl); }
+
+/* ═══════════════════════════════════════ Dark: black and minimal ═══════════════════════════════════════════
+   The default dark theme reads as near-black glass-free paper: flat surfaces (no sheen), a faint hairline top edge,
+   crisp shadows, and the room's lights turned well down, so colour is left to what matters (who's working, what
+   needs you). */
+:root.v6[data-theme="studio-dark"]:not([data-family]) {
+  --v6-lift: var(--vellum); --v6-lift-2: var(--vellum-2); --v6-lift-3: var(--vellum-3); --v6-lift-sheet: var(--v6-sheet);
+  --v6-edge-hi: rgb(255 255 255 / .045); --v6-sheen: transparent;
+  --v6-shadow: 0 1px 0 rgb(0 0 0 / .5), 0 8px 24px -14px rgb(0 0 0 / .8);
+  --v6-shadow-lg: 0 1px 0 rgb(0 0 0 / .6), 0 24px 60px -28px rgb(0 0 0 / .9);
+  --v6-vignette: transparent;
+}
+/* In Dark the assistants' lights rest; only a faint warm light says when something needs you. */
+:root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas i:nth-child(-n+4) { opacity: 0 !important; }
+:root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas[data-claude] i:nth-child(1), :root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas[data-codex] i:nth-child(2),
+:root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas[data-gemini] i:nth-child(3), :root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas[data-cursor] i:nth-child(4) { opacity: 0; }
+:root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas[data-need] .v6-need { opacity: .3; }
+@media (min-width:981px) { :root.v6[data-theme="studio-dark"]:not([data-family]) .page { background: var(--v6-sheet); } }
