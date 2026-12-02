@@ -28,6 +28,7 @@
 
 ## Fixed
 
+- **Skills** no longer says a skill is installed twice, or refuses to add the same version again, when your user folder has a short (8.3) name somewhere in its path.
 - **Open Lite when the app starts** (Lite's Look menu) now works in the desktop app.
 - In the new layout on a smaller window, a chat no longer sits beside an empty column where the side panel would be.
 - **Latest** goes all the way to the end of a long chat, also when a chat opens there.

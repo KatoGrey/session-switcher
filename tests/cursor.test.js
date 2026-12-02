@@ -12,9 +12,16 @@ const rules = require('../lib/rules');
 
 function setup(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switcher-cursor-test-'));
-  const cfg = { cursor: { enabled: true } }, chats = createChatManager();
-  const manager = () => createCursor({ getConfig: () => cfg, dataDir: dir, chats, spawn: (args, cwd) => spawn(process.execPath, [path.join(__dirname, 'fixtures', 'cursor-agent.js'), ...args], { cwd, windowsHide: true }) });
-  t.after(() => { chats.stopAll(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); });
+  const cfg = { cursor: { enabled: true } }, chats = createChatManager(), kids = new Set();
+  const run = (args, cwd) => { const c = spawn(process.execPath, [path.join(__dirname, 'fixtures', 'cursor-agent.js'), ...args], { cwd, windowsHide: true }); kids.add(c); c.once('exit', () => kids.delete(c)); return c; };
+  const manager = () => createCursor({ getConfig: () => cfg, dataDir: dir, chats, spawn: run });
+  // A stand-in still running in the folder keeps Windows from removing it (a slow runner's are slow to go): each one
+  // is asked to stop and waited for (5 s at most), then the folder goes.
+  t.after(async () => {
+    chats.stopAll();
+    await Promise.all([...kids].map(c => new Promise(done => { if (c.exitCode !== null || c.signalCode) return done(); const timer = setTimeout(done, 5000); c.once('exit', () => { clearTimeout(timer); done(); }); try { c.kill(); } catch { clearTimeout(timer); done(); } })));
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  });
   return { dir, cfg, chats, manager };
 }
 const delay = ms => new Promise(r => setTimeout(r, ms));
