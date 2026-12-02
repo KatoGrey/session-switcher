@@ -1109,3 +1109,9 @@
 :root.v6[data-theme="studio-dark"]:not([data-family]) .wp-hero .w-glyph::before { opacity: .32; }
 :root.v6[data-theme="studio-dark"]:not([data-family]) .wp-hero .w-glyph::after { opacity: .18; }
 :root.v6[data-theme="studio-dark"]:not([data-family]) .wp-hero .w-glyph b { opacity: .04; }
+/* The last round things, squared to the same corners as everything else (found by a scan of every page and dialog):
+   a new chat's prompt chips, who's-ready in a chat's relay bar, the Rules scope switch, a problem row, the Companion
+   search and a pack's initial. */
+:root.v6:not([data-family]) :is(.c-welcome .chip, .cr-side, .rd-scope, .rd-scope button) { border-radius: var(--v6-r-pill); }
+:root.v6:not([data-family]) :is(#aideQ, .ai-q) { border-radius: var(--v6-r); }
+:root.v6:not([data-family]) :is(.pb-row, .sk-av) { border-radius: var(--v6-r-lg); }
