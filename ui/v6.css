@@ -102,7 +102,6 @@
 
 /* ── Keys and scroll bars ───────────────────────────────────────────────────────────────────────────────── */
 :root.v6:not([data-family]) kbd { border: 1px solid var(--v6-line-2); border-bottom-width: 2px; border-radius: var(--v6-r-xs); padding: 0 5px; font-weight: 600; }
-:root.v6:not([data-family]) * { scrollbar-width: thin; scrollbar-color: var(--v6-line-3) transparent; }
 
 /* ── The lit edge and glow that follow the pointer: for anything marked data-spot ───────────────────────── */
 :root.v6:not([data-family]) [data-spot] { position: relative; isolation: isolate; }
@@ -1115,3 +1114,16 @@
 :root.v6:not([data-family]) :is(.c-welcome .chip, .cr-side, .rd-scope, .rd-scope button) { border-radius: var(--v6-r-pill); }
 :root.v6:not([data-family]) :is(#aideQ, .ai-q) { border-radius: var(--v6-r); }
 :root.v6:not([data-family]) :is(.pb-row, .sk-av) { border-radius: var(--v6-r-lg); }
+/* The message box's "Together" switch is a quiet word, not a chip: no lit top edge on its own (it read as a stray line). */
+:root.v6:not([data-family]) .chat .crew.both { border-color: transparent; background: transparent; box-shadow: none; }
+:root.v6:not([data-family]) .chat .crew.both:hover, :root.v6:not([data-family]) .chat .crew.both.on { background: var(--v6-hover); }
+/* The seal in the sidebar: no halo (the last glow in the new design). */
+:root.v6:not([data-family]) .bar .brand .sigil { filter: none; }
+/* Scroll bars: a slim rounded thumb on a clear track, no arrow buttons (Chromium draws arrows on Windows for the standard
+   "thin" bar). Kept at the lowest weight, so anything that hides its scroll bar still does. */
+:where(:root.v6:not([data-family])) * { scrollbar-width: auto; scrollbar-color: auto; }
+:where(:root.v6:not([data-family])) ::-webkit-scrollbar { width: 10px; height: 10px; }
+:where(:root.v6:not([data-family])) ::-webkit-scrollbar-track, :where(:root.v6:not([data-family])) ::-webkit-scrollbar-corner { background: transparent; }
+:where(:root.v6:not([data-family])) ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+:where(:root.v6:not([data-family])) ::-webkit-scrollbar-thumb { background-color: var(--v6-line-3); border: 3px solid transparent; border-radius: 6px; background-clip: padding-box; }
+:where(:root.v6:not([data-family])) ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--parch) 30%, transparent); }
