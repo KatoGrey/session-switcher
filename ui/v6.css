@@ -1148,3 +1148,7 @@
 :root.v6:not([data-family]) .chat .tools .tg-sum:hover { background: var(--v6-hover); }
 :root.v6:not([data-family]) :is(.tbl, .rd-tools) th { color: var(--ash-2); }
 :root.v6:not([data-family]) .c-jump { border-radius: var(--v6-r-lg); }
+/* The conversation map beside a chat: where you are is a soft fill, not an outlined box next to the scroll bar. */
+:root.v6:not([data-family]) .c-map .cm-view { border-color: transparent; background: color-mix(in srgb, var(--parch) 9%, transparent); border-radius: var(--v6-r-xs); }
+:root.v6:not([data-family]) .c-map .cm.you { box-shadow: none; }
+:root.v6:not([data-family]) .c-map .cm.chap { box-shadow: none; }
