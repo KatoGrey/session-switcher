@@ -502,7 +502,12 @@ const pairs = pairsLib.createPairs({
       let sessionId = null;
       if (remembered) { try { sessionId = sessions.find(remembered).session.id; } catch { /* that conversation is gone */ } }
       const last = sessionId && sessions.lastOpened(sessionId);
-      const a = acc.findAccount(c, accountId && !isCodexAccount(accountId) ? accountId : (last && !isCodexAccount(last.account) ? last.account : null));
+      // The account asked for; else the one this conversation last ran as (if it's still in the list); else, with
+      // neither (a Codex chat's first Claude review, say), a signed-in Claude account. One asked for that's gone still says so.
+      const asked = accountId && !isCodexAccount(accountId) ? accountId : null;
+      const lastId = last && !isCodexAccount(last.account) && c.accounts.some(x => x.id === last.account) ? last.account : null;
+      const a = asked ? acc.findAccount(c, asked) : lastId ? acc.findAccount(c, lastId) : (c.accounts.find(x => acc.signInInfo(x).signedIn) || c.accounts[0]);
+      if (!a) throw Object.assign(new Error('Add a Claude account first: Setup → Assistants.'), { status: 409 });
       await guarded(a);
       acc.prepareForLaunch(c, a);
       const pref = chatPrefs.get({ sessionId, cwd: lead.cwd, provider: 'claude' });
@@ -1804,9 +1809,10 @@ async function runReview(chat, files, base, { quiet = false } = {}) {
 }
 // Claude reviews (usually Codex's work): asked in its own chat, it answers with its findings as JSON
 // (lib/review.js), which arrive as the same kind of review card. quiet: no card of its own (a dual review).
-async function runClaudeReview(chat, files, base, { quiet = false, ask = '' } = {}) {
+async function runClaudeReview(chat, files, base, { quiet = false, ask = '', account = null } = {}) {
   const lead = pairs.leadOf(chat);
-  const claude = (lead.provider || 'claude') === 'claude' ? lead : await pairs.ensure(lead);
+  // From a Codex (or other) chat: its Claude partner, on the account asked for (the one new chats open as).
+  const claude = (lead.provider || 'claude') === 'claude' ? lead : await pairs.ensure(lead, { accountId: account, kind: 'claude' });
   const t = await reviewTarget(lead.cwd, files, base);
   const id = crypto.randomBytes(6).toString('hex');
   const ev = extra => { if (!quiet) lead.emit({ kind: 'review', id, by: 'claude', what: t.what, base: t.base, ...extra }); };
@@ -1825,13 +1831,13 @@ async function runClaudeReview(chat, files, base, { quiet = false, ask = '' } = 
   return { id, what: t.what, base: t.base, done };
 }
 // Both review the same changes at once; one card shows every finding, marking those they both made.
-async function runBothReview(chat, files, base) {
+async function runBothReview(chat, files, base, account = null) {
   const lead = pairs.leadOf(chat);
   const t = await reviewTarget(lead.cwd, files, base);
   const id = crypto.randomBytes(6).toString('hex');
   const ev = extra => lead.emit({ kind: 'review', id, by: 'both', what: t.what, base: t.base, ...extra });
   ev({ state: 'running', progress: 'Codex and Claude are both reviewing…' });
-  const [cx, cl] = await Promise.all([runReview(lead, files, base, { quiet: true }), runClaudeReview(lead, files, base, { quiet: true })]);
+  const [cx, cl] = await Promise.all([runReview(lead, files, base, { quiet: true }), runClaudeReview(lead, files, base, { quiet: true, account })]);
   Promise.all([cx.done, cl.done]).then(([a, b]) => {
     if (a.state === 'failed' && b.state === 'failed') return ev({ state: 'failed', error: 'Neither review finished.' });
     const findings = mergeFindings(a.findings || [], b.findings || []);
@@ -1840,8 +1846,8 @@ async function runBothReview(chat, files, base) {
   });
   return { id, what: t.what, base: t.base, done: null };
 }
-async function startReview(chat, files, base, by = 'codex') {
-  const r = by === 'both' ? await runBothReview(chat, files, base) : by === 'claude' ? await runClaudeReview(chat, files, base) : await runReview(chat, files, base);
+async function startReview(chat, files, base, by = 'codex', account = null) {
+  const r = by === 'both' ? await runBothReview(chat, files, base, account) : by === 'claude' ? await runClaudeReview(chat, files, base, { account }) : await runReview(chat, files, base);
   return { id: r.id, what: r.what, base: r.base };
 }
 
@@ -4568,7 +4574,7 @@ async function handleChat(req, res, url, body, c, remote = false) {
       }
       return send(res, 200, r);
     }
-    case '/api/chat/review': return send(res, 200, await startReview(chats.get(body.key), body.files, body.base, ['claude', 'both'].includes(body.by) ? body.by : 'codex'));
+    case '/api/chat/review': return send(res, 200, await startReview(chats.get(body.key), body.files, body.base, ['claude', 'both'].includes(body.by) ? body.by : 'codex', typeof body.account === 'string' ? body.account : null));
     // stop: stop after the current step; otherwise start, from a finished review with findings.
     case '/api/chat/resume-at': return send(res, 200, resumeAt(chats.get(body.key), String(body.at || ''), !!body.cancel));
     case '/api/chat/review-loop': {

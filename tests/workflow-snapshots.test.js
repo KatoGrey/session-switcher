@@ -77,3 +77,27 @@ test('workflow: text-only Undo survives closing and reopening a real-server Code
     assert.equal(fs.existsSync(path.join(world.tavern, '.git')), false);
   } finally { await world.done(); }
 });
+
+// "Review with Claude" from a Codex chat that has never had a Claude partner asked for no account at all and was
+// refused ("That account isn't in the list any more"). Now it runs on the account asked for, or a signed-in one.
+test('workflow: Review with Claude, and with both, from a Codex chat with no Claude partner yet', { skip: process.platform !== 'win32' ? 'Fake provider launchers currently use Windows .cmd files.' : process.versions.electron ? 'not for the installed app’s self-check' : false }, async () => {
+  const world = await build();
+  try {
+    const html = await (await fetch(world.base)).text(), token = html.match(/TOKEN = '([a-f0-9]+)'/)[1];
+    const call = async (route, body) => {
+      const response = await fetch(world.base + route, { method: 'POST', headers: { 'x-switcher-token': token, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      return { status: response.status, data: await response.json() };
+    };
+    const opened = (await call('api/chat/open', { provider: 'codex', cwd: world.courier, mode: 'new' })).data;
+    await until(async () => (await call('api/chat/attach', { key: opened.key })).data.state === 'ready', 'Codex did not become ready.');
+    const claude = await call('api/chat/review', { key: opened.key, files: [], by: 'claude' });
+    assert.equal(claude.status, 200, JSON.stringify(claude.data));
+    assert.ok(claude.data.id, 'a review started');
+    const both = await call('api/chat/review', { key: opened.key, files: [], by: 'both' });
+    assert.equal(both.status, 200, JSON.stringify(both.data));
+    // An account asked for that isn't in the list still says so.
+    const gone = await call('api/chat/review', { key: (await call('api/chat/open', { provider: 'codex', cwd: world.courier, mode: 'new' })).data.key, files: [], by: 'claude', account: 'no-such-account' });
+    assert.equal(gone.status, 400);
+    assert.match(gone.data.error, /isn’t in the list/);
+  } finally { await world.done(); }
+});

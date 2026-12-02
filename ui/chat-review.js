@@ -18,7 +18,8 @@ async function startReview(base, by = 'codex') {
   if (by !== 'claude' && !codexOK()) { toast('Sign in to Codex first: on the hub, under Accounts and usage.'); return null; }
   const ok = by === 'claude' ? claudeReviewOK() : by === 'both' ? claudeReviewOK() && codexOK() : reviewAvailable();
   if (!ok || C.state === 'ended') { toast('Start the chat again first.'); return null; }
-  const r = await api('/api/chat/review', { key: C.key, files: [...L.files.keys()], by, ...(base ? { base } : {}) });
+  // Claude reviewing from a Codex chat runs as the account new chats open as.
+  const r = await api('/api/chat/review', { key: C.key, files: [...L.files.keys()], by, ...(base ? { base } : {}), ...(by !== 'codex' && S.acct ? { account: S.acct } : {}) });
   return r && r.id;
 }
 
