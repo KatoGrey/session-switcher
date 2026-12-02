@@ -2,7 +2,8 @@
 /* The conversation map: a slim strip beside a long chat, with a mark for each of your messages, each
    hand-over between Claude and Codex, each picture made, warnings, and the replies themselves (faint, in
    each one's color), plus the part you're looking at. Click a mark to go to it, or anywhere on the strip
-   to jump to that point. It shows only when the chat is long enough to need it, and not on a phone. */
+   to jump to that point; drag it like a scroll bar, or use the wheel over it. While it shows, it is the chat's
+   scroll bar (the browser's own is hidden). It shows only when the chat is long enough to need it, and not on a phone. */
 
 const ChatMap = { timer: 0, marks: [] };
 const firstLine = el => (el.innerText || '').trim().split('\n').find(Boolean) || '';
@@ -24,6 +25,7 @@ function drawMap() {
   const H = sc.scrollHeight, h = sc.clientHeight;
   const show = !$c('chat').hidden && H > h * 1.6 && sc.clientWidth > 620;
   map.hidden = !show;
+  sc.classList.toggle('mapped', show);
   if (!show) { ChatMap.marks = []; return; }
   const len = h - 24, top = sc.offsetTop + 12, base = sc.getBoundingClientRect().top - sc.scrollTop;
   map.style.top = `${top}px`; map.style.height = `${len}px`;
@@ -61,7 +63,40 @@ function mapSoon() { if (ChatMap.timer) return; ChatMap.timer = setTimeout(() =>
     e.preventDefault(); e.stopPropagation();
     sc.scrollTo({ top: e.key === 'Home' ? 0 : e.key === 'End' ? sc.scrollHeight : sc.scrollTop + steps[e.key], behavior: motionOk() ? 'smooth' : 'auto' });
   });
-  $c('cMap').addEventListener('click', e => {
+  // Dragged like a scroll bar: the part you're looking at follows the pointer, held where you grabbed it (or centred
+  // under the pointer). The pointer is captured only once it moves, so a press that doesn't is still a click on the mark
+  // under it.
+  const map = $c('cMap');
+  let drag = null, dragged = false;
+  map.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || map.hidden) return;
+    const r = map.getBoundingClientRect(), v = map.querySelector('.cm-view'), vr = v && v.getBoundingClientRect();
+    const thumb = vr ? vr.height : 16;
+    const grab = vr && e.clientY >= vr.top && e.clientY <= vr.bottom ? e.clientY - vr.top : thumb / 2;
+    drag = { id: e.pointerId, y0: e.clientY, grab, top: r.top, len: r.height, thumb, moved: false };
+    dragged = false;
+  });
+  map.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved) {
+      if (Math.abs(e.clientY - drag.y0) < 3) return;
+      drag.moved = true; map.classList.add('dragging');
+      try { map.setPointerCapture(e.pointerId); } catch { /* the pointer has gone */ }
+    }
+    const room = Math.max(1, drag.len - drag.thumb), max = Math.max(0, sc.scrollHeight - sc.clientHeight);
+    sc.scrollTop = Math.max(0, Math.min(1, (e.clientY - drag.top - drag.grab) / room)) * max;
+  });
+  const endDrag = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    dragged = drag.moved; drag = null; map.classList.remove('dragging');
+    try { map.releasePointerCapture(e.pointerId); } catch { /* not captured */ }
+  };
+  map.addEventListener('pointerup', endDrag);
+  map.addEventListener('pointercancel', endDrag);
+  // The wheel over the strip scrolls the chat, as it did over the browser's own scroll bar.
+  map.addEventListener('wheel', e => { sc.scrollBy({ top: e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * sc.clientHeight : e.deltaY }); }, { passive: true });
+  map.addEventListener('click', e => {
+    if (dragged) { dragged = false; return; }   // the end of a drag, not a click
     const m = e.target.dataset && e.target.dataset.i !== undefined ? ChatMap.marks[+e.target.dataset.i] : null;
     const smooth = motionOk() ? 'smooth' : 'auto';
     if (m && m.el.isConnected) {

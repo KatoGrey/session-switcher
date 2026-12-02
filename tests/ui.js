@@ -3314,6 +3314,25 @@ module.exports = [
       t.check('the map works from the keyboard and its thumb stays inside a very long chat', end.end < 2 && end.bottom <= 1 && end.role === 'scrollbar', end);
       await b.key('Home', 'Home', 36); await sleep(300);
       t.check('Home on the map returns to the start', await b.eval(`return document.getElementById('cScroll').scrollTop < 2 && /0%/.test(document.getElementById('cMap').getAttribute('aria-valuetext'))`));
+      // While it shows, it is the chat's scroll bar: the browser's own is hidden, and scrolling still works.
+      const bar = await b.eval(`const sc = document.getElementById('cScroll'); return { mapped: sc.classList.contains('mapped'), gutter: sc.offsetWidth - sc.clientWidth }`);
+      t.check('with the map showing, the browser’s own scroll bar is hidden', bar.mapped && bar.gutter === 0, bar);
+      // Dragged like a scroll bar: hold the part you're looking at and pull it halfway down.
+      const at = await b.eval(`const v = document.querySelector('#cMap .cm-view').getBoundingClientRect(), m = document.getElementById('cMap').getBoundingClientRect(); return { x: v.left + v.width / 2, y: v.top + v.height / 2, mid: m.top + m.height / 2 }`);
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+      await b.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button: 'left', clickCount: 1 });
+      for (let i = 1; i <= 8; i++) { await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y + ((at.mid - at.y) * i) / 8, button: 'left', buttons: 1 }); await sleep(30); }
+      const during = await b.eval(`return document.getElementById('cMap').classList.contains('dragging')`);
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.mid, button: 'left', clickCount: 1 });
+      await sleep(400);
+      const dragged = await b.eval(`const sc = document.getElementById('cScroll'), max = sc.scrollHeight - sc.clientHeight; return { f: +(sc.scrollTop / max).toFixed(3), dragging: document.getElementById('cMap').classList.contains('dragging') }`);
+      t.check('dragging the map scrolls the chat, and letting go isn’t taken for a click', during && dragged.f > .3 && dragged.f < .7 && !dragged.dragging, { during, ...dragged });
+      // The wheel over the strip scrolls the chat too.
+      const w0 = await b.eval(`return document.getElementById('cScroll').scrollTop`);
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.mid, deltaX: 0, deltaY: 600 });
+      await sleep(500);
+      const w1 = await b.eval(`return document.getElementById('cScroll').scrollTop`);
+      t.check('the wheel over the map scrolls the chat', w1 > w0 + 200, { w0, w1 });
       await b.eval(`localStorage.removeItem('seen-at'); localStorage.removeItem('last-chat'); return 1`);
     },
   },
