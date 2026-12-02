@@ -181,7 +181,7 @@ module.exports = [
       t.check('the top bar’s controls sit in the sidebar, all of them shown', Object.values(parts).every(p => p && p.shown && p.l >= 0 && p.l + p.w <= nav + 1), { nav, parts });
       t.check('there’s no top bar above the pages', await b.eval(`return getComputedStyle(document.documentElement).getPropertyValue('--bar-h').trim() === '0px'`));
       const sheet = await b.eval(`const p = document.getElementById('page'), s = getComputedStyle(p); return { radius: parseFloat(s.borderTopLeftRadius), scroller: pageScroller() === p, scrolls: s.overflowY }`);
-      t.check('pages sit on a rounded sheet that scrolls on its own', sheet.radius >= 10 && sheet.scroller && sheet.scrolls === 'auto', sheet);
+      t.check('pages sit on a sheet with crisp rounded corners that scrolls on its own', sheet.radius >= 6 && sheet.radius <= 10 && sheet.scroller && sheet.scrolls === 'auto', sheet);
 
       // Going to a page starts at its top; coming back from a chat returns to where you were.
       await b.eval(`const p = document.getElementById('page'); p.scrollTop = 600; return 1`); await sleep(100);

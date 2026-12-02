@@ -1152,3 +1152,5 @@
 :root.v6:not([data-family]) .c-map .cm-view { border-color: transparent; background: color-mix(in srgb, var(--parch) 9%, transparent); border-radius: var(--v6-r-xs); }
 :root.v6:not([data-family]) .c-map .cm.you { box-shadow: none; }
 :root.v6:not([data-family]) .c-map .cm.chap { box-shadow: none; }
+/* Usage rings beside Home: no glow under the ring. */
+:root.v6:not([data-family]) .v6-side .dial-card .ring, :root.v6:not([data-family]) .v6-side .dial-card svg { filter: none; }
