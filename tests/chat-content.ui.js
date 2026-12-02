@@ -6,7 +6,7 @@ module.exports = [{
   name: 'chat content layout',
   async run(t) {
     const b = await t.open({ width: 1920, height: 1100 });
-    await b.eval(`ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} }); return 1`);
+    await b.eval(`await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} }); return 1`);
     await sleep(800);
     await b.eval(`
       document.getElementById('chat').classList.add('focus');
