@@ -24,7 +24,7 @@ const Skills = (() => {
   // soft: after a change, only what moved is redrawn (the summary, the notice, each row), so focus and scroll stay put.
   async function load({ soft = false } = {}) {
     st.loading = true;
-    try { st.data = await api(`/api/skills${cwdNow() ? `?cwd=${enc(cwdNow())}` : ''}`); st.err = null; }
+    try { st.data = await api(`/api/skills${cwdNow() ? `?cwd=${enc(cwdNow())}` : ''}`); st.err = null; st.loadedAt = Date.now(); }
     catch (err) { st.err = err.message; }
     finally { st.loading = false; }
     if (S.view === 'skills') {
@@ -460,7 +460,13 @@ const Skills = (() => {
     try { const r = await api('/api/skills/install', { fromDir: dir, assistants: WHO.filter(w => st.data && st.data.assistants[w] && st.data.assistants[w].installed), scope: 'all', source: { kind: 'folder', path: dir } }); toast(`Added ${(r.installed || []).join(', ') || 'it'}. New chats will use ${(r.installed || []).length === 1 ? 'it' : 'them'}.`, 7000); load(); }
     catch (err) { toast(`Couldn’t add it: ${err.message}`, 7000); }
   }
-  async function loadDiscover() { try { st.discover = await api('/api/skills/discover'); } catch (err) { st.discover = { categories: [], picks: [], kits: [], offline: true, error: err.message }; } if (S.view === 'skills' && st.tab === 'discover') draw(); }
+  // quiet: a refresh the server announced. It doesn't redraw under you while you search or read results.
+  async function loadDiscover({ quiet = false } = {}) {
+    try { st.discover = await api('/api/skills/discover'); } catch (err) { if (quiet) return; st.discover = { categories: [], picks: [], kits: [], offline: true, error: err.message }; }
+    if (S.view !== 'skills' || st.tab !== 'discover') return;
+    if (quiet && (st.results || st.searching || document.activeElement?.id === 'skFind')) return;
+    draw();
+  }
   async function search(q) {
     st.searchQ = q; st.searching = true; if (st.tab !== 'discover') st.tab = 'discover'; draw();
     try { const r = await api(`/api/skills/search?q=${enc(q)}`); st.results = r.results || []; if (r.limited) st.discover = { ...(st.discover || {}), limited: true, hint: r.hint }; }
@@ -564,7 +570,16 @@ const Skills = (() => {
   }, true);
   document.addEventListener('mousedown', e => { if (st.drawer && !e.target.closest('#skDrawer, #menu, .menu, #skReview, .toast, [data-row], [data-sk-menu]')) closeDrawer(); });
 
-  function render() { draw(); if (!st.data && !st.loading) load(); else if (st.data && !st.loading) load(); }
+  // Called whenever the app redraws the current page, which a chat's state changing elsewhere does every few seconds:
+  // the page is drawn when you arrive and kept after that (redrawing it each time reset the list under you and read it
+  // again), and the list is read again only when it's more than half a minute old, then patched in place.
+  function render() {
+    const shown = !!document.querySelector('#page > .sk');
+    if (!shown) draw();
+    if (!st.loading && (!st.data || Date.now() - (st.loadedAt || 0) > 30000)) load({ soft: shown });
+  }
+  // The server refreshed what it keeps for Discover (newer lists from GitHub and skills.sh): read it again.
+  function changed(d = {}) { if (d.discover && st.discover) loadDiscover({ quiet: true }); }
   // For a chat's / menu: a dot for each assistant that has this skill on. The list is read once, the first time it's
   // asked for; until then there are no dots (the next time the menu opens, they're there).
   function whoDots(name) {
@@ -586,5 +601,5 @@ const Skills = (() => {
     e.preventDefault(); e.stopPropagation();
     (st.data ? Promise.resolve() : load()).then(() => openDrawer(chip.dataset.skill));
   }, true);
-  return { render, load, whoDots, open: () => { st.cwd = fromHere(); go('skills'); }, add: anchor => { go('skills'); setTimeout(() => addMenu(anchor || document.querySelector('[data-sk="add"]') || document.body), 60); }, find: q => { go('skills'); setTimeout(() => (q ? search(q) : (st.tab = 'discover', loadDiscover(), draw(), $('skFind')?.focus())), 60); }, checkUpdates: () => { go('skills'); st.tab = 'updates'; setTimeout(checkUpdates, 60); }, openDrawer, review: openReview };
+  return { render, load, changed, whoDots, open: () => { st.cwd = fromHere(); go('skills'); }, add: anchor => { go('skills'); setTimeout(() => addMenu(anchor || document.querySelector('[data-sk="add"]') || document.body), 60); }, find: q => { go('skills'); setTimeout(() => (q ? search(q) : (st.tab = 'discover', loadDiscover(), draw(), $('skFind')?.focus())), 60); }, checkUpdates: () => { go('skills'); st.tab = 'updates'; setTimeout(checkUpdates, 60); }, openDrawer, review: openReview };
 })();

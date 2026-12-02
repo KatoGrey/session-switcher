@@ -123,6 +123,23 @@ module.exports = [
       // Discover: picks, and a look-alike flagged.
       await b.eval(`document.querySelector('[data-sk-tab="discover"]').click(); return 1`); await sleep(1500);
       t.check('Discover shows Picks and Kits', await b.eval(`return document.querySelectorAll('.sk-card').length >= 4 && document.querySelectorAll('.sk-kit').length === 4`));
+      // The app redraws the current page whenever a chat's state changes elsewhere: Skills stays as it is (it used to be
+      // redrawn and read again each time, "continually refreshing").
+      const kept = await b.eval(`const sk = document.querySelector('#page > .sk'); sk.dataset.mark = 'still-here';
+        const was = window.fetch; let reads = 0; window.fetch = (u, ...r) => { if (/\\/api\\/skills(\\?|$)/.test(String(u))) reads++; return was(u, ...r); };
+        for (let i = 0; i < 4; i++) renderPage(); await new Promise(r => setTimeout(r, 600)); window.fetch = was;
+        return { same: document.querySelector('#page > .sk')?.dataset.mark === 'still-here', reads }`);
+      t.check('the app’s redraws leave the Skills page alone, and don’t read its list again', kept.same && kept.reads === 0, kept);
+      // The server says it refreshed what it keeps for Discover: the lists are read again.
+      const fresh = await b.eval(`const was = window.fetch; let reads = 0; window.fetch = (u, ...r) => { if (/\\/api\\/skills\\/discover/.test(String(u))) reads++; return was(u, ...r); };
+        document.querySelector('.sk').dataset.mark = 'before'; Skills.changed({ discover: true }); await new Promise(r => setTimeout(r, 800)); window.fetch = was;
+        return { reads, redrawn: document.querySelector('.sk')?.dataset.mark !== 'before', cards: document.querySelectorAll('.sk-card').length }`);
+      t.check('when the server refreshes Discover’s lists, the page reads them again', fresh.reads === 1 && fresh.redrawn && fresh.cards >= 4, fresh);
+      const typing = await b.eval(`const f = document.getElementById('skFind'); f.focus(); f.value = 'half a wo'; document.querySelector('.sk').dataset.mark = 'typing';
+        Skills.changed({ discover: true }); await new Promise(r => setTimeout(r, 800));
+        const now = document.getElementById('skFind'); const out = { kept: document.querySelector('.sk')?.dataset.mark === 'typing', value: now.value, focused: document.activeElement === now };
+        now.value = ''; now.blur(); return out`);
+      t.check('but not while you type a search', typing.kept && typing.value === 'half a wo' && typing.focused, typing);
       await b.eval(`const f = document.getElementById('skFind'); f.value = 'superpowers'; f.focus(); return 1`);
       await key(b, 'Enter', 'Enter', 13); await sleep(1200);
       t.check('a search flags the look-alike', await b.eval(`return [...document.querySelectorAll('.sk-res')].some(r => /101-skills/.test(r.textContent) && /Look-alike/.test(r.textContent))`));

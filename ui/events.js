@@ -327,6 +327,7 @@ function connectLive() {
   es.addEventListener('tasks', e => { try { S.tasks = JSON.parse(e.data).tasks || []; } catch { return; } renderQueue(); });
   es.addEventListener('activity', e => { try { applyActivity(JSON.parse(e.data).list); } catch { return; } watchActivity(); renderLiveSoon(); if (typeof restCheck === 'function' && document.documentElement.classList.contains('at-rest')) restCheck(); });
   es.addEventListener('routines', () => { if (window.Routines) Routines.changed(); });
+  es.addEventListener('skills', e => { let d = {}; try { d = JSON.parse(e.data); } catch { return; } if (typeof Skills !== 'undefined' && Skills.changed) Skills.changed(d); });
   es.addEventListener('organize', e => { try { S.org = orgShape(JSON.parse(e.data)); } catch { return; } renderNav(); renderLive(); if (window.ChatUI && ChatUI.refreshCrumb) ChatUI.refreshCrumb(); });
   es.addEventListener('restart', e => { try { S.restart = JSON.parse(e.data) || {}; } catch { return; } if (S.restart.restarting) restarting(S.pid); else { renderRestartBar(); if (S.restart.error) toast(S.restart.error, 9000); } });
   es.addEventListener('update', e => { try { S.update = !!JSON.parse(e.data).ready; } catch { return; } renderBar(); });
