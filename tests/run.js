@@ -167,9 +167,11 @@ async function main() {
       // of holding the whole run until GitHub cancels it with nothing to say.
       const began = Date.now();
       let limit;
-      const hung = new Promise(r => { limit = setTimeout(() => r('hung'), SUITE_MS); });
+      // A suite that does a lot (several screen sizes, say) can ask for longer: `ms` on the suite.
+      const suiteMs = suite.ms || SUITE_MS;
+      const hung = new Promise(r => { limit = setTimeout(() => r('hung'), suiteMs); });
       try {
-        if (await Promise.race([suite.run(t).then(() => 'done'), hung]) === 'hung') t.check(`finished within ${SUITE_MS / 60000} minutes`, false, 'it stopped answering');
+        if (await Promise.race([suite.run(t).then(() => 'done'), hung]) === 'hung') t.check(`finished within ${suiteMs / 60000} minutes`, false, 'it stopped answering');
       } catch (err) { t.check('finished without an error', false, err.message); } finally { clearTimeout(limit); over = true; }
       if (Date.now() - began > 60000) lines.push(`  (took ${Math.round((Date.now() - began) / 1000)} s)`);
       for (const b of browsers) {

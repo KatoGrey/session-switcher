@@ -2209,6 +2209,7 @@ module.exports = [
   },
   {
     name: 'screens',
+    ms: 10 * 60000,   // five screen sizes, each with a chat opened
     // Every screen size: a long menu stays on screen and scrolls to its last item; dialogs fit, at the
     // normal and the biggest interface size.
     async run(t) {
@@ -2219,9 +2220,13 @@ module.exports = [
         if (size.ui) { await b.eval(`Look.set({ ui: ${size.ui} }); return 1`); await sleep(400); }
         const bar = await b.eval(`const r = document.querySelector('.bar'); return { fits: r.scrollWidth <= innerWidth + 1 && [...r.children].every(c => c.getBoundingClientRect().right <= innerWidth + 1), w: r.scrollWidth, iw: innerWidth }`);
         t.check(`${name}: the top bar keeps to the screen`, bar.fits, bar);
-        await b.eval(`ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} }); return 1`); await sleep(2500);
+        await b.eval(`await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} }); return 1`); await sleep(1200);
         await b.eval(`document.querySelector('[data-c="more"]').click(); return 1`); await sleep(400);
-        const m = await b.eval(`const m = document.getElementById('menu'), z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--look-ui')) || 1, r = m.getBoundingClientRect();
+        // Measured once it has finished opening (a spring that overshoots is briefly taller); 2 s at most.
+        const m = await b.eval(`const m = document.getElementById('menu'), z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--look-ui')) || 1;
+          const opening = m.getAnimations({ subtree: true }).filter(a => (a.effect && a.effect.getTiming().iterations) !== Infinity).map(a => a.finished.catch(() => {}));
+          await Promise.race([Promise.all(opening), new Promise(r => setTimeout(r, 2000))]); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const r = m.getBoundingClientRect();
           const inView = r.top >= -1 && r.bottom * 1 <= innerHeight + 1;
           m.scrollTop = m.scrollHeight; await new Promise(r => setTimeout(r, 50));
           const items = m.querySelectorAll('button'), last = items[items.length - 1].getBoundingClientRect();
