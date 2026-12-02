@@ -263,7 +263,14 @@ test('prs: board follows search cursors, deduplicates linked PRs, and exposes a 
     const query = args.find(a => a.startsWith('query='));
     calls.push(query);
     if (query.includes('after: "next"')) return response({ data: { authored: conn([{ ...row, number: row.number + 1 }]) } });
-    return response({ data: { authored: conn([row], 'next'), review: conn([]), assigned: omitAssigned ? null : conn([]), merged: conn([]), x0: { pullRequest: row } } });
+    // One request per list (and one for the linked PRs): each answers for itself.
+    const data = {};
+    if (/authored: search/.test(query)) data.authored = conn([row], 'next');
+    if (/review: search/.test(query)) data.review = conn([]);
+    if (/assigned: search/.test(query)) data.assigned = omitAssigned ? null : conn([]);
+    if (/merged: search/.test(query)) data.merged = conn([]);
+    if (/x0: repository/.test(query)) data.x0 = { pullRequest: row };
+    return response({ data });
   } });
   const extra = [{ repo: 'Acme/Game', number: PR.number }, { repo: 'acme/game', number: String(PR.number) }];
   const board = await prs.board({ extra });
@@ -272,9 +279,32 @@ test('prs: board follows search cursors, deduplicates linked PRs, and exposes a 
   assert.deepEqual(board.prs[0].roles, ['authored', 'linked']);
   assert.equal(board.prs[0].mine, true);
   assert.equal(board.prs[0].headSha, PR.headRefOid);
-  assert.doesNotMatch(calls[0], /x1: repository/);
+  assert.ok(calls.every(c => !/x1: repository/.test(c)), 'the same linked PR twice is asked for once');
+  assert.ok(calls.every(c => (c.match(/: search\(/g) || []).length <= 1), 'one list per request');
   omitAssigned = true;
   assert.match((await prs.board({ extra, fresh: true })).partialReason, /only part of the pull request list/);
+});
+
+test('prs: a list GitHub doesn’t answer is tried again, the rest still show, and only all of them failing is an error', async () => {
+  const row = { ...PR, repository: { nameWithOwner: 'acme/game' }, author: { login: 'katogrey' } };
+  let reviewFails = 0, allFail = false;
+  const prs = createPrs({ run: async (_, args) => {
+    if (args[0] === 'auth') return signedIn;
+    const query = args.find(a => a.startsWith('query='));
+    if (allFail || /review: search/.test(query)) { if (/review: search/.test(query)) reviewFails++; return { code: 1, out: '', err: 'gh: HTTP 502' }; }
+    const data = {};
+    if (/authored: search/.test(query)) data.authored = conn([row]);
+    if (/assigned: search/.test(query)) data.assigned = conn([]);
+    if (/merged: search/.test(query)) data.merged = conn([]);
+    return response({ data });
+  } });
+  const board = await prs.board();
+  assert.equal(reviewFails, 2, 'a failed list is tried once more');
+  assert.deepEqual(board.prs.map(p => p.number), [PR.number], 'the lists that answered are shown');
+  assert.equal(board.partial, true);
+  assert.match(board.partialReason, /Waiting on your review/);
+  allFail = true;
+  await assert.rejects(prs.board({ fresh: true }), e => e.status === 502);
 });
 
 test('prs: capped board pagination preserves partial rows and advertises the limit', async () => {
@@ -282,9 +312,10 @@ test('prs: capped board pagination preserves partial rows and advertises the lim
   const row = { ...PR, repository: { nameWithOwner: 'acme/game' } };
   const prs = createPrs({ run: async (_, args) => {
     if (args[0] === 'auth') return signedIn;
+    const query = args.find(a => a.startsWith('query='));
+    if (!/authored: search/.test(query)) return response({ data: { review: conn([]), assigned: conn([]), merged: conn([]) } });
     pages++;
-    const authored = conn([{ ...row, number: pages }], `cursor-${pages}`);
-    return response({ data: { authored, review: conn([]), assigned: conn([]), merged: conn([]) } });
+    return response({ data: { authored: conn([{ ...row, number: pages }], `cursor-${pages}`) } });
   } });
   const board = await prs.board();
   assert.equal(pages, 5);
