@@ -1082,3 +1082,10 @@
 :root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas[data-gemini] i:nth-child(3), :root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas[data-cursor] i:nth-child(4) { opacity: 0; }
 :root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas[data-need] .v6-need { opacity: .3; }
 @media (min-width:981px) { :root.v6[data-theme="studio-dark"]:not([data-family]) .page { background: var(--v6-sheet); } }
+/* Room for what you type, in every field: 14 pixels a side in dialogs whatever the field (links and numbers too),
+   12 for small inline ones (Quiet hours' times, a pasted key), and the Companion's search. */
+:root.v6:not([data-family]) dialog input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="time"]) { padding-left: 14px; padding-right: 14px; }
+:root.v6:not([data-family]) input[type="time"] { padding: 4px 10px; min-height: 30px; border-radius: var(--v6-r); }
+:root.v6:not([data-family]) .mcp-paste-row input { padding: 7px 12px; }
+:root.v6:not([data-family]) #aideQ { padding-left: 14px; padding-right: 14px; }
+:root.v6:not([data-family]) .wk-search { padding: 6px 12px; }

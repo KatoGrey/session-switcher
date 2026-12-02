@@ -64,7 +64,8 @@ function roomInside() {
     // a pill's round ends more than a small chip's corners.
     const writing = /^(INPUT|TEXTAREA)$/.test(el.tagName) ? px(s.fontSize) >= 14 : !!el.querySelector(':scope > textarea, :scope > div > textarea');
     const big = box.width > 240 && box.height > 44;
-    const side = writing ? 14 : big ? 10 : pill ? 9 : 6, tall = box.height > 56;
+    const field = /^(INPUT|TEXTAREA)$/.test(el.tagName);
+    const side = writing ? 14 : field ? 10 : big ? 10 : pill ? 9 : 6, tall = box.height > 56;
     const bad = [];
     if (gap.l < side && gap.l > -50) bad.push(`left ${gap.l.toFixed(0)}`);
     if (gap.r < side && gap.r > -50 && !/^(SELECT)$/.test(el.tagName)) bad.push(`right ${gap.r.toFixed(0)}`);
