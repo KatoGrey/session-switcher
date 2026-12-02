@@ -1134,3 +1134,7 @@
 :root.v6:not([data-family]) .v6-l-s:focus-visible { border-color: transparent; }
 /* A chat row's project: quiet type, as on Home's cards (colour is kept for state: open, in a terminal, needs you). */
 :root.v6:not([data-family]) #page ul.rows .r-chip { color: var(--ash-2); font-weight: 520; }
+/* The tab you're on is marked in ink, the same on a project's page and on Your work (clay means Claude and "working"). */
+:root.v6:not([data-family]) .wt::after { background: var(--parch); }
+:root.v6:not([data-family]) :is(.wk-filters, .wk-detail-tabs) button[aria-pressed="true"] { border-bottom-color: var(--parch); }
+:root.v6:not([data-family]) .wk-emblem { color: var(--ash-2); }
