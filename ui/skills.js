@@ -306,7 +306,7 @@ const Skills = (() => {
       ${(sf.findings || []).map(f => `<p class="sk-find-r ${esc(f.level)}"><b>${esc(f.title)}</b>${f.detail ? ` <span>${esc(f.detail)}</span>` : ''}${where(f)}</p>`).join('') || '<p class="sk-none">Our own checks found nothing to worry about.</p>'}
       ${sf.truncated ? '<p class="sk-hint">It’s large: only its first files were checked.</p>' : ''}`;
     const who = p ? p.publisher || (p.source && p.source.owner) || '' : '';
-    return `<header class="sk-dh"><div><h2>${esc(s.name)}</h2><span class="sk-pub">${p ? `${esc(p.name)}${who ? ` · ${esc(who)}` : ''}${verified(p.verified)}${packVersion(p) ? ` · ${esc(packVersion(p))}` : ''}` : s.origin === 'yours' ? 'Yours' : s.origin === 'plugin' ? 'From a plugin' : s.origin === 'project' ? 'This project’s own' : ''}</span></div>
+    return `<header class="sk-dh"><div><h2>${esc(s.name)}</h2><span class="sk-pub">${p ? `${esc(p.name)}${who ? ` · ${esc(who)}` : ''}${verified(p.verified)}${packVersion(p) ? `<span class="sk-vtag">${esc(packVersion(p))}</span>` : ''}` : s.origin === 'yours' ? 'Yours' : s.origin === 'plugin' ? 'From a plugin' : s.origin === 'project' ? 'This project’s own' : ''}</span></div>
         <div class="sk-dh-r"><button class="btn prime sm" data-sk-try="${esc(s.name)}">Try it</button>${s.editable ? `<button class="btn sm" data-sk-edit="${esc(s.name)}">Edit</button>` : ''}<button class="sk-dots" data-sk-menu="${esc(s.name)}" aria-label="More">⋯</button><button class="sk-x" data-sk="close" aria-label="Close">✕</button></div></header>
       <div class="sk-dbody">
       ${sec('What it does', `<p>${esc(s.description || '')}</p>`)}

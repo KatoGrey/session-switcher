@@ -1038,3 +1038,9 @@
 :root.v6:not([data-family]) .ap-row { border-radius: 10px; }
 :root.v6:not([data-family]) .ap-bar small { font: 600 11.5px/1 var(--f-ui); letter-spacing: 0; text-transform: none; }
 :root.v6:not([data-family]) .ap-bar small::first-letter { text-transform: uppercase; }
+/* A row of words and a button (Setup's PC check-up, and others like it): the button keeps its own height, centred,
+   instead of stretching to the height of the words beside it on a narrow screen. A panel focused by the app (a
+   skill's details) isn't a place you tabbed to: no ring around the whole of it. */
+:root.v6:not([data-family]) #setupBody .row2 { align-items: center; }
+:root.v6:not([data-family]) #setupBody .row2 > .btn { align-self: center; flex: none; }
+:root.v6:not([data-family]) #skDrawer:focus-visible { outline: none; }
