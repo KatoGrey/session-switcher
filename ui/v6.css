@@ -1049,3 +1049,11 @@
 :root.v6:not([data-family]) .perm { --perm-bg: color-mix(in srgb, var(--gilt, #d9bf74) 7%, var(--v6-sheet)); background: var(--perm-bg); border-radius: var(--v6-r-lg); }
 :root.v6:not([data-family]) .perm.codex { --perm-bg: color-mix(in srgb, var(--codex) 8%, var(--v6-sheet)); }
 :root.v6:not([data-family]) .perm :is(.dec-note, .perm-b) { background: linear-gradient(180deg, color-mix(in srgb, var(--perm-bg) 0%, transparent), var(--perm-bg) 10px); }
+/* Appearance: Match device / Light / Dark (and the other one-of choices built the same way) as one joined control,
+   like every other choice of one in the new design. Theme cards keep their ring in each theme's own accent. */
+:root.v6:not([data-family]) .lk-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--v6-line-2); border-radius: 11px; background: var(--vellum); }
+:root.v6:not([data-family]) .lk-seg button { border: 0; border-radius: 8px; padding: 7px 14px; background: none; color: var(--ash); font: 600 13px/1.2 var(--f-ui); box-shadow: none; transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
+:root.v6:not([data-family]) .lk-seg button:hover { color: var(--parch-2); }
+:root.v6:not([data-family]) .lk-seg button[aria-checked="true"] { background: var(--vellum-3); color: var(--parch); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 1px 2px rgb(0 0 0 / .25); }
+:root.v6:not([data-family]) .lk-seg button small { font: 450 11.5px var(--f-ui); }
+:root.v6:not([data-family]) .lk-theme { border-radius: 13px; }
