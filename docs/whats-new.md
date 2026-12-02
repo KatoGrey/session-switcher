@@ -4,7 +4,7 @@
 
 - **Dark** is now near-black and neutral, with off-white text, in the new design and the classic look alike. Colour is kept for what it means: who's working, what needs you, and what's open.
 - Your pages sit on one raised sheet over soft light in your theme's colours. The sidebar holds the search, your account and the alerts.
-- **The room reflects your work.** The light behind the sheet belongs to your assistants: Claude's brightens while a Claude chat works, Codex's, Gemini's and Cursor's too. A warm light rises over the room when a chat needs your OK, so you can tell from the corner of your eye.
+- **The room reflects your work.** The light behind the sheet belongs to your assistants: Claude's brightens while a Claude chat works, Codex's, Gemini's and Cursor's too. A warm light rises over the room when a chat needs your OK, so you can tell from the corner of your eye. Dark keeps the room still: only a faint warm light when a chat needs you.
 - Titles are in a serif (Source Serif 4), or in the heading font you picked. Home's headline puts its state word in italic, in that state's colour: in "Two chats *await* you", *await* is gold.
 - **Home** opens with a box that asks what to work on next. Type, pick the project, the assistant and how it runs, and press Enter. Below it are one-click suggestions and a bar of the page's sections that stays in view. Pull requests, recent chats and your projects are all still there.
 - In a chat, the line beside each reply takes its assistant's colour, and light pours down it while one is replying. The light around the message box sweeps round once as you click into it.
