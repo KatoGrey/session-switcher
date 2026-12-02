@@ -1019,8 +1019,8 @@
 :root.v6:not([data-family]) #chat.to-gemini { --c-target: var(--gemini); }
 :root.v6:not([data-family]) #chat.to-both { --c-target: var(--focus); }
 :root.v6:not([data-family]) body:not(.aide-panel) #chat .c-box:focus-within {
-  border-color: color-mix(in srgb, var(--c-target) 40%, var(--v6-line-2));
-  box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px color-mix(in srgb, var(--c-target) 22%, transparent), var(--v6-shadow-lg); }
+  border-color: color-mix(in srgb, var(--c-target) 34%, var(--v6-line-2));
+  box-shadow: inset 0 1px 0 var(--v6-edge-hi), var(--v6-shadow-lg); }
 :root.v6:not([data-family]) #chat .c-box::before { background: conic-gradient(from var(--v6-orbit, 0deg), transparent 0 60%, var(--c-target), color-mix(in srgb, var(--c-target) 50%, var(--focus)), transparent 92%); }
 :root.v6:not([data-family]) body.motion :is(#chat .c-box, .v6-l-box):focus-within::before { animation: v6-orbit-fade 1.5s var(--v6-ease-out) 1 forwards; }
 :root.v6:not([data-family]) body:not(.motion) :is(#chat .c-box, .v6-l-box)::before { display: none; }
@@ -1103,9 +1103,8 @@
 :root.v6[data-theme="studio-dark"]:not([data-family]) .btn.gilt:hover:not(:disabled) { background: color-mix(in srgb, var(--needs, var(--gilt)) 86%, white); }
 :root.v6[data-theme="studio-dark"]:not([data-family]) .btn.danger-prime { background: var(--error); }
 :root.v6[data-theme="studio-dark"]:not([data-family]) .v6-l-go { background: var(--parch); box-shadow: 0 1px 0 rgb(0 0 0 / .5); }
-:root.v6[data-theme="studio-dark"]:not([data-family]) body:not(.aide-panel) #chat .c-box:focus-within {
-  border-color: color-mix(in srgb, var(--c-target) 34%, var(--v6-line-2)); box-shadow: var(--v6-shadow-lg); }
-:root.v6[data-theme="studio-dark"]:not([data-family]) .chat .turn .who-n::before { width: 9px; height: 9px; border-radius: 2px; margin: 0 2px; background: var(--who-c, var(--claude)); box-shadow: none; }
+/* Who wrote a turn: a small square in their colour, beside their name. */
+:root.v6:not([data-family]) .chat .turn .who-n::before { width: 9px; height: 9px; border-radius: 2px; margin: 0 2px; background: var(--who-c, var(--claude)); box-shadow: none; }
 /* Dark: a project without a picture keeps its colour as a low wash, not a glow. */
 :root.v6[data-theme="studio-dark"]:not([data-family]) .wp-hero .w-glyph::before { opacity: .32; }
 :root.v6[data-theme="studio-dark"]:not([data-family]) .wp-hero .w-glyph::after { opacity: .18; }
