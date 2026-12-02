@@ -208,7 +208,9 @@ test('Cursor file work keeps the paths that arrive after a tool is announced', a
   assert.deepEqual(chat.ownPaths(new Date(0).toISOString()).map(p => path.basename(p)), ['made.txt', 'gone.txt'], 'Undo owns what it changed, never what it only read');
   assert.deepEqual([...require('../lib/duo').entries(cursor.history(chat.sessionId).items, 'cursor').at(-1).files].map(p => path.basename(p)), ['made.txt', 'gone.txt']);
   assert.equal(tools[0].result.text, 'read me');
-  assert.equal(tools[1].meta.path.toLowerCase(), at('made.txt').toLowerCase());
+  // The same file, whichever way its folder is written (a Mac's /var is /private/var; Windows may give a short name).
+  const real = p => path.join(fs.realpathSync.native(path.dirname(p)), path.basename(p)).toLowerCase();
+  assert.equal(real(tools[1].meta.path), real(at('made.txt')));
   await chat.stop();
 });
 test('a Cursor command is shown whole before it is allowed, and a failing one is marked', async t => {
