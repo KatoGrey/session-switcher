@@ -763,7 +763,8 @@ module.exports = [
       const calls = [];
       const b = await t.open({ aide: true, desktopStub: {}, seen: (p, u, body) => calls.push([p, body]) });
       await sleep(700);
-      const hub = await b.eval(`return { nav: !!document.querySelector('.nav-i[data-view="aide"]'), cards: [...document.querySelectorAll('#aideHub .ai-card b')].map(x => x.textContent), jump: [...document.querySelectorAll('#hubJump [data-jump]')].some(x => x.dataset.jump === 'secCompanion') }`);
+      // (On the bar of sections, or in its More in the new design, where the bar keeps to what has something in it.)
+      const hub = await b.eval(`const onBar = [...document.querySelectorAll('#hubJump [data-jump]')].some(x => x.dataset.jump === 'secCompanion'); let inMore = false; const more = document.querySelector('#hubJump [data-jumpmore]'); if (!onBar && more) { more.click(); await new Promise(r => setTimeout(r, 300)); inMore = [...document.querySelectorAll('#menu [role="menuitem"]')].some(x => x.textContent.includes('Companion')); if (typeof closeMenu === 'function') closeMenu(); } return { nav: !!document.querySelector('.nav-i[data-view="aide"]'), cards: [...document.querySelectorAll('#aideHub .ai-card b')].map(x => x.textContent), jump: onBar || inMore }`);
       t.check('in the sidebar, with a section on the hub, by game', hub.nav && hub.jump && hub.cards[0] === 'Where Winds Meet' && hub.cards.includes('General'), hub);
       t.check('the sidebar count says what it counts', await b.eval(`return document.querySelector('.nav-i[data-view="aide"] .count').textContent === '6 saved chats'`));
       await b.clickOn('.nav-i[data-view="aide"]'); await sleep(500);

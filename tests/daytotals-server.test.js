@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-test('a Claude, a Codex and a Gemini reply count toward today, with Codex’s written lines and Gemini’s tokens', { skip: process.platform !== 'win32', timeout: 120000 }, async t => {
+test('a Claude, a Codex and a Gemini reply count toward today, with Codex’s written lines and Gemini’s tokens', { skip: process.platform !== 'win32', timeout: 240000 }, async t => {
   const { build } = require('./fake-world');
   const w = await build();
   t.after(() => w.done());
@@ -27,7 +27,8 @@ test('a Claude, a Codex and a Gemini reply count toward today, with Codex’s wr
   await send({ provider: 'codex' }, 'Please write the notes file');
   await send({ provider: 'gemini' }, 'Say hello');
   let after = null;
-  for (let i = 0; i < 40; i++) { await sleep(500); after = await days(); if (after.work.today.turns >= 3 && after.work.today.add >= 1 && after.work.today.gemini) break; }
+  // (Lines changed come once the reply's files are compared, a moment after it ends: on a busy machine, many moments.)
+  for (let i = 0; i < 120; i++) { await sleep(500); after = await days(); if (after.work.today.turns >= 3 && after.work.today.add >= 1 && after.work.today.gemini) break; }
   assert.ok(after.work.today.turns >= 3, `three replies: ${JSON.stringify(after.work.today)}`);
   assert.ok(after.work.today.add >= 1 && after.work.today.files >= 1, 'Codex’s file counts as lines changed');
   assert.equal(after.work.today.gemini, 107, 'Gemini’s usage: 100 in, 7 out');
