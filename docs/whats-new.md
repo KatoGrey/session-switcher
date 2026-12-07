@@ -5,7 +5,7 @@
 - **Chats today**, against a usual day for you.
 - **Agent time**: how long your assistants worked today, added up across chats. Three chats working for an hour make three hours. It also shows the most chats that were working at once.
 - **Tokens today**, with a bar against a usual day.
-- **Lines changed**: what replies added and removed today.
+- **Lines changed**: what replies added and removed today. A branch switch, an install, lock files and build output don't count.
 - **Streak**: the days in a row you've worked, and your longest.
 - **Best day**: your most tokens in a day. When today beats it, it says so.
 - On a wide screen, the **last 14 days** as bars, with a line where a usual day comes to. Below them, the **last 26 weeks** as squares, one a day, darker the busier. Hover one to see that day.

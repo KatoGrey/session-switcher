@@ -19,8 +19,14 @@ test('the most at once: overlapping spans, a span ending as another starts is no
   assert.equal(mostAtOnce([[1, 5], [9, 9]]), 1, 'an empty span is nothing');
 });
 
-test('a reply’s lines: what each file gained and lost, not files changed meanwhile, and the files past the first 200', () => {
-  assert.deepEqual(linesOf({ files: [{ add: 10, del: 2 }, { add: 3 }, { add: 50, del: 50, meanwhile: true }], more: 5 }), { add: 13, del: 2, files: 7 });
+test('a reply’s lines: what each file gained and lost; not files changed meanwhile, lock files, build output or bulk changes', () => {
+  assert.deepEqual(linesOf({ files: [{ add: 10, del: 2 }, { add: 3 }, { add: 50, del: 50, meanwhile: true }] }), { add: 13, del: 2, files: 2 });
+  assert.deepEqual(linesOf({ files: [{ path: 'package-lock.json', add: 900 }, { path: 'C:\\p\\dist\\app.js', add: 40 }, { path: 'src/a.ts', add: 5, del: 1 }] }), { add: 5, del: 1, files: 1 });
+  // A file rewritten whole counts as 2,000 lines at most, split as it was.
+  assert.deepEqual(linesOf({ files: [{ path: 'reports/findings.json', add: 16000, del: 0 }, { path: 'x.md', add: 1500, del: 1500 }] }), { add: 3000, del: 1000, files: 2 });
+  // Over 100 files (a branch switch, an install): not counted at all, whether listed or past the first 200.
+  assert.equal(linesOf({ files: Array.from({ length: 101 }, () => ({ add: 1 })) }).add, 0);
+  assert.equal(linesOf({ files: [{ add: 4 }], more: 150 }).bulk, true);
   assert.deepEqual(linesOf({}), { add: 0, del: 0, files: 0 });
 });
 
