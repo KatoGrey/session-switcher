@@ -684,3 +684,69 @@ test('ui-lite readability & accessibility: no text under 11px, opaque muted plac
     assert.match(rtSrc, re, `routineEditorView control "${name}" has an aria-label`);
   }
 });
+
+test('Your days: each day’s tokens and chats, the streak (today counts once it has work), the longest run and the best day', () => {
+  const { daysView } = require('../lib/lite-tokens');
+  const now = new Date(2026, 11, 7, 15, 0);   // Monday 7 December, 3 PM, this computer's time
+  const ledger = { at: 1, files: {
+    a: { provider: 'claude', sid: 'S1', days: { '2026-12-06': [10, 100, 0, 5], '2026-12-05': [1, 1, 1, 1], '2026-12-04': [1, 0, 0, 0] } },
+    b: { provider: 'codex', sid: 'S2', days: { '2026-12-06': [0, 0, 0, 1000], '2026-12-01': [3, 0, 0, 0] } },
+    c: { provider: 'claude', sid: 's1', days: { '2026-12-06': [1, 0, 0, 0] } },   // the same chat (a helper's file), counted once that day
+    d: { provider: 'claude', days: { '2026-11-20': [1, 0, 0, 0], '2026-11-21': [1, 0, 0, 0], '2026-11-22': [1, 0, 0, 0], '2026-11-23': [1, 0, 0, 0], '2026-11-24': [0, 0, 0, 0] } },
+  } };
+  const v = daysView(ledger, now, 30);
+  assert.equal(v.days.length, 30);
+  assert.equal(v.days[29].day, '2026-12-07');
+  const dec6 = v.days.find(x => x.day === '2026-12-06');
+  assert.deepEqual(dec6, { day: '2026-12-06', total: 1116, fresh: 1016, claude: 116, codex: 1000, gemini: 0, chats: 2 });
+  assert.equal(v.todayCounts, false, 'nothing yet today');
+  assert.equal(v.streak, 3, 'the 4th, 5th and 6th: still standing from yesterday');
+  assert.equal(v.longest, 4, '20–23 November (a day of zeros is no work)');
+  assert.deepEqual(v.best, { day: '2026-12-06', total: 1116 });
+  assert.equal(v.bestChats.chats, 2);
+  assert.equal(v.since, '2026-11-20');
+  assert.equal(v.usual.days, 8, 'the days with work in the 30 before today (the 24th had only zeros)');
+  // Some work today: today joins the run.
+  ledger.files.a.days['2026-12-07'] = [5, 0, 0, 0];
+  const w = daysView(ledger, now, 30);
+  assert.equal(w.todayCounts, true);
+  assert.equal(w.streak, 4);
+  assert.equal(w.today.total, 5);
+  // A gap yesterday: the run starts again.
+  delete ledger.files.a.days['2026-12-06']; delete ledger.files.b.days['2026-12-06']; delete ledger.files.c.days['2026-12-06'];
+  assert.equal(daysView(ledger, now, 30).streak, 1);
+  // No ledger yet.
+  const none = daysView(null, now, 7);
+  assert.equal(none.days.length, 7); assert.equal(none.streak, 0); assert.equal(none.best, null); assert.equal(none.usual, null);
+});
+
+test('Last week: Monday to Sunday before this week, its best day, top projects, and the week before', () => {
+  const { weekView } = require('../lib/lite-tokens');
+  const now = new Date(2026, 11, 9, 10, 0);   // Wednesday 9 December: last week is 30 November to 6 December
+  const ledger = { files: {
+    a: { provider: 'claude', sid: 'A', cwd: 'C:/p/Rebirth', days: { '2026-11-30': [10, 0, 0, 0], '2026-12-02': [100, 0, 0, 0], '2026-12-07': [999, 0, 0, 0] } },
+    b: { provider: 'codex', sid: 'B', cwd: 'C:/p/Heavens', days: { '2026-12-06': [5, 5, 0, 0], '2026-11-25': [40, 0, 0, 0] } },
+    c: { provider: 'claude', sid: 'C', cwd: 'C:/p/Rebirth', days: { '2026-11-29': [1, 0, 0, 0] } },
+  } };
+  const place = (sid, cwd) => ({ key: cwd, name: cwd.split('/').pop() });
+  const w = weekView(ledger, place, now);
+  assert.equal(w.from, '2026-11-30'); assert.equal(w.to, '2026-12-06');
+  assert.equal(w.total, 120); assert.equal(w.fresh, 115); assert.equal(w.chats, 2); assert.equal(w.activeDays, 3);
+  assert.deepEqual(w.best, { day: '2026-12-02', total: 100 });
+  assert.deepEqual(w.projects.map(p => [p.name, p.total]), [['Rebirth', 110], ['Heavens', 10]]);
+  assert.deepEqual(w.prev, { total: 41, chats: 2 });
+  // On a Monday, last week is the seven days just ended.
+  assert.equal(weekView(ledger, place, new Date(2026, 11, 7, 9)).from, '2026-11-30');
+});
+
+test('Your days and last week take in a day’s tokens counted elsewhere (Gemini’s)', () => {
+  const { daysView, weekView } = require('../lib/lite-tokens');
+  const now = new Date(2026, 11, 7, 15, 0);
+  const ledger = { files: { a: { provider: 'claude', sid: 'A', days: { '2026-12-05': [10, 0, 0, 0] } } } };
+  const v = daysView(ledger, now, 7, { '2026-12-06': 50, '2026-12-07': 5 });
+  assert.equal(v.streak, 3, 'Gemini’s days count toward the streak');
+  assert.deepEqual(v.best, { day: '2026-12-06', total: 50 });
+  assert.equal(v.today.gemini, 5); assert.equal(v.today.chats, 0);
+  const w = weekView(ledger, () => ({ key: 'x', name: 'x' }), now, { '2026-12-06': 50, '2026-11-29': 7 });
+  assert.equal(w.total, 60); assert.equal(w.prev.total, 7);
+});

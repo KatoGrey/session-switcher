@@ -283,6 +283,31 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
       for (const [k, ago] of [['c-harvest', 14], ['c-shader', 300], ['c-rain', 45]]) chats.push({ id: ID[k], provider: 'codex', times: [min(ago)] });
       return { body: { at: NOW, since: NOW - 864e5, chats } };
     }
+    // Your day in numbers: 26 weeks of days from the chats' records (quiet weekends, a run of 12 days up to today).
+    if (p === '/api/lite/days') {
+      const now = new Date(NOW), y = now.getFullYear(), mo = now.getMonth(), dd = now.getDate();
+      const dk = i => { const x = new Date(y, mo, dd - i); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+      const days = [];
+      for (let i = 181; i >= 0; i--) {
+        const wd = new Date(y, mo, dd - i).getDay(), r = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+        const on = i < 12 || (wd !== 0 && wd !== 6 && r > 0.18) || r > 0.82;
+        const total = on ? Math.round((0.15 + r * r * 2.4) * 1e9) : 0;
+        days.push({ day: dk(i), total, fresh: Math.round(total * 0.025), claude: Math.round(total * 0.8), codex: Math.round(total * 0.2), chats: on ? 3 + Math.round(r * 24) : 0 });
+      }
+      days[181] = { ...days[181], total: 646e6, fresh: 15.9e6, claude: 582e6, codex: 64e6, chats: 21 };
+      const best = days.reduce((a, x) => (x.total > a.total ? x : a), days[0]);
+      // The app's own day totals (agent time, replies, the most at once, lines changed) for the last two weeks, and last week.
+      const wd = (new Date(NOW).getDay() + 6) % 7, wkDays = Array.from({ length: 7 }, (_, i) => dk(wd + 7 - i));
+      const work = { since: dk(13), days: {}, bestMs: null };
+      for (let i = 13; i >= 0; i--) { const r = Math.abs(Math.sin(i * 7.31) * 9301.17) % 1; work.days[dk(i)] = { turns: 12 + Math.round(r * 40), ms: Math.round((1.5 + r * 7) * 3600e3), peak: 2 + Math.round(r * 5), add: Math.round(300 + r * 2400), del: Math.round(60 + r * 700), files: 8 + Math.round(r * 40), gemini: 0 }; }
+      work.days[dk(0)] = { turns: 38, ms: (6 * 60 + 20) * 60e3, peak: 5, add: 1240, del: 310, files: 34, gemini: 0 };
+      work.bestMs = Object.entries(work.days).reduce((m, [day, v]) => (!m || v.ms > m.ms ? { day, ms: v.ms } : m), null);
+      work.today = { ...work.days[dk(0)], working: 2 };
+      const wk = wkDays.map(day => days.find(x => x.day === day) || { day, total: 0 });
+      const wTotal = wk.reduce((n, x) => n + x.total, 0), wBest = wk.reduce((m, x) => (x.total > (m ? m.total : 0) ? x : m), null);
+      const week = { from: wkDays[0], to: wkDays[6], total: wTotal, fresh: Math.round(wTotal * 0.025), chats: 64, activeDays: wk.filter(x => x.total).length, days: wk.map(x => ({ day: x.day, total: x.total })), best: wBest && { day: wBest.day, total: wBest.total }, projects: [{ name: 'Starfall Tavern', total: wTotal * 0.46, share: 0.46 }, { name: 'Neon Courier', total: wTotal * 0.31, share: 0.31 }, { name: 'Orbital Garden', total: wTotal * 0.12, share: 0.12 }], prev: { total: Math.round(wTotal / 1.12), chats: 58 } };
+      return { body: { at: NOW - 6 * 60e3, ready: true, counting: false, today: days[181], days, streak: 12, todayCounts: true, longest: 31, best: { day: best.day, total: best.total }, bestChats: { day: best.day, chats: 27 }, usual: { total: 1.1e9, chats: 14, days: 22 }, since: dk(181), activeDays: days.filter(x => x.total).length, work, week } };
+    }
     if (p === '/api/usage') return { body: { usage } };
     if (p === '/api/prompts') return null;
     if (p === '/api/project/info') return { body: projInfo(q.get('cwd')) };

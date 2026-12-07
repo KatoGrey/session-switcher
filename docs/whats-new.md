@@ -1,4 +1,32 @@
-# A new design, and Skills
+# Your day in numbers, and a hub that fits your screen
+
+**Your day in numbers.** Under the box that asks what to work on, Home now shows how much you and your assistants got done today:
+
+- **Chats today**, against a usual day for you.
+- **Agent time**: how long your assistants worked today, added up across chats. Three chats working for an hour make three hours. It also shows the most chats that were working at once.
+- **Tokens today**, with a bar against a usual day.
+- **Lines changed**: what replies added and removed today.
+- **Streak**: the days in a row you've worked, and your longest.
+- **Best day**: your most tokens in a day. When today beats it, it says so.
+- On a wide screen, the **last 14 days** as bars, with a line where a usual day comes to. Below them, the **last 26 weeks** as squares, one a day, darker the busier. Hover one to see that day.
+- **Every day →** opens the full Tokens page (every day for 90 days, each project, the biggest chats), which used to be only in Switcher Lite.
+
+**Last week, summed up.** On Mondays a card above it sums up the week before: tokens, chats, the days you worked, agent time, lines changed, your best day, the three projects that used most, and how it compares with the week before. **Got it** puts it away for the week, and **Last week** brings it back any day.
+
+Tokens and streaks come from the chats' own records, so they reach back months and count Claude and Codex chats wherever they ran, a terminal included. Gemini's tokens are counted for its chats in the app. Agent time, the most at once and lines changed are counted by the app for its own chats, from Claude, Codex, Gemini and Cursor alike, starting with this version. Lines changed also fills in the days before from each reply's kept changes. Cursor doesn't report its tokens, so it counts toward time and replies only.
+
+**A hub that fits your screen.** Home used to keep everything except your live chats in a narrow column on the right. On a wide screen, the left side stood mostly empty on a quiet day, and your accounts, your day and recent chats were out of sight below.
+
+- Home now lays itself out for the width you have. On an ultrawide screen it uses three columns: what needs you, what's working and your recent chats; your day at a glance and Companion; then your accounts. On an ordinary screen the right column takes a third of the width. On a narrow window or a phone, everything is in one column.
+- **Recent chats** sits with your live chats, where its titles have room.
+- **Your day at a glance** has its hour marks back when there's room for them.
+- The bar of sections under the box is shorter. It shows what has something in it, plus Your projects, and **More** lists every other section. The classic look keeps the full bar.
+
+## Fixed
+
+- An account opened on Home could squeeze its dial and numbers side by side in a narrow column, so the numbers broke a word to a line and its buttons ran off the card. The dial now sits above its numbers when the card is narrow.
+
+## Earlier in 6.19 — A new design, and Skills
 
 **A new design.** Session Switcher has a new look: crisp corners, flat surfaces, quieter colour, and the sidebar beside your chats. It's on for the eight main themes; Imperial and Rebel look exactly as before. Everything you can do is still where you'd look for it. To go back to the classic look, turn off **Setup → Appearance → New design**.
 
@@ -27,7 +55,7 @@
 - In a chat, a reply that used a skill says so. Its chip opens that skill's details. The **/** menu has **Manage skills**.
 - Ctrl+K has Skills, Add a skill, Find a skill and Check skill updates. From the phone you can look but not change anything.
 
-## Fixed
+### Fixed in 6.19
 
 - **Your work** shows your pull requests again: it asked GitHub for every list at once, which took too long and came back as an error (502).
 - **Review with Claude**, and with both, works from a Codex chat that hasn't had Claude in it yet.
@@ -38,7 +66,7 @@
 - **Latest** goes all the way to the end of a long chat, also when a chat opens there.
 - The first-run tour points at your account wherever it is.
 
-## Also new — Cursor Agent in Session Switcher
+### Also new in 6.19 — Cursor Agent in Session Switcher
 
 Turn on **Setup → Assistants → Cursor** and sign in with the Cursor account you use for development. Choose Cursor in **New chat** to work in a local project, select a model, and approve tools from the desktop or Lite.
 

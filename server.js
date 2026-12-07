@@ -374,6 +374,12 @@ async function takeOverKept() {
 
 // Each conversation's changes, undos and reviews, kept beyond the chat's run (lib/extras.js).
 const chatExtras = extrasLib.createExtras({ dir: path.join(DATA_DIR, 'chat-extras'), log });
+// Day totals for the hub's Your day band (lib/daytotals.js): agent time, replies, the most at once, Gemini's tokens and
+// lines changed. A reply's "Changed N files" is counted as extras keeps it; the days before are filled in once, a little
+// after start, from what extras already kept.
+const dayTotals = require('./lib/daytotals').createDayTotals({ dataDir: DATA_DIR, extrasDir: path.join(DATA_DIR, 'chat-extras'), log });
+{ const keep = chatExtras.record; chatExtras.record = (id, ev, snap) => { keep(id, ev, snap); if (id && ev && ev.kind === 'changes') { try { dayTotals.changes(snap && Array.isArray(snap.files) ? { ...ev, files: snap.files, more: 0 } : ev); } catch (err) { log(`Day totals: ${err.message}`); } } }; }
+setTimeout(() => { try { dayTotals.fill(); } catch (err) { log(`Day totals: couldn’t fill in the days before (${err.message})`); } }, 20000).unref();
 require('./lib/snapshots').configure({ dataDir: DATA_DIR, log });
 // What you were writing in each chat, so the phone and the PC pick up each other's drafts.
 // Problems: what went wrong (the PC's own slips and the page's), newest first, kept so they can be
@@ -456,6 +462,8 @@ const chats = chatLib.createChatManager({
       for (const k of finishedSeen.keys()) if (!chats.chats.has(k)) finishedSeen.delete(k);
     }
   },
+  // Each reply, once, as it finishes (lib/chat.js turnSpan): the hub's day totals.
+  onTurn: (chat, t) => { try { dayTotals.turn({ start: t.start, end: t.end, provider: chat.provider || 'claude', usage: t.usage }); } catch (err) { log(`Day totals: ${err.message}`); } },
   onRateLimit: (chat, info) => usage.fromRateLimit(chat.account.id, info),
 });
 
@@ -2300,6 +2308,9 @@ function routineFromTask(t) {
 const liteStore = liteLib.createLite({ dataDir: DATA_DIR, log, onFocusChange: view => broadcast('chat-focus', view) });
 const liteRoutes = createLiteRoutes({
   store: liteStore, config, acc, usage, log, broadcast, dataDir: DATA_DIR,
+  // The hub's Your day band: the day totals, and the replies going right now (their time so far counts toward today).
+  dayTotals,
+  liveTurns: () => [...chats.chats.values()].filter(c => c.activity && c.activity.workAt && c.activity.phase !== 'ended' && !(c.pending && c.pending.size)).map(c => ({ start: chatLib.turnSpan(c.activity, Date.now()).start, provider: c.provider || 'claude' })),
   // Signing in from Lite: afterwards, the same refresh the full app's sign-in does.
   overrideVars: sys.OVERRIDE_VARS,
   afterSignIn: a => { acc.forgetStatus(a.id); usage.forget(a.id); watchSignIn(a); for (const s of [5, 30, 90]) scheduleUsage(a.id, s * 1000); broadcast('accounts'); },
@@ -5232,7 +5243,7 @@ server.on('error', err => {
 });
 process.on('uncaughtException', err => { log(`Unexpected error: ${err.stack || err.message}`); noteProblem('PC', err.message, err.stack); });
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { stopForQuit(); for (const x of codexAll()) { try { x.stop(true); } catch { /* not running */ } } exitAfterStop(); });
-process.on('exit', () => { try { routines.stop(); } catch { /* not started */ } try { mcpAuth.stopAll(); } catch { /* not started */ } stopForQuit(); try { chatPrefs.flush(); organize.flush(); } catch { /* best effort */ } handover.clearLock(PORT, process.pid); });
+process.on('exit', () => { try { routines.stop(); } catch { /* not started */ } try { mcpAuth.stopAll(); } catch { /* not started */ } stopForQuit(); try { chatPrefs.flush(); organize.flush(); dayTotals.flush(); } catch { /* best effort */ } handover.clearLock(PORT, process.pid); });
 // In the desktop app: if the app itself goes (it crashed, or was ended in Task Manager), this server
 // goes too, keeping what it can, rather than staying behind on the port with no window.
 if (SHELL) process.on('disconnect', () => {

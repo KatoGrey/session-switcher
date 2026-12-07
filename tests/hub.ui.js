@@ -636,9 +636,19 @@ module.exports = [
       t.check('it doesn’t repeat the account or its usage when all is well', hero.say === 'none', hero);
       const warn = await b.eval(`const a = current(), u = S.usage[a.id]; const was = JSON.stringify(u); u.data.fiveHour.used = 100; renderLive(true); await new Promise(r => setTimeout(r, 200)); const el = document.querySelector('.hero-say'); const r = { cls: el.className, shown: getComputedStyle(el).display !== 'none', text: el.textContent }; S.usage[a.id] = JSON.parse(was); renderLive(true); return r`);
       t.check('it does when something’s wrong: out of usage', warn.shown && /reached its five-hour limit/.test(warn.text), warn);
-      const jump = await b.eval(`return [...document.querySelectorAll('#hubJump .hj')].map(x => x.dataset.jump)`);
-      t.check('a bar of the page’s sections', ['secAwait', 'secWork', 'secRecent', 'secAccounts', 'secWorlds'].every(x => jump.includes(x)), jump);
-      await b.clickOn('[data-jump="secAccounts"]'); await sleep(900);
+      const jump = await b.eval(`return [...document.querySelectorAll('#hubJump .hj')].map(x => x.dataset.jump || (x.hasAttribute('data-jumpmore') ? 'more' : ''))`);
+      const v6 = await b.eval(`return document.documentElement.classList.contains('v6')`);
+      if (!v6) {
+        t.check('a bar of the page’s sections', ['secAwait', 'secWork', 'secRecent', 'secAccounts', 'secWorlds'].every(x => jump.includes(x)), jump);
+        await b.clickOn('[data-jump="secAccounts"]'); await sleep(900);
+      } else {
+        // The new design's slimmer bar: what has something in it and Your projects; More has every other section.
+        t.check('a bar of what has something in it, Your projects, and More', ['secAwait', 'secWork', 'secWorlds', 'more'].every(x => jump.includes(x)) && !jump.includes('secRecent') && !jump.includes('secAccounts'), jump);
+        await b.clickOn('[data-jumpmore]'); await sleep(400);
+        const more = await b.eval(`return [...document.querySelectorAll('#menu [role="menuitem"]')].map(x => x.textContent.trim())`);
+        t.check('More has the rest: recent chats, accounts, your day', ['Recent chats', 'Accounts and usage', 'Your day at a glance', 'Your day in numbers'].every(l => more.some(x => x.includes(l))), more);
+        await b.eval(`[...document.querySelectorAll('#menu [role="menuitem"]')].find(x => x.textContent.includes('Accounts and usage')).click(); return 1`); await sleep(900);
+      }
       const at = await b.eval(`const r = document.getElementById('secAccounts').getBoundingClientRect(), bar = document.getElementById('hubJump').getBoundingClientRect(); return { top: r.top, under: bar.bottom, stuck: bar.top }`);
       t.check('it stays in view and takes you to a section, not under itself', at.top >= at.under - 2 && at.top < 420, at);
       // Folding.
@@ -647,7 +657,9 @@ module.exports = [
       t.check('a section folds on its title', await b.eval(`const s = document.getElementById('secRecent'); return s.classList.contains('folded') && !document.getElementById('recentList').offsetParent && document.querySelector('[data-secfold="recent"]').getAttribute('aria-expanded') === 'false'`));
       await b.eval(`location.reload(); return 1`).catch(() => {}); await sleep(3500);
       t.check('and stays folded', await b.eval(`return document.getElementById('secRecent').classList.contains('folded')`));
-      await b.clickOn('[data-jump="secRecent"]'); await sleep(700);
+      if (!v6) await b.clickOn('[data-jump="secRecent"]');
+      else { await b.clickOn('[data-jumpmore]'); await sleep(400); await b.eval(`[...document.querySelectorAll('#menu [role="menuitem"]')].find(x => x.textContent.includes('Recent chats')).click(); return 1`); }
+      await sleep(700);
       t.check('the bar opens a folded section', await b.eval(`return !document.getElementById('secRecent').classList.contains('folded') && !!document.getElementById('recentList').offsetParent`));
 
       // Accounts.

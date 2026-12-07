@@ -473,6 +473,14 @@ body.solo .c-folder-b{cursor:default;text-decoration:none}
 .ac-detail .win{margin-top:0}
 .ac-detail .dc-act{margin-top:10px;padding-top:10px}
 @container (max-width:1019px){ .ac-detail .dial-card{grid-template-columns:auto minmax(0,1fr)} }
+/* The new design: an opened card in a narrow column (the hub's rail, say): the dial over its numbers, not beside them, so the
+   numbers aren't squeezed to a word a line and the buttons stay inside the card. By the card's width, not the window's. */
+:root.v6:not([data-family]) .acct{container:acct / inline-size}
+@container acct (max-width:540px){
+  :root.v6:not([data-family]) .ac-detail .dial-card{grid-template-columns:minmax(0,1fr);gap:12px 0}
+  :root.v6:not([data-family]) .ac-detail .dial-wrap{justify-self:center}
+  :root.v6:not([data-family]) .ac-detail .dc-act{justify-content:flex-start}
+}
 @media (max-width:760px){ .ac-detail .dial-card{grid-template-columns:1fr} .ac-detail .dial-wrap{justify-self:center} }
 :where(.hub2) .headroom{margin:0 0 10px;padding:8px 12px;font-size:var(--t-meta)}
 

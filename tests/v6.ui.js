@@ -259,6 +259,44 @@ module.exports = [
       await b.eval(`document.querySelector('[data-v6s="work"]').click(); return 1`); await sleep(900);
       t.check('“Your work” goes to Your work', await b.eval(`return S.view === 'work'`));
 
+      // Your day in numbers, under the box: chats, agent time, tokens, lines changed, the streak, the best day, and 26 weeks
+      // of squares. (Last week's card is put away first: it shows by itself only on Mondays.)
+      await b.eval(`go('hub'); return 1`); await sleep(1400);
+      await b.eval(`store('day-recap-seen', Day.data.week.from); Day.recap = false; renderDay(); return 1`); await sleep(200);
+      const day = await b.eval(`const s = document.getElementById('secDay'); const v = k => [...s.querySelectorAll('.dy-t')].find(x => x.querySelector('.dy-k').textContent === k); return s ? { tiles: [...s.querySelectorAll('.dy-k')].map(x => x.textContent), streak: s.querySelector('.streak .dy-v')?.textContent || '', agent: v('Agent time')?.querySelector('.dy-v').textContent, peak: v('Agent time')?.querySelector('.dy-s').textContent, lines: v('Lines changed')?.querySelector('.dy-s').textContent, cells: s.querySelectorAll('.dy-c:not(.pad)').length, today: s.querySelectorAll('.dy-c.now').length, every: !!s.querySelector('[data-day="every"]'), above: s.getBoundingClientRect().bottom <= document.querySelector('.v6-cols').getBoundingClientRect().top + 1, recap: !!document.getElementById('secRecap') } : null`);
+      t.check('your day in numbers: chats, agent time, tokens, lines changed, streak and best day', day && ['Chats today', 'Agent time', 'Tokens today', 'Lines changed', 'Streak', 'Best day'].every(k => day.tiles.includes(k)) && /^12\s*days?$/.test(day.streak.trim()), day);
+      t.check('agent time added up, with the most at once; lines added and removed', day && day.agent === '6h 20m' && /5 at once/.test(day.peak) && /\+1,240\s*−310/.test(day.lines), day);
+      t.check('and 26 weeks of days as squares, today marked, above the columns', day && day.cells === 182 && day.today === 1 && day.every && day.above && !day.recap, day);
+      // Last week, summed up: from Last week any day, put away with Got it (and it stays away for that week).
+      await b.clickOn('[data-day="recap"]'); await sleep(400);
+      const recap = await b.eval(`const r = document.getElementById('secRecap'); return r ? { say: r.querySelector('.rc-say').textContent, figs: [...r.querySelectorAll('.dy-k')].map(x => x.textContent), projects: r.querySelectorAll('.rc-proj li').length, bars: r.querySelectorAll('.rc-bars .dy-col').length, focus: document.activeElement?.dataset.day || '' } : null`);
+      t.check('Last week: tokens, chats and days worked, against the week before', recap && /tokens across \d+ chats, on \d of 7 days/.test(recap.say) && /more than the week before/.test(recap.say), recap);
+      t.check('with agent time, lines changed, the best day, the week’s days and the top projects', recap && ['Agent time', 'Lines changed', 'Best day'].every(k => recap.figs.includes(k)) && recap.projects === 3 && recap.bars === 7 && recap.focus === 'recap-done', recap);
+      await b.clickOn('[data-day="recap-done"]'); await sleep(300);
+      t.check('Got it puts it away', await b.eval(`return !document.getElementById('secRecap') && store('day-recap-seen') === Day.data.week.from`));
+      // The columns follow the page's width: three on an ultrawide screen, the rest stacked beside the first column on a
+      // middling one, one on a narrow one. Recent chats sit in the first column either way.
+      try {
+      const place = async w => {
+        await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(700);
+        return b.eval(`const x = id => { const e = document.getElementById(id); if (!e) return null; const r = e.getBoundingClientRect(); return Math.round(r.left); }; return { recent: x('secRecent'), today: x('secToday'), accounts: x('secAccounts'), recentIn: !!document.querySelector('.v6-main #secRecent'), bars: getComputedStyle(document.querySelector('.dy-bars') || document.body).display }`);
+      };
+      const wide = await place(2560), mid = await place(1600), narrow = await place(1180);
+      t.check('ultrawide: three columns (chats | the last day | accounts), with the last 14 days as bars', wide.recentIn && wide.recent < wide.today && wide.today < wide.accounts && wide.bars !== 'none', wide);
+      t.check('middling: the last day and accounts share the column beside the chats', mid.recent < mid.today && mid.today === mid.accounts && mid.bars === 'none', mid);
+      t.check('narrow: one column', narrow.recent === narrow.today && narrow.today === narrow.accounts, narrow);
+      // A phone: the figures and 26 weeks of squares fit across, with nothing running off the side.
+      await b.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false }); await sleep(800);
+      const phone = await b.eval(`const s = document.getElementById('secDay'); if (!s) return null; const r = s.getBoundingClientRect(), g = s.querySelector('.dy-grid').getBoundingClientRect(); return { fits: s.scrollWidth <= s.clientWidth + 1 && g.right <= r.right + 1, bars: getComputedStyle(s.querySelector('.dy-bars')).display, w: Math.round(r.width), gw: Math.round(g.width) }`);
+      t.check('a phone: your day fits across, the squares inside it', phone && phone.fits && phone.bars === 'none', phone);
+      // An opened account in the narrow column: the dial over its numbers, every button inside the card.
+      await b.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(500);
+      await b.eval(`document.querySelector('#dials .ac-more')?.click(); return 1`); await sleep(700);
+      const card = await b.eval(`const c = document.querySelector('#dials .acct'), d = c && c.querySelector('.ac-detail .dial-card'); if (!d) return null; const cr = c.getBoundingClientRect(); const w = d.querySelector('.dial-wrap').getBoundingClientRect(), body = d.querySelector('.dc-body').getBoundingClientRect(); return { stacked: body.top >= w.bottom - 1, inside: [...c.querySelectorAll('.ac-detail button, .ac-detail a')].filter(x => x.getClientRects().length).every(x => { const r = x.getBoundingClientRect(); return r.right <= cr.right + 1 && r.left >= cr.left - 1; }) }`);
+      t.check('an opened account in the narrow column: the dial over its numbers, its buttons inside the card', card && card.stacked && card.inside, card);
+      await b.eval(`document.querySelector('#dials .ac-more[aria-expanded="true"]')?.click(); return 1`); await sleep(300);   // (it's remembered)
+      } finally { await b.send('Emulation.clearDeviceMetricsOverride'); await sleep(400); }
+
       // Off: the hub as before.
       await b.eval(`V6.set(false); go('hub'); return 1`); await sleep(1000);
       t.check('with the new design off, the hub has no box and no columns', await b.eval(`return !document.getElementById('v6Launch') && !document.querySelector('.v6-cols') && !!document.getElementById('secAwait')`));

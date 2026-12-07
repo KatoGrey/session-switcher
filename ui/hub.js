@@ -1007,7 +1007,13 @@ function renderJump() {
   const box = $('hubJump'); if (!box) return;
   const chip = (id, label, n) => { const el = $(id); return el && !el.hidden ? `<button type="button" class="hj" data-jump="${id}"><span>${esc(voice(label))}</span>${n ? `<span class="count">${n}</span>` : ''}</button>` : ''; };
   const nProjects = S.projects.filter(p => p.cwd !== cmdrSet().cwd).length;
-  const h = [chip('secAwait', 'Awaiting you', awaiting().length), chip('secWork', atWork().length ? 'At work' : 'Open chats', atWork().length || quietOpen().length), chip('secQueue', 'Queued', (S.tasks || []).length), chip('secRaces', 'Races', (S.races || []).length), chip('secPrs', 'Pull requests', prHubCount()), chip('secGroups', 'Your groups', S.org.groups.length), chip('secRecent', 'Recent chats'), chip('secAccounts', 'Accounts and usage'), chip('secCompanion', 'Companion'), chip('secWorlds', 'Your projects', nProjects), chip('secToday', 'Your day at a glance')].join('');
+  const live = [chip('secAwait', 'Awaiting you', awaiting().length), chip('secWork', atWork().length ? 'At work' : 'Open chats', atWork().length || quietOpen().length), chip('secQueue', 'Queued', (S.tasks || []).length), chip('secRaces', 'Races', (S.races || []).length), chip('secPrs', 'Pull requests', prHubCount()), chip('secGroups', 'Your groups', S.org.groups.length)];
+  // The new design: just what has something in it and Your projects (the page is wide enough to show the rest at
+  // once), and More for every other section, so none is out of reach. The classic look keeps every section on the bar.
+  const slim = typeof V6 === 'object' && V6.active() && !sagaLook();
+  const h = slim
+    ? [...live, chip('secWorlds', 'Your projects', nProjects), `<button type="button" class="hj hj-more" data-jumpmore aria-haspopup="menu" aria-expanded="false"><span>${esc(voice('More'))}</span><span aria-hidden="true">▾</span></button>`].join('')
+    : [...live, chip('secRecent', 'Recent chats'), chip('secAccounts', 'Accounts and usage'), chip('secCompanion', 'Companion'), chip('secWorlds', 'Your projects', nProjects), chip('secToday', 'Your day at a glance')].join('');
   if (box._h === h) return;
   box.innerHTML = h; box._h = h;
   watchJump();
@@ -1026,6 +1032,14 @@ function watchJump() {
   }, { rootMargin: '-130px 0px -60% 0px' });
   for (const x of secs) jumpSpy.observe(x);
 }
+// More, on the new design's slimmer bar: every section that's on the page and not already on the bar.
+function jumpMore(anchor) {
+  const names = { secDay: 'Your day in numbers', secRecap: 'Last week', secRecent: 'Recent chats', secAccounts: 'Accounts and usage', secToday: 'Your day at a glance', secCompanion: 'Companion', secQueue: 'Queued', secRaces: 'Races', secPrs: 'Pull requests', secGroups: 'Your groups', secAwait: 'Awaiting you', secWork: atWork().length ? 'At work' : 'Open chats' };
+  const onBar = new Set([...document.querySelectorAll('#hubJump [data-jump]')].map(b => b.dataset.jump));
+  const items = Object.entries(names).filter(([id]) => { const el = $(id); return el && !el.hidden && !onBar.has(id); }).map(([id, label]) => ({ label: voice(label), run: () => jumpTo(id) }));
+  showMenu(anchor, items, { empty: 'Every section is on the bar already.' });
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-jumpmore]'); if (b) jumpMore(b); });
 function jumpTo(id) {
   const sec = $(id); if (!sec) return;
   if (sec.classList.contains('folded')) toggleSec(sec.dataset.sec, true);
@@ -1113,9 +1127,10 @@ function renderHub() {
   $('page').innerHTML = saga
     ? `${slots}${hero}${notes}${sections.await}${sections.work}${sections.today}${sections.races}${sections.queue}${sections.groups}${sections.worlds}${sections.recent}${sections.accounts}${dry}`
     : next && typeof V6 === 'object' && V6.active()
-      // The new design: a box to start the next thing under the hero, then two columns: what needs you and what's
-      // moving on the left; your accounts, your day and Companion on the right. Every section keeps its id.
-      ? `${hero}<div id="v6Launch"></div><nav class="hub-jump" id="hubJump" aria-label="On this page"></nav>${slots}${notes}<div class="v6-cols"><div class="v6-main">${sections.await}${sections.work}${sections.queue}${sections.races}${sections.prs}${sections.groups}</div><div class="v6-side">${sections.accounts}${sections.today}${sections.recent}${aideHubSection()}</div></div>${sections.worlds}${dry}`
+      // The new design: a box to start the next thing under the hero, your day in numbers, then the columns (ui/v6.css
+      // places them by the page's width): what needs you, what's moving and the chats to pick up first; the last day
+      // and Companion; your accounts. Every section keeps its id.
+      ? `${hero}<div id="v6Launch"></div><nav class="hub-jump" id="hubJump" aria-label="On this page"></nav>${slots}${notes}<div class="v6-wrap"><div id="daySlot"></div><div class="v6-cols"><div class="v6-main">${sections.await}${sections.work}${sections.queue}${sections.races}${sections.prs}${sections.groups}${sections.recent}</div><div class="v6-rail"><div class="v6-mid">${sections.today}${aideHubSection()}</div><div class="v6-side">${sections.accounts}</div></div></div></div>${sections.worlds}${dry}`
     : next ? `${hero}${slots}${notes}${sections.await}${sections.work}${sections.queue}${sections.races}${sections.groups}${aideHubSection()}${sections.accounts}${sections.today}${dry}`
     : `${hero}<nav class="hub-jump" id="hubJump" aria-label="On this page"></nav>${slots}${notes}<div class="wk-hub-entry"><span class="wk-hub-mark" aria-hidden="true">↗</span><div><p>YOUR WORKSPACE</p><h2>Issues, reviews, and the next step.</h2><span>Linear and GitHub, together in one place.</span></div><button class="btn" data-view="work">Open your work <span aria-hidden="true">↗</span></button></div>${sections.await}${sections.work}${sections.queue}${sections.races}${sections.prs}${sections.groups}<div class="hub-cw"><div class="hub-cols">${sections.recent}${sections.accounts}</div></div>${aideHubSection()}${sections.worlds}${sections.today}${dry}`;
   if (typeof V6Home === 'object' && typeof V6 === 'object' && V6.active()) V6Home.mount();
