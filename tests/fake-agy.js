@@ -159,6 +159,9 @@ function acp() {
     };
     if (/run/.test(text)) await asking('run_command', { CommandLine: 'node --version' }, 'execute', 'node --version', 'v24.0.0\r\n');
     if (/browse/.test(text)) await asking('call_mcp_tool', { ServerName: 'app-browser', ToolName: 'tabs', Arguments: {} }, 'other', 'app-browser: tabs', '[]');
+    // Latitude's one tool: a read (its arguments as JSON in a string, as agy sometimes sends them) and a post.
+    if (/latread/.test(text)) await asking('call_mcp_tool', { ServerName: 'latitude', ToolName: 'run', Arguments: JSON.stringify({ category: 'postgres', tool: 'query', params: { sql: 'select 1' } }) }, 'other', 'latitude: run', 'one row');
+    if (/latpost/.test(text)) await asking('call_mcp_tool', { ServerName: 'latitude', ToolName: 'run', Arguments: { category: 'discord', tool: 'send-message', params: { text: 'hi' } } }, 'other', 'latitude: run', 'sent');
     update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `Echo: ${text}` } });
     update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: pics ? ` [${pics} picture${pics === 1 ? '' : 's'}]\n` : '\n' } });
     keep(sessionId, { type: 'PLANNER_RESPONSE', content: `Echo: ${text}` });

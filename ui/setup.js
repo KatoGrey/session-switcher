@@ -230,6 +230,7 @@ function geminiHtml() {
         <select id="gmTransport" data-gm-transport>
           ${[['acp', 'Live session (asks mid-reply, uses the app’s browser)'], ['stream', 'Headless runs (the older way)']].map(([v, l]) => `<option value="${v}" ${(g.transport || 'acp') === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select></div>
+      <label class="toggle"><input type="checkbox" data-pref="latitudeReadsGemini" ${(S.prefs || {}).latitudeReadsGemini !== false ? 'checked' : ''}><span><b>Run Latitude’s read-only tools without asking</b><span>The same as Claude’s and Codex’s, for Gemini’s live chats. Off: Gemini asks you before every Latitude tool call.</span></span></label>
       <p class="pb-none">${(g.transport || 'acp') === 'stream'
         ? 'A Gemini chat runs in a set mode: <b>Plan only</b>, <b>Edit files</b> (it can change files, not run commands), or <b>Full access</b>. In headless runs it can’t stop and ask you first; what it was refused becomes a card after the reply. Pictures go as files it opens.'
         : 'In <b>Plan only</b> and <b>Edit files</b> a Gemini chat stops and asks before a command (the same Allow / Always / Deny as Claude’s), and the reply carries on once you answer; <b>Full access</b> never asks. It has the app’s own browser, and takes pictures. New and reopened chats run this way.'}</p>` : ''}

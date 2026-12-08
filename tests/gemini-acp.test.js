@@ -186,6 +186,31 @@ test('gemini acp: each session gets the app’s browser, and its tool calls don�
   await chat.stop();
 });
 
+test('gemini acp: a Latitude read goes ahead by itself, one that changes something asks, and Setup can turn it off', async () => {
+  const { dir, gemini } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', mode: 'accept-edits' });
+  chat.send('latread');
+  await until(chat, e => e.kind === 'result');
+  assert.ok(!chat.buffer.some(e => e.kind === 'permission'), 'a read never asks, as in Claude’s and Codex’s chats');
+  assert.equal(chat.buffer.find(e => e.kind === 'tool_result').result.isError, false);
+  chat.send('latpost');
+  const card = await until(chat, e => e.kind === 'permission');
+  assert.equal(card.toolName, 'mcp__latitude__run');
+  assert.equal(card.title, 'latitude: discord · send-message', 'says which of Latitude’s tools');
+  assert.match(card.view.summary, /latitude · discord · send-message/);
+  assert.match(card.view.detail, /"text": "hi"/);
+  chat.answer(card.requestId, { decision: 'deny' });
+  await until(chat, () => results(chat).length === 2);
+  await chat.stop();
+  const off = gemini.open({ cfg: { prefs: { latitudeReadsGemini: false } }, cwd: dir, title: 'Gemini', mode: 'accept-edits' });
+  off.send('latread');
+  const asked = await until(off, e => e.kind === 'permission');
+  assert.equal(asked.title, 'latitude: postgres · query', 'Setup’s switch off: every Latitude call asks');
+  off.answer(asked.requestId, { decision: 'allow' });
+  await until(off, e => e.kind === 'result');
+  await off.stop();
+});
+
 test('gemini acp: a chat opened again loads its conversation, without showing the replay twice', async () => {
   const { dir, gemini, asked, sessions } = setup();
   const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', sessionId: 'conv-old-1', mode: 'accept-edits' });

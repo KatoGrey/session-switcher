@@ -71,3 +71,16 @@ test('a Codex chat answers Codex’s approval for a Latitude read itself, shows 
   assert.deepEqual(off.responded, [[0, { action: 'decline' }]]);
   assert.equal(ask({}, 'list-projects', 'other').cards.length, 1, 'another server’s tools always ask');
 });
+
+test('Gemini’s call_mcp_tool step reads as the same call in Claude Code’s naming', () => {
+  const c = m.geminiCall('call_mcp_tool', { ServerName: 'latitude', ToolName: 'run', Arguments: '{"category":"postgres","tool":"query"}' });
+  assert.equal(c.toolName, 'mcp__latitude__run');
+  assert.equal(c.server, 'latitude');
+  assert.deepEqual(c.input, { category: 'postgres', tool: 'query' }, 'its arguments, from JSON in a string too');
+  assert.equal(m.classify(c.toolName, c.input).read, true);
+  assert.equal(m.classify(m.geminiCall('call_mcp_tool', { ServerName: 'latitude', ToolName: 'run', Arguments: { category: 'discord', tool: 'send-message' } }).toolName, { category: 'discord', tool: 'send-message' }).read, false);
+  assert.equal(m.geminiCall('run_command', { CommandLine: 'x' }), null, 'only MCP steps');
+  assert.equal(m.geminiCall('call_mcp_tool', { ServerName: 'latitude' }), null, 'no tool, no call');
+  assert.equal(m.autoAllow({ prefs: { latitudeReadsGemini: false } }, 'gemini'), false);
+  assert.equal(m.autoAllow({ prefs: {} }, 'gemini'), true, 'on unless Setup turns it off');
+});
