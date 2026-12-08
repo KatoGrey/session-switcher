@@ -3991,7 +3991,11 @@ How to work:
 function writeCommanderFiles() {
   fs.mkdirSync(COMMANDER_DIR, { recursive: true });
   fs.writeFileSync(path.join(COMMANDER_DIR, 'CLAUDE.md'), COMMANDER_NOTES);
-  const dir = path.join(os.tmpdir(), 'claude-switcher');
+  // The temp folder by its full name: Windows can give it in short form (C:\Users\RUNNER~1\…), and a ~ can't be
+  // passed to Claude Code.
+  let tmp = os.tmpdir();
+  try { tmp = fs.realpathSync.native(tmp); } catch { /* as it is */ }
+  const dir = path.join(tmp, 'claude-switcher');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `commander-mcp-${PORT}.json`);
   const arg = file.replace(/\\/g, '/'); // Claude Code takes forward slashes on Windows too
