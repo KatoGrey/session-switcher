@@ -394,6 +394,15 @@ One switch gives Claude, Codex, Gemini and Cursor full access together, so none 
 - **What it leaves alone:** chats in **Plan**, **Read only** or **Ask**, Companion's chats, and reading-only subagents. Their mode is about what they're for, not about asking. A question a chat asks you, or a plan for you to approve, still waits for you.
 - The first time you turn it on, it says once what that means: every agent can read, change and delete files anywhere on your computer and run any command without asking.
 
+## Voice control
+
+Talk to your agents, on your own computer: **Setup → Voice**. Speech recognition, the optional wake word and the optional talking voice run on your computer's processor (no graphics card needed); no audio leaves it and none is saved. Windows and Mac.
+
+- Download **Voice Essentials** (about 480 MB) or the **Complete Voice Pack** (about 800 MB, with the wake word and talk-back) from Setup → Voice. Nothing downloads until you choose; off, it uses nothing.
+- Hold **Alt+`** (Control+` on a Mac) to talk from any app, or press **Alt+Shift+`** to start listening without holding. Both keys can be changed.
+- Say a command ("new Gemini chat in my project to …", "switch to …", "allow", "deny", "what needs me", "stop"), or just talk to the open chat.
+- Optional: a wake word of your own, conversation mode (the mic opens again after each reply), and spoken confirmations, alerts or reply summaries.
+
 ## Gemini (Google)
 
 Gemini chats, including **Gemini 4 Argon**, sit next to Claude and Codex, on your Google AI plan (Pro or Ultra; Argon in Antigravity needs Ultra for now). They run through Google's **Antigravity CLI** (`agy`), signed in with your Google account; Session Switcher never sees your password.
