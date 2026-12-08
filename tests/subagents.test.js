@@ -130,3 +130,27 @@ test('a Gemini subagent takes agy’s update check first, hidden, so agy doesn�
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(fs.readFileSync(record, 'utf8').trim().split('\n').sort(), ['-p', '-p', 'update'], 'not again while the mark is fresh');
 });
+
+test('a Gemini subagent that changes things follows the defaults for new chats when Full access is off: Claude on Bypass gives it full access', { skip: process.platform !== 'win32' && 'the stand-in agy is a .cmd' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'subagents-full-')); gone.push(dir);
+  const home = path.join(dir, 'home'), stamp = path.join(home, '.gemini', 'antigravity-cli', 'last_check.timestamp');
+  fs.mkdirSync(path.dirname(stamp), { recursive: true }); fs.writeFileSync(stamp, '');
+  const record = path.join(dir, 'calls.txt'), stub = path.join(dir, 'stub-agy.js'), launcher = path.join(dir, 'agy.cmd'), accounts = path.join(dir, 'accounts.json');
+  fs.writeFileSync(stub, "if (process.argv[2] !== 'update') require('fs').appendFileSync(process.env.STUB_RECORD, process.argv.slice(2).join(' ') + '\\n'); console.log('The answer.');\n");
+  fs.writeFileSync(launcher, `@echo off\r\n${process.versions.electron ? 'set ELECTRON_RUN_AS_NODE=1\r\n' : ''}"${process.execPath}" "${stub}" %*\r\n`);
+  const files = sub.pluginFiles({ defaults: {}, roster: [{ name: 'gm', engine: 'gemini', description: 'x', model: '', effort: '', tools: 'all', prompt: '' }] }, { gemini: { command: launcher }, access: { file: accounts } }, dir.replace(/\\/g, '/'));
+  const plugin = path.join(dir, 'plugin');
+  for (const [name, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(plugin, name)), { recursive: true }); fs.writeFileSync(path.join(plugin, name), text); }
+  fs.writeFileSync(path.join(dir, 'task.txt'), 'Look it up.');
+  const run = prefs => {
+    fs.writeFileSync(accounts, JSON.stringify({ prefs }));
+    try { fs.unlinkSync(record); } catch { /* first run */ }
+    const r = require('node:child_process').spawnSync(process.execPath, [path.join(plugin, 'relay.js'), 'gm', path.join(dir, 'task.txt')], { encoding: 'utf8', cwd: dir, env: { ...process.env, USERPROFILE: home, HOME: home, STUB_RECORD: record } });
+    assert.equal(r.status, 0, r.stderr);
+    return fs.readFileSync(record, 'utf8');
+  };
+  assert.match(run({ claudeMode: 'bypassPermissions' }), /--dangerously-skip-permissions/, 'Claude on Bypass: Gemini follows it');
+  assert.match(run({ claudeMode: 'default' }), /--mode accept-edits/, 'Claude asks first: Gemini edits and reads');
+  assert.match(run({ claudeMode: 'bypassPermissions', geminiMode: 'accept-edits' }), /--mode accept-edits/, 'Gemini’s own default wins');
+  assert.match(run({ claudeMode: 'default', fullAccess: true }), /--dangerously-skip-permissions/, 'the switch on: full access');
+});
