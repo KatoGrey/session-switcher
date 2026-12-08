@@ -1,0 +1,57 @@
+/* While you were away (ui/away.js): the new design's hub, at the top, after a long time away. The same surface as
+   Last week's card (ui/v6.css .v6-recap): a line saying when, a sentence, the figures with hairlines between them,
+   then the chats as quiet rows, each with its assistant's colour. Two columns of rows where the page is wide. */
+:root.v6:not([data-family]) .away { display: grid; gap: 10px; margin: 2px 0 12px; padding: 14px 20px 12px; border-radius: var(--v6-r-lg); background: var(--vellum);
+  box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2); }
+:root.v6:not([data-family]) .away .rc-say { font-size: 16px; }
+:root.v6:not([data-family]) .away .aw-win { color: var(--parch-2); font-variant-numeric: tabular-nums; }
+:root.v6:not([data-family]) .away .dy-tiles { margin-left: -16px; grid-template-columns: repeat(auto-fit, minmax(108px, 210px)); }
+/* The chats. */
+:root.v6:not([data-family]) .aw-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px 28px; margin: 2px -10px 0; padding: 0; list-style: none; }
+:root.v6:not([data-family]) .aw-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; grid-template-areas: "orb main meta"; align-items: center; gap: 2px 12px;
+  width: 100%; min-height: 44px; padding: 7px 10px; border: 0; border-radius: var(--v6-r); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  transition: background-color var(--v6-dur-s); }
+:root.v6:not([data-family]) .aw-row:hover { background: var(--v6-hover); }
+:root.v6:not([data-family]) .aw-row:active { background: var(--v6-press); }
+:root.v6:not([data-family]) .aw-row:focus-visible { outline: 2px solid color-mix(in srgb, var(--focus) 80%, transparent); outline-offset: -2px; }
+/* The assistant's orb, in its model colour (as beside its replies in a chat). */
+:root.v6:not([data-family]) .aw-orb { grid-area: orb; width: 10px; height: 10px; border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--who-c, var(--claude)) 40%, white), var(--who-c, var(--claude)) 55%, color-mix(in srgb, var(--who-c, var(--claude)) 55%, black));
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .1); }
+/* Two lines either side: the title and its last words; how it ended, then who, where and when. */
+:root.v6:not([data-family]) .aw-main { grid-area: main; display: grid; gap: 3px; min-width: 0; }
+:root.v6:not([data-family]) .aw-n { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 14px/1.3 var(--f-ui); color: var(--parch); }
+:root.v6:not([data-family]) .aw-st { font: 600 12px/1.3 var(--f-ui); color: var(--ash); white-space: nowrap; }
+:root.v6:not([data-family]) .aw-row:is(.s-approve, .s-question, .s-terminal) .aw-st { color: var(--needs, var(--gilt)); }
+:root.v6:not([data-family]) .aw-row.s-error .aw-st { color: var(--error, var(--ember)); }
+:root.v6:not([data-family]) .aw-row.s-working .aw-st { color: var(--working, var(--ash)); }
+:root.v6:not([data-family]) .aw-row:is(.s-approve, .s-question, .s-terminal) { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--needs, var(--gilt)) 80%, transparent); border-radius: 0 var(--v6-r) var(--v6-r) 0; }
+:root.v6:not([data-family]) .aw-said { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 400 13px/1.35 var(--f-body); color: var(--ash); }
+:root.v6:not([data-family]) .aw-meta { grid-area: meta; display: grid; justify-items: end; gap: 3px; min-width: 0; }
+:root.v6:not([data-family]) .aw-wh { display: flex; align-items: baseline; min-width: 0; font: 500 12px/1.35 var(--f-ui); color: var(--ash); white-space: nowrap; }
+:root.v6:not([data-family]) .aw-wh > * + *::before { content: '·'; margin: 0 6px; color: var(--ash-2, var(--ash)); }
+:root.v6:not([data-family]) .aw-p { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+:root.v6:not([data-family]) .aw-meta time { font-variant-numeric: tabular-nums; color: var(--parch-2); }
+:root.v6:not([data-family]) .aw-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; font: 400 12.5px/1.4 var(--f-body); color: var(--ash); }
+:root.v6:not([data-family]) .aw-foot .linkish { font-size: 12.5px; }
+/* Wide pages: the rows in two columns, read across. */
+@container v6hub (min-width: 1240px) { :root.v6:not([data-family]) .aw-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Narrow ones (a phone): where and when go under the title. */
+@container v6hub (max-width: 620px) {
+  :root.v6:not([data-family]) .away { padding: 12px 14px 10px; }
+  :root.v6:not([data-family]) .away .rc-h { align-items: flex-start; }
+  :root.v6:not([data-family]) .away .rc-k { line-height: 1.45; }
+  /* (Counted by their widest, three figures wouldn’t share a phone’s row: here they share it evenly.) */
+  :root.v6:not([data-family]) .away .dy-tiles { margin-left: -12px; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+  :root.v6:not([data-family]) .away .dy-k { white-space: normal; }
+  :root.v6:not([data-family]) .aw-list { margin: 0 -8px; }
+  :root.v6:not([data-family]) .aw-row { grid-template-columns: 10px minmax(0, 1fr); grid-template-areas: "orb main" ". meta"; align-items: start; padding: 8px; }
+  :root.v6:not([data-family]) .aw-orb { margin-top: 4px; }
+  :root.v6:not([data-family]) .aw-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-items: start; gap: 2px 10px; margin-top: 3px; }
+  :root.v6:not([data-family]) .aw-n { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  :root.v6:not([data-family]) .aw-p { max-width: 22ch; }
+}
+@media (pointer: coarse) { :root.v6:not([data-family]) .aw-row { min-height: 48px; } }
+@media (prefers-reduced-motion: reduce) { :root.v6:not([data-family]) .aw-row { transition: none; } }
+/* Imperial and Rebel (Ryan's) look as they always have: no card there. */
+[data-family="saga"] .away { display: none !important; }

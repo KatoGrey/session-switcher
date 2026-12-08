@@ -275,6 +275,25 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
     if (p === '/api/selfcheck') return { body: { last: selfCheck, running: false } };
     if (p === '/api/whats-new') return { body: { id: 'wn-1', title: 'Faster, and more out of your way', md: '- **Opens instantly.** It draws at once.\n- **Ctrl+Z takes it back.**' } };
     if (p === '/api/away') return { body: { files: 3, reviews: [{ by: 'codex', findings: 2 }] } };
+    // While you were away (lib/away.js): a night's work across the projects, the chat waiting for an OK first.
+    if (p === '/api/away/recap') {
+      const until = Number(q.get('until')) || NOW, since = Number(q.get('since')) || until - 8 * 3600e3, span = until - since;
+      const at = f => Math.round(since + span * f);
+      const row = (k, title, folder, provider, state, f, said, key = null) => ({ id: ID[k] || k, key, title, folder, cwd: P(folder), provider, state, at: at(f), said, source: key ? 'app' : null });
+      const chats = [
+        row('s-nutrient', 'Hydroponics sim: fix nutrient drift', 'Orbital Garden', 'claude', 'approve', 0.92, 'I found the drift: the pH correction runs twice per tick. May I run the nutrient tests?', 'k-nutrient'),
+        row('c-rain', 'Rain shader polish', 'Neon Courier', 'codex', 'error', 0.71, 'The build failed: the shader compiler wasn’t found on this PC.'),
+        row('s-brawl', 'Tavern brawl encounter design', 'Starfall Tavern', 'claude', 'done', 0.88, 'The brawl now escalates in three beats: shoving, thrown mugs, then the bouncer.', 'k-brawl'),
+        row(GEM_ID, 'The tavern’s lore book', 'Starfall Tavern', 'gemini', 'done', 0.64, 'Before the roads had names, there was a lantern in the window of the Starfall.'),
+        row('cur-hud', 'Tidy the delivery HUD', 'Neon Courier', 'cursor', 'done', 0.52, 'Moved the timer under the map and gave the route arrow more contrast.'),
+        row('c-harvest', 'Key art for the Harvest Festival', 'Starfall Tavern', 'codex', 'done', 0.41, 'Here it is. I saved a copy to art/harvest-festival.png in the project.'),
+        row('s-notes', 'Write patch notes for 1.4', 'Tidecaller', 'claude', 'done', 0.27, 'Patch notes are in PATCH-NOTES.md: twelve fixes, three new songs and the save migration.'),
+        row('s-readme', 'Write the README', 'Atlas Docs', 'claude', 'done', 0.12, 'The README now covers setup, the build and how to add a page.'),
+        row('s-review', 'Review today’s changes', 'Atlas Docs', 'claude', 'done', 0.08, 'Two small things: a typo in the intro, and a link to a page that moved.'),
+        row('s-playtest', 'Playtest feedback review', 'Tidecaller', 'claude', 'done', 0.04, 'Most players got stuck at the lighthouse puzzle; I listed three ways to soften it.'),
+      ];
+      return { body: { since, until, countedFrom: since, replies: 23, ms: (5 * 60 + 12) * 60e3, add: 846, del: 212, files: 19, chats: chats.slice(0, 8), total: chats.length, more: chats.length - 8, counts: { needs: 1, error: 1, done: 8, working: 0 }, empty: false, prs: 2 } };
+    }
     if (p === '/api/today') {
       const burst = (k, from, to, n) => Array.from({ length: n }, (_, i) => min(from + ((to - from) * i) / Math.max(1, n - 1)));
       const spec = [['s-bard', 0, 40, 14], ['s-bard', 120, 160, 8], ['s-brawl', 6, 60, 10], ['s-brawl', 200, 260, 12], ['s-quests', 160, 220, 9], ['s-nutrient', 2, 50, 9], ['s-nutrient', 300, 330, 4], ['s-migrate', 75, 110, 6], ['s-route', 1, 90, 16], ['s-notes', 30, 70, 7], ['s-playtest', 220, 280, 5], ['s-readme', 55, 95, 6], ['s-review', 130, 170, 8]];
