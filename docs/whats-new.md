@@ -57,6 +57,7 @@ Click a chat to open it; **Got it** puts the card away. It's in the new design, 
 - A late save of a draft could bring back text you'd already sent.
 - Copy terminal command for a Codex chat on another account used the main account.
 - A message sent while Codex was reconnecting could hide an older one that never went.
+- Adding a skill pack left its download behind on Windows when the review stopped part-way, until the next day.
 - Your work: the details slid in again on every redraw (a file picked, a letter typed in the search), and a newly picked item kept the last one's scroll.
 
 ## Earlier in 6.20 — Your day in numbers, and a hub that fits your screen
