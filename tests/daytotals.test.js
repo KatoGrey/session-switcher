@@ -124,3 +124,29 @@ test('the days before are filled in once from what extras kept: up to when count
   v = t.view();
   assert.equal(v.days['2026-12-05'].add, 10);
 });
+
+test('who did the work today: time and replies by assistant, replies going count toward theirs; the records before today', () => {
+  const dir = tmp();
+  let clock = at(15, 0, 6);
+  const t = createDayTotals({ dataDir: dir, now: () => clock });
+  // Yesterday (the 6th): 2 hours, 300 lines; the 5th: 1 hour, 900 lines.
+  t.turn({ start: at(9, 0, 6), end: at(11, 0, 6), provider: 'claude' });
+  t.changes({ kind: 'changes', at: new Date(at(11, 0, 6)).toISOString(), files: [{ add: 250, del: 50 }] });
+  t.turn({ start: at(9, 0, 5), end: at(10, 0, 5), provider: 'codex' });
+  t.changes({ kind: 'changes', at: new Date(at(10, 0, 5)).toISOString(), files: [{ add: 800, del: 100 }] });
+  clock = at(15);
+  t.turn({ start: at(9), end: at(10), provider: 'claude' });
+  t.turn({ start: at(10), end: at(10, 30), provider: 'claude' });
+  t.turn({ start: at(11), end: at(11, 20), provider: 'gemini' });
+  let v = t.view([{ start: at(14, 50), provider: 'cursor' }, { start: at(14, 30), provider: 'gemini' }]);
+  assert.deepEqual(v.today.by, { claude: { turns: 2, ms: 90 * 60e3 }, gemini: { turns: 1, ms: 50 * 60e3 }, cursor: { turns: 0, ms: 10 * 60e3 } });
+  assert.equal(Object.values(v.today.by).reduce((n, x) => n + x.ms, 0), v.today.ms, 'the parts add up to the agent time');
+  assert.deepEqual(v.before, { ms: { day: '2026-12-06', ms: 2 * 3600e3 }, lines: { day: '2026-12-05', lines: 900 } });
+  // Today never counts as its own record before; none at all on the first day.
+  t.changes({ kind: 'changes', at: new Date(at(12)).toISOString(), files: [{ add: 2000, del: 0 }] });
+  assert.equal(t.view().before.lines.lines, 900);
+  const first = createDayTotals({ dataDir: tmp(), now: () => at(15) });
+  first.turn({ start: at(9), end: at(10), provider: 'codex' });
+  assert.deepEqual(first.view().before, { ms: null, lines: null });
+  assert.deepEqual(first.view().today.by, { codex: { turns: 1, ms: 3600e3 } });
+});

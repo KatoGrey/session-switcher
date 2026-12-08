@@ -702,6 +702,7 @@ test('Your days: each day’s tokens and chats, the streak (today counts once it
   assert.equal(v.todayCounts, false, 'nothing yet today');
   assert.equal(v.streak, 3, 'the 4th, 5th and 6th: still standing from yesterday');
   assert.equal(v.longest, 4, '20–23 November (a day of zeros is no work)');
+  assert.equal(v.longestBefore, 4, 'the longest before the run going now (the 4th to the 6th)');
   assert.deepEqual(v.best, { day: '2026-12-06', total: 1116 });
   assert.equal(v.bestChats.chats, 2);
   assert.equal(v.since, '2026-11-20');
@@ -712,6 +713,11 @@ test('Your days: each day’s tokens and chats, the streak (today counts once it
   assert.equal(w.todayCounts, true);
   assert.equal(w.streak, 4);
   assert.equal(w.today.total, 5);
+  assert.equal(w.longestBefore, 4, 'four days in a row: level with the record, not past it');
+  ledger.files.a.days['2026-12-03'] = [1, 0, 0, 0];
+  const x = daysView(ledger, now, 30);
+  assert.equal(x.streak, 5); assert.equal(x.longestBefore, 4, 'five days in a row beats it'); assert.equal(x.longest, 5);
+  delete ledger.files.a.days['2026-12-03'];
   // A gap yesterday: the run starts again.
   delete ledger.files.a.days['2026-12-06']; delete ledger.files.b.days['2026-12-06']; delete ledger.files.c.days['2026-12-06'];
   assert.equal(daysView(ledger, now, 30).streak, 1);
