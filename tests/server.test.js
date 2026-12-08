@@ -773,6 +773,9 @@ test('drafts: what you were writing in a chat is kept for your other devices, th
     assert.equal((await s.call(`/api/draft?id=${id}`)).json.text, 'Half a thought', 'an older draft doesn’t replace a newer one');
     await s.call('/api/draft', { id, text: '', at: 3000 });
     assert.equal((await s.call(`/api/draft?id=${id}`)).json.text, '', 'sent (or emptied): gone');
+    await s.call('/api/draft', { id, text: 'Half a thought, saved late', at: 2500 });
+    assert.equal((await s.call(`/api/draft?id=${id}`)).json.text, '', 'a save from before it was sent, arriving after, doesn’t bring it back');
+    assert.deepEqual((await s.call('/api/drafts')).json, { drafts: [] });
     assert.equal((await s.call('/api/draft', { id: '../x', text: 'x' })).status, 400);
   } finally { await s.stop(); }
 });

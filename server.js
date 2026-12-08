@@ -3624,7 +3624,8 @@ async function handleApi(req, res, url, remote = false) {
       if (!/^[\w-]{8,80}$/.test(id)) throw fail(400, 'Which chat?');
       const text = typeof body.text === 'string' ? body.text.slice(0, 100000) : '';
       const at = Number(body.at) || Date.now();
-      if (!drafts[id] || drafts[id].at <= at) { if (text.trim()) drafts[id] = { text, at }; else delete drafts[id]; }
+      // Sent or emptied: kept as an empty draft with its time, so a save from before it that arrives late doesn't bring the words back.
+      if (!drafts[id] || drafts[id].at <= at) drafts[id] = { text: text.trim() ? text : '', at };
       const ids = Object.keys(drafts);
       if (ids.length > 300) ids.sort((a, b) => drafts[a].at - drafts[b].at).slice(0, ids.length - 300).forEach(k => delete drafts[k]);
       saveDrafts();
