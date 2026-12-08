@@ -475,6 +475,8 @@ const chats = chatLib.createChatManager({
     // (Switching accounts, it carries on with the chat once that resumes: /api/chat/stop.)
     if (chat && chat.state === 'ended' && !chat.parentKey && !chat.switchingAway && (chat.companionKey || chat.crew)) for (const p of pairs.crewOf(chat)) if (p.state !== 'ended') p.stop();
     if (chat && chat.state === 'ended') routines.onActivity(chat);
+    // "Carry on when it's back" (resumeAt) has nothing to carry on in a closed chat: its timer goes, not holding the chat for days.
+    if (chat && chat.state === 'ended' && resumeTimers.has(chat.key)) { clearTimeout(resumeTimers.get(chat.key)); resumeTimers.delete(chat.key); chat.holdUntil = 0; }
     // Its browser settings file goes now, its tabs a little later (lib/browser.js).
     if (chat && chat.state === 'ended') { try { browser.ended(chat); } catch { /* not set up yet */ } }
     broadcast('live', chats.live()); scheduleActivity(); schedulePush(); saveOpenChats();
