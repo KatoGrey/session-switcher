@@ -203,6 +203,8 @@ function syncSend() {
   const writing = [...new Set([C.state === 'busy' && C.provider, C.comp && !C.comp.ended && C.comp.state === 'busy' && partnerProv(), ...Object.entries(C.comps || {}).filter(([, c]) => c && !c.ended && c.state === 'busy').map(([k]) => k)].filter(Boolean))];
   $c('chat').classList.toggle('is-working', writing.length > 0);
   $c('chat').classList.toggle('codex-working', writing.length > 0 && writing.every(p => p === 'codex'));
+  $c('chat').classList.toggle('gemini-working', writing.length > 0 && writing.every(p => p === 'gemini'));
+  $c('chat').classList.toggle('cursor-working', writing.length > 0 && writing.every(p => p === 'cursor'));
 }
 function setStatus(src, t) {
   if (src === 'comp') { if (C.comp) { C.comp.status = t; renderCrewSoon(); } return; }

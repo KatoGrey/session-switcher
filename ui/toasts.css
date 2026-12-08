@@ -40,7 +40,7 @@ body.chat-open #toaster{bottom:calc(var(--dock-h, 150px) + 14px)}
 .toast-x:focus-visible{outline:2px solid var(--gilt);outline-offset:1px}
 
 /* Moving: only with animations on (Setup), and never when the system asks for less motion. */
-body.motion .toast{transition:transform .34s cubic-bezier(.2,.8,.2,1),opacity .24s ease,width .24s ease,height .24s ease}
+body.motion .toast{transition:transform .32s cubic-bezier(.16,1,.3,1),opacity .22s ease,width .22s ease,height .22s ease}
 body.motion .toast>*{transition:opacity .2s ease}
 body.motion .toast.swiping{transition:none}
 body.motion .toast-x{transition:opacity .15s ease}

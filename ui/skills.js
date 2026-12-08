@@ -141,9 +141,14 @@ const Skills = (() => {
     placeSegInd(animInd);
     body.innerHTML = st.tab === 'installed' ? installedHtml() : st.tab === 'discover' ? discoverHtml() : updatesHtml();
   }
+  const SK_TABS = ['installed', 'discover', 'updates'];
   function switchTab(nextTab) {
+    const prev = st.tab;
     st.tab = nextTab;
     drawBody(true);
+    const body = document.querySelector('#page > .sk > .sk-body');
+    const pi = SK_TABS.indexOf(prev), ni = SK_TABS.indexOf(nextTab);
+    if (body && pi >= 0 && ni >= 0 && pi !== ni && typeof pulseTabDir === 'function') pulseTabDir(body, ni > pi ? 'fwd' : 'back');
   }
 
   /* Installed */

@@ -29,7 +29,7 @@ function transition(fn, dir = 'lateral') {
   });
   return t;
 }
-// Shared GPU transform-only sliding underline indicator for tab bars (e.g. project .wtabs).
+// Shared GPU transform-only sliding underline indicator for tab bars (.wtabs, .wk-filters, .wk-detail-tabs).
 function slideUnderline(bar, activeSel = '[aria-selected="true"]', indCls = 'wt-ind', animate = true) {
   if (!bar) return;
   const on = bar.querySelector(activeSel);
@@ -46,13 +46,27 @@ function slideUnderline(bar, activeSel = '[aria-selected="true"]', indCls = 'wt-
   const instant = created || !animate || !motionOk();
   if (instant) ind.classList.add('still');
   else ind.classList.remove('still');
-  const x = on.offsetLeft, w = Math.max(1, on.offsetWidth);
-  ind.style.transform = `translate3d(${x}px, 0, 0) scaleX(${w})`;
+  const x = on.offsetLeft, y = on.offsetTop + on.offsetHeight - 2, w = Math.max(1, on.offsetWidth);
+  ind.style.transform = `translate3d(${x}px, ${y}px, 0) scaleX(${w})`;
   if (instant) requestAnimationFrame(() => { if (ind.isConnected) ind.classList.remove('still'); });
+}
+function pulseTabDir(el, dir) {
+  if (!el || !dir || !motionOk()) return;
+  delete el.dataset.tabDir;
+  el.dataset.tabDir = dir;
+  if (!el._tabDirBound) {
+    el._tabDirBound = true;
+    el.addEventListener('animationend', e => { if (e.target === el) delete el.dataset.tabDir; });
+  }
 }
 window.addEventListener('resize', () => {
   const wt = document.querySelector('#wpBar .wtabs');
   if (wt) slideUnderline(wt, '[aria-selected="true"]', 'wt-ind', false);
+  const wf = document.querySelector('#page .wk-filters');
+  if (wf) slideUnderline(wf, '[aria-pressed="true"]', 'wk-ind', false);
+  const wd = document.querySelector('#wkInspector .wk-detail-tabs');
+  if (wd) slideUnderline(wd, '[aria-pressed="true"]', 'wk-ind', false);
+  if (typeof syncJumpInd === 'function') syncJumpInd(false);
 });
 function openWorld(cwd, el) {
   const art = el && (el.classList.contains('w-art') ? el : el.querySelector('.w-art'));
@@ -194,15 +208,21 @@ function renderFolder() {
   if (typeof renderProjectNow === 'function') renderProjectNow();
   renderWorldBody();
 }
+const WORLD_TABS = ['chats', 'docs', 'memory', 'changes', 'gallery'];
 function renderWorldBody() {
   const box = $('wpBody'); if (!box) return;
   const p = S.projects.find(x => x.cwd === S.folder); if (!p) return;
   const w = S.worlds[p.cwd];
   for (const b of document.querySelectorAll('.wtabs [data-wtab]')) { const on = b.dataset.wtab === S.worldTab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
-  const fresh = box.dataset.tab !== S.worldTab;
+  const prevTab = box.dataset.tab || '';
+  const fresh = prevTab !== S.worldTab;
   slideUnderline(document.querySelector('#wpBar .wtabs'), '[aria-selected="true"]', 'wt-ind', fresh);
   box.setAttribute('aria-labelledby', `wt-${S.worldTab}`);
   box.dataset.tab = S.worldTab;
+  if (fresh && prevTab) {
+    const pi = WORLD_TABS.indexOf(prevTab), ni = WORLD_TABS.indexOf(S.worldTab);
+    if (pi >= 0 && ni >= 0 && pi !== ni) pulseTabDir(box, ni > pi ? 'fwd' : 'back');
+  }
   const set = h => { if (fresh || box._h !== h) { box.innerHTML = h; box._h = h; } };
   if (S.worldTab === 'chats') {
     const prov = S.prov;
@@ -312,6 +332,18 @@ const renderMain = () => renderPage();
 // Where you've been, so Back (a swipe from the left edge, or the phone's Back) returns to the page you
 // came from rather than straight to the hub.
 const Trail = [];
+// Gentle one-shot WAAPI micro-cascade on newly entered page rows/cards (never runs on live redraws or when resting).
+function cascadePageItems() {
+  if (!motionOk() || document.hidden || document.body.classList.contains('at-rest') || document.body.classList.contains('still')) return;
+  const items = [...document.querySelectorAll('#page ul.rows > .row, #page .rt-tpls > .rt-tpl, #page .sk-cards > .sk-card, #page .wk-group > .wk-row')].slice(0, 6);
+  items.forEach((el, i) => {
+    if (!el.animate) return;
+    el.animate(
+      [{ opacity: 0.55, transform: 'translate3d(0, 6px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
+      { duration: 220, delay: 30 + i * 20, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' },
+    );
+  });
+}
 const PageScroll = new Map();
 const placeKey = x => `${x.view}|${x.folder || ''}|${x.prov || ''}`;
 function savePageScroll(key) {
@@ -369,6 +401,10 @@ function go(view, folder, prov) {
     }
   };
   const t = transition(run, dir);
+  if (!isBack && placeKey(here) !== placeKey(there)) {
+    if (t) t.ready.then(() => cascadePageItems()).catch(() => {});
+    else cascadePageItems();
+  }
   return t ? t.updateCallbackDone.catch(() => {}) : Promise.resolve();
 }
 // Back to the page before this one (skipping any that are gone). False if there's nowhere to go back to.

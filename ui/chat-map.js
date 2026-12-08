@@ -57,8 +57,15 @@ function drawMap() {
   ChatMap.view = map.firstElementChild;
   viewMap();
 }
+function syncHeadScroll(sc) {
+  const head = $c('chat')?.querySelector('.c-head'); if (!head) return;
+  const scrolled = sc.scrollTop > 12;
+  if (head.classList.contains('scrolled') !== scrolled) head.classList.toggle('scrolled', scrolled);
+}
 function viewMap() {
-  const map = $c('cMap'), sc = $c('cScroll'), v = ChatMap.view || (map && !map.hidden && map.querySelector('.cm-view')); if (!v || map.hidden) return;
+  const sc = $c('cScroll'); if (!sc) return;
+  syncHeadScroll(sc);
+  const map = $c('cMap'), v = ChatMap.view || (map && !map.hidden && map.querySelector('.cm-view')); if (!v || map.hidden) return;
   const len = sc.clientHeight - 24, H = sc.scrollHeight, max = Math.max(0, H - sc.clientHeight);
   const thumb = Math.min(len, Math.max(16, (sc.clientHeight / H) * len));
   const fraction = max ? Math.max(0, Math.min(1, sc.scrollTop / max)) : 0;

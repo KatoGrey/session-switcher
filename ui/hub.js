@@ -1148,8 +1148,46 @@ function renderJump() {
     ? [...live, chip('secWorlds', 'Your projects', nProjects), `<button type="button" class="hj hj-more" data-jumpmore aria-haspopup="menu" aria-expanded="false"><span>${esc(voice('More'))}</span><span aria-hidden="true">▾</span></button>`].join('')
     : [...live, chip('secRecent', 'Recent chats'), chip('secAccounts', 'Accounts and usage'), chip('secCompanion', 'Companion'), chip('secWorlds', 'Your projects', nProjects), chip('secToday', 'Your day at a glance')].join('');
   if (box._h === h) return;
-  box.innerHTML = h; box._h = h;
+  box.innerHTML = `<span class="hj-ind" aria-hidden="true"></span>${h}`; box._h = h;
   watchJump();
+  syncJumpInd(false);
+}
+// Gliding liquid pill inside #hubJump using FLIP GPU transform so rounded pill corners stay crisp.
+function syncJumpInd(animate = true) {
+  const box = $('hubJump'); if (!box) return;
+  const on = box.querySelector('.hj[aria-current="true"]');
+  let ind = box.querySelector(':scope > .hj-ind');
+  if (!on) {
+    box.classList.remove('has-ind');
+    if (ind) { ind.style.opacity = '0'; ind._placed = false; }
+    return;
+  }
+  if (!ind) {
+    ind = document.createElement('span');
+    ind.className = 'hj-ind';
+    ind.setAttribute('aria-hidden', 'true');
+    box.prepend(ind);
+  }
+  const left = on.offsetLeft, top = on.offsetTop, width = on.offsetWidth, height = on.offsetHeight;
+  if (!width || !height) return;
+  const prev = animate && ind._placed ? ind.getBoundingClientRect() : null;
+  box.classList.add('has-ind');
+  ind.style.left = `${left}px`;
+  ind.style.top = `${top}px`;
+  ind.style.width = `${width}px`;
+  ind.style.height = `${height}px`;
+  ind.style.opacity = '1';
+  ind._placed = true;
+  if (prev && prev.width > 0 && motionOk()) {
+    const next = ind.getBoundingClientRect();
+    const dx = prev.left - next.left, dy = prev.top - next.top, sx = next.width ? prev.width / next.width : 1;
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5 || Math.abs(sx - 1) > 0.01) {
+      ind.animate(
+        [{ transform: `translate3d(${dx}px, ${dy}px, 0) scaleX(${sx})` }, { transform: 'translate3d(0, 0, 0) scaleX(1)' }],
+        { duration: 200, easing: 'cubic-bezier(.16, 1, .3, 1)' },
+      );
+    }
+  }
 }
 // Lights the section you're looking at, in the bar.
 let jumpSpy = null;
@@ -1161,7 +1199,13 @@ function watchJump() {
   jumpSpy = new IntersectionObserver(es => {
     for (const e of es) { if (e.isIntersecting) inView.add(e.target.id); else inView.delete(e.target.id); }
     const at = secs.find(x => inView.has(x.id));
-    for (const b of document.querySelectorAll('#hubJump [data-jump]')) { const on = !!at && b.dataset.jump === at.id; if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
+    let changed = false;
+    for (const b of document.querySelectorAll('#hubJump [data-jump]')) {
+      const on = !!at && b.dataset.jump === at.id;
+      const was = b.getAttribute('aria-current') === 'true';
+      if (on !== was) { changed = true; if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
+    }
+    if (changed) syncJumpInd(true);
   }, { rootMargin: '-130px 0px -60% 0px' });
   for (const x of secs) jumpSpy.observe(x);
 }

@@ -443,6 +443,7 @@ function reset() {
   closeFind(); unseen = 0;
   C.gen = (C.gen || 0) + 1;   // anything still loading for the previous chat is ignored
   $c('chat').classList.remove('openclaw');
+  $c('chat').querySelector('.c-head')?.classList.remove('scrolled');
   Object.assign(C, { loadingEarlier: false, group: null, sentGroup: null, background: [], comps: {}, crewKinds: [], focus: null, compHist: {}, compStarting: null, mate: null, watchPending: false, key: null, info: null, sessionId: null, lastSeq: 0, state: null, liveText: {}, liveTimer: null, historyStart: 0, historyCursor: null, watch: null, watchSig: '', model: '', provider: 'claude', comp: null, compThread: null, target: 'main', mi: { main: null, comp: null } });
   C.ctx = { main: null, comp: null }; C.ctxWarned = {}; C.handoff = null; C.status = ''; C.changedBy = new Map();
   closePreview();
@@ -490,14 +491,36 @@ function growFrom(chat) {
   chat.style.transformOrigin = `${ox} ${oy}`;
   const anim = chat.animate(
     [{ opacity: 0, transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})` }, { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }],
-    { duration: 190, easing: 'cubic-bezier(.16, 1, .3, 1)' },
+    { duration: 210, easing: 'cubic-bezier(.16, 1, .3, 1)' },
   );
   anim.finished.catch(() => {}).finally(() => { if (chat.style.transformOrigin) chat.style.transformOrigin = ''; });
+  // Subtle inner settle cascade for header + composer so opening feels layered and physical.
+  const head = chat.querySelector('.c-head'), dock = chat.querySelector('.c-dock');
+  if (head && head.animate) head.animate([{ opacity: 0.65, transform: 'translate3d(0, -4px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 190, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  if (dock && dock.animate) dock.animate([{ opacity: 0.65, transform: 'translate3d(0, 6px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 210, easing: 'cubic-bezier(.16, 1, .3, 1)' });
 }
-function previewChatShell({ sessionId = null, cwd = null, mode = 'resume', provider = 'claude', title = null, folder = null, accountId = null, accountName = '' } = {}) {
+let pendingChatDir = null;
+function computeSwitchDir(targetKey, targetSid) {
+  const list = railOpen();
+  const curIdx = list.findIndex(isViewing);
+  const nextIdx = list.findIndex(x => (targetKey && keyOf(x) === targetKey) || (targetSid && x.sessionId && x.sessionId.toLowerCase() === String(targetSid).toLowerCase()));
+  if (curIdx >= 0 && nextIdx >= 0 && curIdx !== nextIdx) return nextIdx > curIdx ? 'down' : 'up';
+  return 'down';
+}
+function pulseChatDir(dir) {
+  const feed = $c('cFeed'); if (!feed || !dir || !motionOk()) return;
+  delete feed.dataset.chatDir;
+  feed.dataset.chatDir = dir;
+  if (!feed._chatDirBound) {
+    feed._chatDirBound = true;
+    feed.addEventListener('animationend', e => { if (e.target === feed) delete feed.dataset.chatDir; });
+  }
+}
+function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 'resume', provider = 'claude', title = null, folder = null, accountId = null, accountName = '' } = {}) {
   const chat = $c('chat');
   const wasClosed = chat.hidden || chat.classList.contains('closing');
   cancelCloseAnim();
+  pendingChatDir = wasClosed ? null : computeSwitchDir(key, sessionId);
   const [s, p] = sessionId ? findSession(sessionId) : [null, null];
   const prov = provider || (s && s.provider) || 'claude';
   chat.classList.toggle('codex', prov === 'codex');
@@ -536,6 +559,7 @@ function show() {
 }
 
 async function begin(info, { mode = 'resume', sessionId = null, cwd = null, parent = null } = {}) {
+  const switchDir = pendingChatDir; pendingChatDir = null;
   reset();
   const gen = C.gen;
   C.key = info.key; C.info = info; C.sessionId = info.sessionId || sessionId;
@@ -597,6 +621,7 @@ async function begin(info, { mode = 'resume', sessionId = null, cwd = null, pare
   if (window.ChatReading) await ChatReading.restore();
   else { toBottom(); settle().then(() => { if (gen === C.gen && !unseen) toBottom(); }); }
   if (gen !== C.gen) return;
+  if (switchDir) pulseChatDir(switchDir);
   markSeen(findActivity(info.key) || { key: info.key, sessionId: C.sessionId, finishedAt: Date.now() });
   renderRail(); renderLedgerSoon(); syncFav();
   $c('cText').focus();
@@ -672,7 +697,7 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
 async function openKey(key, { initialText = '' } = {}) {
   const seq = ++openSeq;
   const act = findActivity(key);
-  const preview = act ? previewChatShell({ sessionId: act.sessionId, cwd: act.cwd, mode: act.sessionId ? 'resume' : 'new', provider: act.provider || 'claude', title: act.title, folder: act.folder, accountId: act.accountId, accountName: act.accountName }) : { wasClosed: false };
+  const preview = act ? previewChatShell({ key, sessionId: act.sessionId, cwd: act.cwd, mode: act.sessionId ? 'resume' : 'new', provider: act.provider || 'claude', title: act.title, folder: act.folder, accountId: act.accountId, accountName: act.accountName }) : { wasClosed: false };
   let info;
   try {
     info = await api('/api/chat/attach', { key });

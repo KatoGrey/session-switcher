@@ -512,4 +512,160 @@ module.exports = [
       await b.eval(`V6.set(false); return 1`);
     },
   },
+  {
+    name: 'nav motion phase 4',
+    async run(t) {
+      const { responder } = require('./work.ui');
+      const b = await t.open({ width: 1440, height: 900, respond: responder() });
+      await sleep(700);
+      await b.eval(`Look.set({ theme: 'studio-dark', mode: 'dark' }); V6.set(true); go('hub'); return 1`);
+      await sleep(800);
+
+      // 1. Command Palette floating highlight pill glides smoothly across arrow-key selection.
+      const palHl = await b.eval(`return (async () => {
+        openPalette();
+        await new Promise(r => setTimeout(r, 80));
+        const list = document.getElementById('palList');
+        const hl = list && list.querySelector(':scope > .pal-hl');
+        const t0 = hl ? hl.style.transform : '';
+        selectPal(1);
+        const t1 = hl ? hl.style.transform : '';
+        selectPal(2);
+        const t2 = hl ? hl.style.transform : '';
+        const tp = hl ? getComputedStyle(hl).transitionProperty : '';
+        closePalette();
+        return { hasHl: !!hl, hasCls: !!list?.classList.contains('has-hl'), t0, t1, t2, tp };
+      })()`);
+      t.check('command palette renders a gliding .pal-hl selection pill that tracks arrow selection via GPU transform',
+        palHl.hasHl && palHl.hasCls && palHl.t0 !== palHl.t1 && palHl.t1 !== palHl.t2 && /transform/.test(palHl.tp), palHl);
+
+      // 2. Hub floating section bar has a gliding .hj-ind pill and Work tabs have GPU .wk-ind underlines.
+      const hubJump = await b.eval(`return (async () => {
+        const bar = document.getElementById('hubJump');
+        const btns = [...(bar?.querySelectorAll('.hj[data-jump]') || [])];
+        if (btns[0]) { for (const x of btns) x.removeAttribute('aria-current'); btns[0].setAttribute('aria-current', 'true'); syncJumpInd(false); }
+        const ind = bar?.querySelector(':scope > .hj-ind');
+        const l0 = ind ? ind.style.left : '';
+        if (btns.length > 1) { btns[0].removeAttribute('aria-current'); btns[1].setAttribute('aria-current', 'true'); syncJumpInd(true); }
+        const l1 = ind ? ind.style.left : '';
+        return { hasInd: !!ind, hasCls: !!bar?.classList.contains('has-ind'), count: btns.length, l0, l1 };
+      })()`);
+      t.check('hub floating section bar renders a gliding .hj-ind indicator pill',
+        hubJump.hasInd && hubJump.hasCls && (hubJump.count < 2 || hubJump.l0 !== hubJump.l1), hubJump);
+
+      // 3. Silk-gliding Active Now hover peek uses GPU translate3d (--py) instead of layout top snaps.
+      const peekRows = await b.eval(`S.navFold.delete('open'); renderNav();
+        const rows = [...document.querySelectorAll('#nav .nav-chat[data-navopen]')].slice(0, 2);
+        if (rows[0]) rows[0].scrollIntoView({ block: 'start' });
+        return rows.map(el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });`);
+      let peekGlide = { rows: peekRows.length };
+      if (peekRows.length >= 1) {
+        await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: peekRows[0].x, y: peekRows[0].y });
+        await sleep(550);
+        const p0 = await b.eval(`const c = document.querySelector('.v6-peek'); return c ? { on: c.classList.contains('on'), py: c.style.getPropertyValue('--py'), top: c.style.top } : null`);
+        let p1 = p0;
+        if (peekRows.length >= 2) {
+          await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: peekRows[1].x, y: peekRows[1].y });
+          await sleep(180);
+          p1 = await b.eval(`const c = document.querySelector('.v6-peek'); return c ? { on: c.classList.contains('on'), py: c.style.getPropertyValue('--py'), top: c.style.top } : null`);
+        }
+        await b.eval(`V6Peek.hide(); return 1`);
+        peekGlide = { rows: peekRows.length, hasCard: !!p0, on: !!p0?.on, py0: p0?.py || '', py1: p1?.py || '', topEmpty: !p0?.top || p0.top === '0px' };
+      }
+      t.check('Active Now hover peek glides vertically via GPU --py transform variable',
+        peekGlide.hasCard && peekGlide.on && !!peekGlide.py0 && peekGlide.topEmpty && (peekGlide.rows < 2 || peekGlide.py0 !== peekGlide.py1), peekGlide);
+
+      // 4. Directional tab cross-glides on Project, Skills and Work (plus Work .wk-ind sliding underline).
+      await b.eval(`await go('folder', S.projects[0].cwd); return 1`);
+      await sleep(700);
+      const projGlide = await b.eval(`return (async () => {
+        const docs = document.querySelector('.wtabs [data-wtab="docs"]');
+        if (docs) docs.click();
+        const fwd = document.getElementById('wpBody')?.dataset.tabDir || null;
+        const chats = document.querySelector('.wtabs [data-wtab="chats"]');
+        if (chats) chats.click();
+        const back = document.getElementById('wpBody')?.dataset.tabDir || null;
+        return { fwd, back };
+      })()`);
+      t.check('Project tab switches set directional data-tab-dir fwd/back for cross-glide',
+        projGlide.fwd === 'fwd' && projGlide.back === 'back', projGlide);
+
+      await b.eval(`await go('work'); return 1`);
+      await sleep(900);
+      const workInd = await b.eval(`return (async () => {
+        const bar = document.querySelector('.wk-filters');
+        const ind = bar?.querySelector(':scope > .wk-ind');
+        const t0 = ind ? ind.style.transform : '';
+        const prs = bar?.querySelector('[data-value="prs"]');
+        if (prs) prs.click();
+        await new Promise(r => setTimeout(r, 80));
+        const t1 = ind ? ind.style.transform : '';
+        const resDir = document.getElementById('wkResults')?.dataset.tabDir || null;
+        return { hasInd: !!ind, moved: !!t0 && !!t1 && t0 !== t1, resDir };
+      })()`);
+      t.check('Your work filter bar has a GPU .wk-ind sliding underline and directional results glide',
+        workInd.hasInd && workInd.moved && workInd.resDir === 'fwd', workInd);
+
+      // 5. Chat: directional cross-glide on switch, scroll-linked .c-head.scrolled, smooth #cJump & GPU working ribbon,
+      //    plus smooth <details> disclosure CSS and lightbox allow-discrete fade.
+      const chatFluid = await b.eval(`return (async () => {
+        await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+        await new Promise(r => setTimeout(r, 450));
+        const chat = document.getElementById('chat');
+        const head = chat.querySelector('.c-head');
+        const jump = document.getElementById('cJump');
+        const lb = document.getElementById('cLight');
+        // Test scroll-linked header shadow class
+        const sc = document.getElementById('cScroll');
+        sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll'));
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const topScrolled = head.classList.contains('scrolled');
+        // Add tall spacer briefly to guarantee scrollable range if short
+        const feed = document.getElementById('cFeed');
+        const sp = document.createElement('div'); sp.style.height = '1400px'; feed.appendChild(sp);
+        sc.scrollTop = 120; sc.dispatchEvent(new Event('scroll'));
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const downScrolled = head.classList.contains('scrolled');
+        sp.remove();
+        // Check multi-provider working ribbon & GPU transform animation
+        chat.classList.add('is-working', 'gemini-working');
+        const ribbonAnim = getComputedStyle(chat.querySelector('.c-dock'), '::before').animationName;
+        chat.classList.remove('is-working', 'gemini-working');
+        // Check smooth #cJump and #lightbox transitions
+        const jumpTp = getComputedStyle(jump).transitionProperty;
+        const lbTp = getComputedStyle(lb).transitionProperty;
+        // Check directional chat switch via openKey / railOpen
+        const openList = railOpen();
+        let switchDir = null;
+        if (openList.length >= 2) {
+          const other = openList.find(x => !isViewing(x));
+          if (other) {
+            await ChatUI.openKey(other.key);
+            switchDir = document.getElementById('cFeed')?.dataset.chatDir || null;
+          }
+        }
+        ChatUI.close(true);
+        return { topScrolled, downScrolled, ribbonAnim, jumpTp, lbTp, openCount: openList.length, switchDir };
+      })()`);
+      t.check('chat adds scroll-linked header elevation, GPU working ribbon, smooth jump/lightbox fades, and directional chat switch',
+        !chatFluid.topScrolled && chatFluid.downScrolled
+        && /work-glide/.test(chatFluid.ribbonAnim)
+        && /transform/.test(chatFluid.jumpTp) && /opacity/.test(chatFluid.jumpTp)
+        && /opacity/.test(chatFluid.lbTp)
+        && (chatFluid.openCount < 2 || chatFluid.switchDir === 'down' || chatFluid.switchDir === 'up'), chatFluid);
+
+      // 6. Reduced motion disables Phase 4 transitions cleanly.
+      const reduced = await b.eval(`return (async () => {
+        Local.motion = false; applyMotion();
+        const lbTp = getComputedStyle(document.getElementById('cLight')).transitionProperty;
+        const jumpTp = getComputedStyle(document.getElementById('cJump')).transitionProperty;
+        Local.motion = true; applyMotion();
+        return { lbTp, jumpTp };
+      })()`);
+      t.check('turning off motion cleanly disables Phase 4 overlay/jump transitions',
+        reduced.lbTp === 'none' && reduced.jumpTp === 'none', reduced);
+
+      await b.eval(`V6.set(false); return 1`);
+    },
+  },
 ];

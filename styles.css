@@ -637,6 +637,13 @@ button.c-acct:hover .ca-n,button.c-acct[aria-expanded="true"] .ca-n{color:var(--
 .c-scroll{flex:1;overflow-y:auto;min-height:0;scroll-behavior:auto}
 .c-feed{position:relative;max-width:860px;margin:0 auto;padding:26px 28px 40px;display:flex;flex-direction:column;gap:18px;transition:opacity .12s ease}
 .c-feed.feed-switching{opacity:.42}
+body.motion .c-feed[data-chat-dir="down"]{animation:chat-down .17s cubic-bezier(.16,1,.3,1)}
+body.motion .c-feed[data-chat-dir="up"]{animation:chat-up .17s cubic-bezier(.16,1,.3,1)}
+@keyframes chat-down{from{opacity:.4;transform:translate3d(0,11px,0)}to{opacity:1;transform:none}}
+@keyframes chat-up{from{opacity:.4;transform:translate3d(0,-11px,0)}to{opacity:1;transform:none}}
+.c-head{transition:box-shadow .18s ease,border-color .18s ease}
+.c-head.scrolled{box-shadow:0 12px 28px -16px rgb(0 0 0 / .48)}
+html[data-mode="light"] .c-head.scrolled{box-shadow:0 10px 24px -16px rgb(40 30 20 / .2)}
 .chat.drop::after{content:"Drop files to attach them";position:absolute;inset:14px;border:1.5px dashed var(--gilt);border-radius:12px;display:grid;place-items:center;font:700 26px var(--f-display);color:var(--gilt);background:rgb(var(--c-0a090c) / .85);pointer-events:none;z-index:5}
 .c-earlier{align-self:center;background:none;border:1px solid var(--seam-2);border-radius:999px;padding:7px 16px;color:var(--ash);font:italic 14px var(--f-body)}
 .c-earlier:hover{color:var(--parch);border-color:var(--ash-2)}
@@ -698,7 +705,8 @@ button.c-acct:hover .ca-n,button.c-acct[aria-expanded="true"] .ca-n{color:var(--
 .art-open{font:500 10.5px var(--f-label);letter-spacing:.16em;text-transform:uppercase;color:var(--gilt)}
 .imgs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .thumb{padding:0;border:1px solid var(--seam-2);border-radius:6px;overflow:hidden;background:rgb(var(--c-000000));cursor:zoom-in;line-height:0}
-.thumb img{max-width:260px;max-height:180px;display:block}
+.thumb img{max-width:260px;max-height:180px;display:block;transition:transform .28s cubic-bezier(.16,1,.3,1)}
+.motion .thumb:hover img{transform:scale(1.035)}
 .ububble .thumb img{max-width:min(100%,380px);max-height:300px}
 /* A reply's pictures (ui/chat-pics.js): one large, several in a grid. */
 .pics{order:89;display:grid;gap:8px;max-width:640px}
@@ -706,7 +714,9 @@ button.c-acct:hover .ca-n,button.c-acct[aria-expanded="true"] .ca-n{color:var(--
 .pics.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .pics.n3,.pics.n4{grid-template-columns:repeat(3,minmax(0,1fr))}
 .pic{margin:0;min-width:0;display:flex;flex-direction:column;gap:4px}
-.pic-b{display:block;padding:0;border:1px solid var(--seam-2);border-radius:8px;overflow:hidden;background:rgb(var(--c-000000) / .35);cursor:zoom-in;line-height:0}
+.pic-b{display:block;padding:0;border:1px solid var(--seam-2);border-radius:8px;overflow:hidden;background:rgb(var(--c-000000) / .35);cursor:zoom-in;line-height:0;transition:border-color .16s ease}
+.pic-b img{transition:transform .3s cubic-bezier(.16,1,.3,1)}
+.motion .pic-b:hover img{transform:scale(1.03)}
 .pic-b:hover{border-color:var(--gilt)}
 .pic-b:focus-visible{outline:2px solid var(--gilt);outline-offset:2px}
 .pics.n1 .pic-b img{width:auto;max-width:100%;max-height:440px;display:block;margin:0 auto}
@@ -764,12 +774,14 @@ button.c-acct:hover .ca-n,button.c-acct[aria-expanded="true"] .ca-n{color:var(--
 
 /* dock: permissions + composer */
 .c-dock{position:relative;border-top:1px solid var(--seam);background:linear-gradient(180deg,rgb(var(--c-0e0c10) / .94),rgb(var(--c-0b0a0d)))}
-/* while a reply is being written, a band of light runs along the top of the message box */
-.chat.is-working .c-dock::before{content:"";position:absolute;left:0;right:0;top:-1px;height:2px;pointer-events:none;opacity:.9;
-  background:linear-gradient(90deg,transparent,rgb(var(--c-a5463f) / .85) 30%,rgb(var(--c-d9bf74)) 50%,rgb(var(--c-a5463f) / .85) 70%,transparent) 50% 0/38% 100% no-repeat}
-.chat.is-working.codex-working .c-dock::before{background-image:linear-gradient(90deg,transparent,rgb(var(--c-6f97d8) / .85) 30%,rgb(var(--c-a9c3ef)) 50%,rgb(var(--c-6f97d8) / .85) 70%,transparent)}
-.motion .chat.is-working .c-dock::before{animation:work-sweep 2.4s cubic-bezier(.45,0,.55,1) infinite}
-@keyframes work-sweep{0%{background-position:-70% 0}100%{background-position:170% 0}}
+/* while a reply is being written, a GPU-composited ribbon of light glides along the top of the message box */
+.chat.is-working .c-dock::before{content:"";position:absolute;left:12%;right:12%;top:-1px;height:2px;pointer-events:none;opacity:.92;border-radius:2px;will-change:transform,opacity;
+  background:linear-gradient(90deg,transparent,rgb(var(--c-a5463f) / .85) 28%,rgb(var(--c-d9bf74)) 50%,rgb(var(--c-a5463f) / .85) 72%,transparent)}
+.chat.is-working.codex-working .c-dock::before{background-image:linear-gradient(90deg,transparent,rgb(var(--c-6f97d8) / .85) 28%,rgb(var(--c-a9c3ef)) 50%,rgb(var(--c-6f97d8) / .85) 72%,transparent)}
+.chat.is-working.gemini-working .c-dock::before{background-image:linear-gradient(90deg,transparent,color-mix(in srgb,var(--gemini,var(--violet)) 85%,transparent) 28%,color-mix(in srgb,var(--gemini,var(--violet)) 65%,white) 50%,color-mix(in srgb,var(--gemini,var(--violet)) 85%,transparent) 72%,transparent)}
+.chat.is-working.cursor-working .c-dock::before{background-image:linear-gradient(90deg,transparent,color-mix(in srgb,var(--cursor,#52b788) 85%,transparent) 28%,color-mix(in srgb,var(--cursor,#52b788) 65%,white) 50%,color-mix(in srgb,var(--cursor,#52b788) 85%,transparent) 72%,transparent)}
+.motion .chat.is-working .c-dock::before{animation:work-glide 2.2s cubic-bezier(.42,0,.58,1) infinite}
+@keyframes work-glide{0%{opacity:0;transform:translate3d(-18%,0,0) scaleX(.55)}22%{opacity:.95}50%{opacity:1;transform:translate3d(0,0,0) scaleX(1)}78%{opacity:.95}100%{opacity:0;transform:translate3d(18%,0,0) scaleX(.55)}}
 /* a new theme fades in over the old one (Setup → Appearance) */
 .look-fade::view-transition-old(root),.look-fade::view-transition-new(root){animation-duration:.45s;animation-timing-function:ease}
 /* What's waiting for you (approvals, questions) never grows past the screen: it scrolls, leaving the
@@ -839,6 +851,16 @@ button.c-acct:hover .ca-n,button.c-acct[aria-expanded="true"] .ca-n{color:var(--
    once widened it, and the picture then opened huge, off to one side.) */
 .lightbox{position:fixed;inset:0;z-index:90;background:rgb(var(--c-050406) / .94);display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);outline:none}
 .lightbox[hidden]{display:none}
+body.motion .lightbox{transition-property:opacity,display;transition-duration:.18s;transition-timing-function:cubic-bezier(.16,1,.3,1);transition-behavior:allow-discrete}
+body.motion .lightbox .lb-stage img{transition:transform .22s cubic-bezier(.16,1,.3,1),opacity .18s ease}
+body.motion .lightbox[hidden]{opacity:0;pointer-events:none}
+body.motion .lightbox[hidden] .lb-stage img{opacity:0;transform:scale(.96)}
+@starting-style{
+  body.motion .lightbox:not([hidden]){opacity:0}
+  body.motion .lightbox:not([hidden]) .lb-stage img{opacity:0;transform:scale(.96)}
+}
+@media (prefers-reduced-motion:reduce){.lightbox,.lightbox .lb-stage img{transition:none!important}}
+body:not(.motion) :is(.lightbox,.lightbox .lb-stage img,.c-jump,.pal-hl,.hj-ind,.wk-ind){transition:none!important}
 .lb-stage{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;overflow:hidden;min-height:0;padding:20px 64px 8px;cursor:zoom-out;touch-action:pan-x pan-y;overscroll-behavior:contain}
 .lb-stage img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:6px;cursor:zoom-in;box-shadow:0 18px 60px -20px rgb(var(--c-000000) / .8);user-select:none;-webkit-user-drag:none}
 .lightbox.zoomed .lb-stage{grid-template:auto/auto;place-items:start;overflow:auto;padding:0;cursor:grab}
@@ -1128,9 +1150,15 @@ dialog.cxdlg{width:min(520px,calc(calc(100vw / var(--look-ui, 1)) - 32px))}
 .wt::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--crimson);transform:scaleX(0);transform-origin:left;transition:transform .35s cubic-bezier(.2,.7,.2,1)}
 .wt[aria-selected="true"]::after{transform:none}
 .wtabs.has-ind .wt::after{display:none}
-.wtabs .wt-ind{position:absolute;left:0;bottom:-1px;width:1px;height:2px;background:var(--crimson);transform-origin:0 0;pointer-events:none;will-change:transform;transition:transform .22s cubic-bezier(.16,1,.3,1)}
+.wtabs .wt-ind{position:absolute;left:0;top:0;width:1px;height:2px;border-radius:2px;background:var(--crimson);transform-origin:0 0;pointer-events:none;will-change:transform;transition:transform .22s cubic-bezier(.16,1,.3,1)}
 .wtabs .wt-ind.still,body:not(.motion) .wtabs .wt-ind{transition:none}
 @media (prefers-reduced-motion:reduce){.wtabs .wt-ind{transition:none}}
+/* Directional tab content cross-glide (Project, Skills, Your work). */
+body.motion [data-tab-dir="fwd"]{animation:tab-fwd .18s cubic-bezier(.16,1,.3,1)}
+body.motion [data-tab-dir="back"]{animation:tab-back .18s cubic-bezier(.16,1,.3,1)}
+@keyframes tab-fwd{from{opacity:.38;transform:translate3d(12px,0,0)}to{opacity:1;transform:none}}
+@keyframes tab-back{from{opacity:.38;transform:translate3d(-12px,0,0)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){[data-tab-dir]{animation:none!important}}
 .wp-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-bottom:10px}
 .wp-act .glyph{color:var(--gilt);margin-right:-2px}
 .wp-body{margin-top:22px}
@@ -1589,6 +1617,22 @@ body.android .c-hint,body.android .rail-keys,body.android .seek .kbd{display:non
 /* ---------- appearance (theme.js), a roomier top bar, the account dropdown, attachments ---------- */
 /* Interface size scales everything; text size scales what you read and write. */
 body{zoom:var(--look-ui,1)}
+/* Smooth native disclosure unfold/fold for steps, thinking blocks, and collapsible cards. */
+@supports (interpolate-size: allow-keywords){
+  body.motion :is(details.tool,details.think,details.wk-setup-box,details.sk-trash,details[data-preserve]){interpolate-size:allow-keywords}
+  body.motion :is(details.tool,details.think,details.wk-setup-box,details.sk-trash,details[data-preserve])::details-content{
+    block-size:0;opacity:0;overflow-y:clip;
+    transition:block-size .2s cubic-bezier(.16,1,.3,1),opacity .16s ease,content-visibility .2s allow-discrete}
+  body.motion :is(details.tool,details.think,details.wk-setup-box,details.sk-trash,details[data-preserve])[open]::details-content{
+    block-size:auto;opacity:1}
+}
+@media (prefers-reduced-motion:reduce){
+  :is(details.tool,details.think,details.wk-setup-box,details.sk-trash,details[data-preserve])::details-content{transition:none!important}
+}
+.w-art img{transition:transform .42s cubic-bezier(.16,1,.3,1)}
+body.motion .world:hover .w-art img{transform:scale(1.03)}
+.menu button .m-more{transition:transform .14s cubic-bezier(.16,1,.3,1)}
+.menu button:hover .m-more,.menu button:focus-visible .m-more{transform:translate3d(2px,0,0)}
 .c-feed,.c-pending,.v-body,.c-box textarea,.c-att{zoom:var(--look-text,1)}
 .look-bold body{-webkit-text-stroke:.3px currentColor}
 .look-bold .md,.look-bold .utext,.look-bold .c-box textarea{font-weight:500}
@@ -1893,10 +1937,14 @@ dialog.fonts-dlg[open]{display:flex;flex-direction:column}
 /* Jump to the latest message */
 .c-jump{position:relative;z-index:5;align-self:center;display:inline-flex;align-items:center;gap:8px;height:36px;margin:-50px 0 14px;padding:0 16px 0 13px;border:1px solid var(--seam-2);border-radius:999px;
   background:linear-gradient(180deg,var(--vellum-3),var(--vellum-2));color:var(--parch-2);font:500 12.5px var(--f-label);letter-spacing:.04em;box-shadow:0 14px 34px -14px rgb(var(--c-000000) / .9);cursor:pointer}
-.c-jump:hover{border-color:var(--ash-2);color:var(--parch)}
+.c-jump:hover{border-color:var(--ash-2);color:var(--parch);transform:translate3d(0,-1px,0)}
+.c-jump:active{transform:scale(.96)}
 .c-jump span{font-size:14px}
 .c-jump.has-new{border-color:rgb(var(--c-a5463f) / .7);color:var(--parch);box-shadow:0 0 0 3px rgb(var(--c-a5463f) / .15), 0 14px 34px -14px rgb(var(--c-000000) / .9)}
-.motion .c-jump:not([hidden]){animation:rise .18s cubic-bezier(.2,.7,.2,1)}
+body.motion .c-jump{transition-property:opacity,transform,display,border-color,color;transition-duration:.18s;transition-timing-function:cubic-bezier(.16,1,.3,1);transition-behavior:allow-discrete}
+body.motion .c-jump[hidden]{opacity:0;transform:translate3d(0,10px,0) scale(.94);pointer-events:none}
+@starting-style{body.motion .c-jump:not([hidden]){opacity:0;transform:translate3d(0,10px,0) scale(.94)}}
+@media (prefers-reduced-motion:reduce){.c-jump,.c-feed[data-chat-dir]{transition:none!important;animation:none!important}}
 
 /* When each reply came */
 .who-time{font:400 10px/1 var(--f-label);letter-spacing:.04em;text-transform:none;color:var(--ash-2);opacity:0;transition:opacity .15s}

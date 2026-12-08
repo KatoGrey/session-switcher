@@ -775,6 +775,8 @@
 :root.v6:not([data-family]) .hj { border-radius: var(--v6-r-pill); padding: 6px 12px; font: 560 12.5px/1.2 var(--f-ui); color: var(--ash); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
 :root.v6:not([data-family]) .hj:hover { background: var(--v6-hover); color: var(--parch); }
 :root.v6:not([data-family]) .hj[aria-current="true"] { background: var(--v6-press); color: var(--parch); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+:root.v6:not([data-family]) .hub-jump.has-ind .hj[aria-current="true"] { background: transparent; box-shadow: none; }
+:root.v6:not([data-family]) .hub-jump .hj-ind { border-radius: var(--v6-r-pill); background: var(--v6-press); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
 :root.v6:not([data-family]) .hj .count { font: 600 11px/1 var(--f-ui); opacity: .8; }
 :root.v6:not([data-family]) .hero { padding-top: 16px; }
 :root.v6:not([data-family]) .hero h1 em { margin-top: 8px; }
@@ -787,7 +789,7 @@
    (the whole window together, sheet included). */
 :root.v6:not([data-family]).look-fade #page { view-transition-name: none; }
 :root.v6:not([data-family]).look-fade::view-transition-old(root) { animation: none; }
-:root.v6:not([data-family]).look-fade::view-transition-new(root) { animation: v6-reveal .8s var(--v6-ease-out) both; }
+:root.v6:not([data-family]).look-fade::view-transition-new(root) { animation: v6-reveal .52s cubic-bezier(.22, 1, .36, 1) both; }
 @keyframes v6-reveal { from { clip-path: circle(0 at var(--look-x, 50%) var(--look-y, 50%)); } to { clip-path: circle(150vmax at var(--look-x, 50%) var(--look-y, 50%)); } }
 /* Who's speaking, at a glance: the rule beside each reply takes its assistant's colour, and while one is replying,
    light pours down it and fades, again and again (scale and opacity only). */
@@ -858,15 +860,18 @@
 /* The message box's assistants keep one line: they get the width the attach and prompt buttons and Send (or Send and
    Stop, while busy) leave, instead of a fixed share that a slightly longer model name pushed onto a second line. */
 :root.v6:not([data-family]) body:not(.aide-panel) #cCompose .c-crew { max-width: calc(100% - 15rem); }
-/* The hover peek beside the sidebar (ui/v6-peek.js): a small sheet that slides out from the row you rest on. */
+/* The hover peek beside the sidebar (ui/v6-peek.js): glides smoothly from row to row via GPU --py transform. */
 .v6-peek { display: none; }
-:root.v6:not([data-family]) .v6-peek { display: block; position: fixed; z-index: 80; width: 320px; padding: 14px 16px 12px; border-radius: var(--v6-r-xl); pointer-events: none; opacity: 0; transform: translateX(-8px) scale(.98); transform-origin: left center;
+:root.v6:not([data-family]) .v6-peek { display: block; position: fixed; top: 0; z-index: 80; width: 320px; padding: 14px 16px 12px; border-radius: var(--v6-r-xl); pointer-events: none; opacity: 0;
+  transform: translate3d(-8px, var(--py, 0px), 0) scale(.975); transform-origin: left center; will-change: transform, opacity;
   background: linear-gradient(180deg, var(--v6-lift-sheet), var(--v6-sheet)); color: var(--parch);
   box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 24px 60px -18px rgb(0 0 0 / .7), 0 8px 20px -10px rgb(0 0 0 / .45);
-  transition: opacity .16s var(--v6-ease-out), transform .32s var(--v6-spring); }
+  transition: opacity .16s var(--v6-ease-out), transform .24s var(--v6-ease-out); }
 :root.v6:not([data-family])[data-mode="light"] .v6-peek { background: var(--v6-sheet); box-shadow: 0 0 0 1px var(--v6-line-2), 0 24px 60px -18px rgb(40 30 20 / .3), 0 8px 20px -10px rgb(40 30 20 / .18); }
-:root.v6:not([data-family]) .v6-peek.on { opacity: 1; transform: none; pointer-events: auto; }
-:root.v6:not([data-family]) body:not(.motion) .v6-peek { transition: none; }
+:root.v6:not([data-family]) .v6-peek.on { opacity: 1; transform: translate3d(0, var(--py, 0px), 0) scale(1); pointer-events: auto; }
+:root.v6:not([data-family]) .v6-peek.still, :root.v6:not([data-family]) body:not(.motion) .v6-peek { transition: none; }
+:root.v6:not([data-family]) body.motion .v6-peek .vp-body.vp-swap { animation: vp-swap .15s var(--v6-ease-out); }
+@keyframes vp-swap { from { opacity: .35; transform: translate3d(0, 3px, 0); } to { opacity: 1; transform: none; } }
 :root.v6:not([data-family]) .v6-peek .vp-top { display: flex; align-items: center; gap: 10px; }
 :root.v6:not([data-family]) .v6-peek .vp-crest { flex: none; border-radius: var(--v6-r); }
 :root.v6:not([data-family]) .v6-peek .vp-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -1147,7 +1152,9 @@
 :root.v6:not([data-family]) #page ul.rows .r-chip { color: var(--ash-2); font-weight: 520; }
 /* The tab you're on is marked in ink, the same on a project's page and on Your work (clay means Claude and "working"). */
 :root.v6:not([data-family]) .wt::after,
-:root.v6:not([data-family]) .wtabs .wt-ind { background: var(--parch); }
+:root.v6:not([data-family]) .wtabs .wt-ind,
+:root.v6:not([data-family]) :is(.wk-filters, .wk-detail-tabs) .wk-ind { background: var(--parch); }
+:root.v6:not([data-family]) .pal-hl { border-radius: var(--v6-r); background: var(--v6-press); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
 :root.v6:not([data-family]) :is(.wk-filters, .wk-detail-tabs) button[aria-pressed="true"] { border-bottom-color: var(--parch); }
 :root.v6:not([data-family]) .wk-emblem { color: var(--ash-2); }
 /* In a reply, one frame per thing: a code block's code sits in its frame (no second box inside it), the folded steps'
@@ -1250,3 +1257,7 @@
 :root.v6:not([data-family]) #page ul.rows > .row,
 :root.v6:not([data-family]) #page .docs > li,
 :root.v6:not([data-family]) #page .gallery > .gi { content-visibility: auto; contain-intrinsic-size: auto 56px; }
+:root.v6:not([data-family]) body.motion .icon:active:not(:disabled) { transform: scale(.94); }
+:root.v6:not([data-family]) body.motion .nav .nav-i:active { transform: scale(.985); }
+:root.v6:not([data-family]) body.motion .world { transition: transform .22s var(--v6-ease-out), box-shadow .22s ease, border-color .18s ease; }
+:root.v6:not([data-family]) body.motion .world:hover { transform: translateY(-2px); }

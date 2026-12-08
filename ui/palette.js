@@ -415,9 +415,11 @@ function renderPal() {
     html += `<li class="pal-i${x.page ? ' has-page' : ''}" role="option" id="pal-${n}" data-n="${n}" aria-selected="${n === Pal.sel}"><span class="glyph" aria-hidden="true">${esc(x.glyph || '·')}</span><span class="pi-t">${PalMatch.mark(x.t, x.hl)}</span>${x.s ? `<span class="pi-s">${esc(x.s)}</span>` : ''}${x.page ? '<span class="pi-more" aria-hidden="true">›</span><span class="sr">, opens a list</span>' : ''}</li>`;
   }
   if (empty && !shown) html += empty;
-  $('palList').innerHTML = html || '<li class="pal-empty" role="presentation">Nothing here yet.</li>';
+  const list = $('palList');
+  list.innerHTML = (html ? '<li class="pal-hl still" role="presentation" aria-hidden="true"></li>' + html : '<li class="pal-empty" role="presentation">Nothing here yet.</li>');
   if (picks.length) $('palQ').setAttribute('aria-activedescendant', `pal-${Pal.sel}`); else $('palQ').removeAttribute('aria-activedescendant');
-  $('palList').querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  placePalHl(false);
   // For a screen reader: how many there are, once typing pauses.
   clearTimeout(palSayTimer);
   const say = page ? (page.loading ? `${page.title}: loading` : `${page.title}: ${plural(found, 'choice')}`) : q ? (found ? plural(found, 'result') : `Nothing matches ${q}`) : '';
@@ -427,6 +429,20 @@ function renderPal() {
     const w = (Pal.waiting = worldsLoading);
     w.finally(() => { if (Pal.waiting === w) Pal.waiting = null; if (!$('palette').hidden && !palPage()) { Pal.corpus = buildPalCorpus(); renderPal(); } });
   }
+}
+function placePalHl(animate = true) {
+  const list = $('palList'); if (!list) return;
+  const hl = list.querySelector(':scope > .pal-hl'), on = list.querySelector('.pal-i[aria-selected="true"]');
+  if (!hl || !on) { list.classList.remove('has-hl'); if (hl) hl.style.opacity = '0'; return; }
+  const instant = !animate || !motionOk();
+  if (instant) hl.classList.add('still');
+  else hl.classList.remove('still');
+  list.classList.add('has-hl');
+  hl.style.width = `${on.offsetWidth}px`;
+  hl.style.height = `${on.offsetHeight}px`;
+  hl.style.transform = `translate3d(${on.offsetLeft}px, ${on.offsetTop}px, 0)`;
+  hl.style.opacity = '1';
+  if (instant) requestAnimationFrame(() => { if (hl.isConnected) hl.classList.remove('still'); });
 }
 // Moving the selection only: no new search, so nothing shifts under you.
 function selectPal(n) {
@@ -440,6 +456,7 @@ function selectPal(n) {
   el.setAttribute('aria-selected', 'true');
   $('palQ').setAttribute('aria-activedescendant', el.id);
   el.scrollIntoView({ block: 'nearest' });
+  placePalHl(true);
 }
 let palDirRaf = 0;
 function pulsePalDir(dir) {
