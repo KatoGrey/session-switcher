@@ -229,27 +229,52 @@ function railSettle(d, keep) {
 /* ---------- open / close ---------- */
 function findSession(id) { const want = String(id || '').toLowerCase(); for (const p of S.projects) { const s = p.sessions.concat(p.done || [], p.headless || []).find(x => x.id.toLowerCase() === want); if (s) return [s, p]; } return [null, null]; }
 
-// A chat's latest page, fetched a moment early (you hovered it, or it's next with Alt+↓), so opening
-// it is instant. Kept for twenty seconds; only the plain first page (no paging, no live replay).
+// A chat's latest page, fetched a moment early (you hovered it, or pressed Alt to switch with Alt+↑/↓),
+// so opening it is instant. Kept for twenty seconds; consumed once so fresh fetches stay honest.
 const HistAhead = new Map();
-function prefetchHistory(sessionId, provider) {
+function prefetchHistory(sessionId, provider, until = null) {
   if (!sessionId) return;
-  const q = new URLSearchParams({ id: sessionId, provider: provider || 'claude' }).toString();
+  const params = new URLSearchParams({ id: sessionId, provider: provider || 'claude' });
+  if (until) params.set('until', until);
+  const q = params.toString();
   const was = HistAhead.get(q);
   if (was && Date.now() - was.at < 20000) return;
   const p = api(`/api/chat/history?${q}`); p.catch(() => {});
   HistAhead.set(q, { at: Date.now(), p });
-  if (HistAhead.size > 12) HistAhead.delete(HistAhead.keys().next().value);
+  if (HistAhead.size > 16) HistAhead.delete(HistAhead.keys().next().value);
 }
-// Pointing at a chat (a row on the hub or a project page, or a closed pinned chat in the side list)
-// fetches it ahead, after a short pause so passing over a list doesn't fetch them all.
+function prefetchActivity(x) {
+  if (!x || !x.sessionId || isViewing(x)) return;
+  const prov = ['codex', 'gemini', 'cursor'].includes(x.provider) ? x.provider : 'claude';
+  prefetchHistory(x.sessionId, prov, x.bufferFrom || x.startedAt || null);
+}
+// Pointing at a chat (hub/project row, Active Now in sidebar/rail, or hub card) fetches it ahead after a brief pause.
 let aheadTimer = 0;
 document.addEventListener('pointerover', e => {
-  const el = e.target.closest && e.target.closest('[data-chat], [data-navchat]');
+  const el = e.target.closest && e.target.closest('[data-chat], [data-navchat], [data-navopen], .ri, [data-a="open"]');
   clearTimeout(aheadTimer);
   if (!el || e.pointerType === 'touch') return;
-  const id = el.dataset.chat || el.dataset.navchat;
-  aheadTimer = setTimeout(() => { const [s] = sessionById(id); if (s && !liveOf(id)) prefetchHistory(id, ['codex', 'gemini', 'cursor'].includes(s.provider) ? s.provider : 'claude'); }, 180);
+  aheadTimer = setTimeout(() => {
+    const navOpen = el.dataset.navopen || (el.classList.contains('ri') ? el.closest('li')?.dataset.k : null) || (el.dataset.a === 'open' ? el.closest('[data-k]')?.dataset.k : null);
+    if (navOpen) { const act = findActivity(navOpen); if (act) prefetchActivity(act); return; }
+    const id = el.dataset.chat || el.dataset.navchat;
+    if (!id) return;
+    const live = liveOf(id);
+    if (live) { prefetchActivity(live); return; }
+    const [s] = sessionById(id);
+    if (s) prefetchHistory(id, ['codex', 'gemini', 'cursor'].includes(s.provider) ? s.provider : 'claude');
+  }, 140);
+});
+// Holding Alt while viewing a chat warms the previous and next open chats for instant Alt+↑ / Alt+↓ switching.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Alt' || e.repeat || $c('chat').hidden || $c('chat').classList.contains('closing')) return;
+  const list = railOpen(); if (list.length < 2) return;
+  const i = list.findIndex(isViewing);
+  if (i < 0) return;
+  for (const step of [-1, 1]) {
+    const next = list[(i + step + list.length) % list.length];
+    if (next && !isViewing(next)) prefetchActivity(next);
+  }
 });
 function historyPage(params) {
   const q = params.toString(), was = HistAhead.get(q);
@@ -404,6 +429,7 @@ function reset() {
   closeAside(); closeLightbox(); closeTogether(); resetRun();
   Recent.main = []; Recent.comp = [];
   PARTS.clear();
+  BLOCKS.clear();
   C.planCard = null;
   Preview.comments = [];
   if (C.es) { C.es.close(); C.es = null; }
@@ -417,11 +443,13 @@ function reset() {
   closeFind(); unseen = 0;
   C.gen = (C.gen || 0) + 1;   // anything still loading for the previous chat is ignored
   $c('chat').classList.remove('openclaw');
+  $c('chat').querySelector('.c-head')?.classList.remove('scrolled');
   Object.assign(C, { loadingEarlier: false, group: null, sentGroup: null, background: [], comps: {}, crewKinds: [], focus: null, compHist: {}, compStarting: null, mate: null, watchPending: false, key: null, info: null, sessionId: null, lastSeq: 0, state: null, liveText: {}, liveTimer: null, historyStart: 0, historyCursor: null, watch: null, watchSig: '', model: '', provider: 'claude', comp: null, compThread: null, target: 'main', mi: { main: null, comp: null } });
   C.ctx = { main: null, comp: null }; C.ctxWarned = {}; C.handoff = null; C.status = ''; C.changedBy = new Map();
   closePreview();
   Review.loop = null;
   closePick();
+  $c('cFeed').classList.remove('feed-switching');
   $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>';
   clearPermissions();
   ledgerReset();
@@ -431,23 +459,222 @@ function reset() {
   $c('cCompose').hidden = false; $c('cWatch').hidden = true; $c('cWatch').innerHTML = '';
   closeSlash(); Slash.dismissed = null;
 }
-// Opening a chat from a card or a row: the window grows out of what you clicked.
+// Opening a chat: GPU-composited transform + opacity reveal (no main-thread clip-path paint work).
 let launchFrom = null;
 document.addEventListener('pointerdown', e => {
-  const el = e.target instanceof Element && e.target.closest('.omen, .qchip, .row, .wb-chip, .welcome, .dial-card, .pal-i, .nav-chat');
+  const el = e.target instanceof Element && e.target.closest('.omen, .qchip, .row, .wb-chip, .welcome, .dial-card, .pal-i, .nav-chat, .ri');
   launchFrom = el ? { rect: el.getBoundingClientRect(), at: Date.now() } : null;
 }, true);
+function cancelCloseAnim() {
+  const chat = $c('chat');
+  if (C.closeAnim) { try { C.closeAnim.cancel(); } catch { /* gone */ } C.closeAnim = null; }
+  clearTimeout(C.closeTimer); C.closeTimer = 0;
+  chat.classList.remove('closing');
+  chat.style.pointerEvents = '';
+}
 function growFrom(chat) {
   const p = launchFrom; launchFrom = null;
-  if (!p || Date.now() - p.at > 1500 || !motionOk()) return;
-  const r = chat.getBoundingClientRect(), s = p.rect;
+  if (!motionOk() || document.hidden) return;
+  const r = chat.getBoundingClientRect();
   if (!r.width || !r.height) return;
-  const px = n => `${Math.max(0, Math.round(n))}px`;
-  const from = `inset(${px(s.top - r.top)} ${px(r.right - s.right)} ${px(r.bottom - s.bottom)} ${px(s.left - r.left)} round 14px)`;
-  chat.animate([{ clipPath: from, opacity: 0.4 }, { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 }], { duration: 440, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  let dx = 0, dy = 18, scale = 0.975, ox = '50%', oy = '50%';
+  if (p && Date.now() - p.at <= 1500) {
+    const s = p.rect;
+    const cx = s.left + s.width / 2, cy = s.top + s.height / 2;
+    const rx = r.left + r.width / 2, ry = r.top + r.height / 2;
+    dx = Math.max(-42, Math.min(42, Math.round((cx - rx) * 0.16)));
+    dy = Math.max(-38, Math.min(38, Math.round((cy - ry) * 0.16)));
+    scale = 0.972;
+    ox = `${Math.max(8, Math.min(92, Math.round(((cx - r.left) / r.width) * 100)))}%`;
+    oy = `${Math.max(8, Math.min(92, Math.round(((cy - r.top) / r.height) * 100)))}%`;
+  }
+  chat.style.transformOrigin = `${ox} ${oy}`;
+  const anim = chat.animate(
+    [{ opacity: 0, transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})` }, { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }],
+    { duration: 200, easing: 'cubic-bezier(.16, 1, .3, 1)' },
+  );
+  anim.finished.catch(() => {}).finally(() => { if (chat.style.transformOrigin) chat.style.transformOrigin = ''; });
+  // Layered settle cascade for header + composer + background #page Z-depth recede.
+  const head = chat.querySelector('.c-head'), dock = chat.querySelector('.c-dock'), pg = $('page');
+  if (head && head.animate) head.animate([{ opacity: 0.35, transform: 'translate3d(0, -8px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  if (dock && dock.animate) dock.animate([{ opacity: 0.35, transform: 'translate3d(0, 12px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 210, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  if (pg && pg.animate && !PANE && !SOLO) {
+    pg.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.972)', opacity: 0.55 }], { duration: 220, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  }
+}
+let pendingChatDir = null, pendingGhost = null, ghostTimer = 0;
+function clearChatGhost() {
+  clearTimeout(ghostTimer); ghostTimer = 0;
+  pendingGhost = null;
+  const chat = $c('chat');
+  if (chat) chat.classList.remove('chat-swapping');
+  const main = $c('cScroll')?.parentElement;
+  if (main) main.querySelectorAll(':scope > .c-ghost').forEach(x => x.remove());
+}
+function createChatGhost(dir) {
+  const sc = $c('cScroll'), feed = $c('cFeed'), main = sc?.parentElement;
+  if (!main || !sc || !feed || !motionOk() || document.hidden) return null;
+  clearChatGhost();
+  const scRect = sc.getBoundingClientRect();
+  if (!scRect.width || !scRect.height) return null;
+  const kids = feed.children;
+  if (!kids.length) return null;
+  const visible = [];
+  const fromEnd = sc.scrollTop > Math.max(0, sc.scrollHeight - sc.clientHeight) / 2;
+  if (fromEnd) {
+    for (let i = kids.length - 1; i >= 0; i--) {
+      const child = kids[i];
+      if (child.hidden || child.id === 'cEarlier') continue;
+      const r = child.getBoundingClientRect();
+      if (!r.height) continue;
+      if (r.bottom < scRect.top - 40) break;
+      if (r.top > scRect.bottom + 40) continue;
+      visible.push({ child, top: r.top - scRect.top, left: r.left - scRect.left, width: r.width });
+      if (visible.length >= 14) break;
+    }
+    visible.reverse();
+  } else {
+    for (let i = 0; i < kids.length; i++) {
+      const child = kids[i];
+      if (child.hidden || child.id === 'cEarlier') continue;
+      const r = child.getBoundingClientRect();
+      if (!r.height) continue;
+      if (r.top > scRect.bottom + 40) break;
+      if (r.bottom < scRect.top - 40) continue;
+      visible.push({ child, top: r.top - scRect.top, left: r.left - scRect.left, width: r.width });
+      if (visible.length >= 14) break;
+    }
+  }
+  if (!visible.length) return null;
+  const ghost = document.createElement('div');
+  ghost.className = 'c-ghost';
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.style.top = `${sc.offsetTop}px`;
+  ghost.style.left = `${sc.offsetLeft}px`;
+  ghost.style.width = `${sc.clientWidth}px`;
+  ghost.style.height = `${sc.clientHeight}px`;
+  const inner = document.createElement('div');
+  inner.className = 'c-feed c-ghost-feed';
+  for (const v of visible) {
+    const clone = v.child.cloneNode(true);
+    for (const n of [clone, ...clone.querySelectorAll('[id],[data-mid],[data-item]')]) {
+      n.removeAttribute('id'); n.removeAttribute('data-mid'); n.removeAttribute('data-item');
+    }
+    clone.style.position = 'absolute';
+    clone.style.top = `${v.top}px`;
+    clone.style.left = `${v.left}px`;
+    clone.style.width = `${v.width}px`;
+    clone.style.margin = '0';
+    clone.style.contentVisibility = 'visible';
+    inner.appendChild(clone);
+  }
+  ghost.appendChild(inner);
+  main.appendChild(ghost);
+  ghostTimer = setTimeout(clearChatGhost, 1400);
+  return { el: ghost, dir };
+}
+function playChatSwap(ghost, dir) {
+  clearTimeout(ghostTimer); ghostTimer = 0;
+  const chat = $c('chat'), sc = $c('cScroll'), feed = $c('cFeed');
+  if (chat) chat.classList.remove('chat-swapping');
+  if (feed) feed.classList.remove('feed-switching');
+  const d = dir || (ghost && ghost.dir) || 'down';
+  if (!motionOk() || document.hidden) {
+    if (ghost && ghost.el) ghost.el.remove();
+    return;
+  }
+  const dy = d === 'up' ? -28 : 28;
+  if (ghost && ghost.el && ghost.el.isConnected) {
+    const gEl = ghost.el;
+    const outAnim = gEl.animate
+      ? gEl.animate(
+        [{ opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', filter: 'blur(0px)' }, { opacity: 0, transform: `translate3d(0, ${-dy}px, 0) scale(.985)`, filter: 'blur(2px)' }],
+        { duration: 230, easing: 'cubic-bezier(.32, 0, .67, 0)', fill: 'forwards' },
+      )
+      : null;
+    const drop = () => { if (gEl.isConnected) gEl.remove(); };
+    if (outAnim) { outAnim.finished.catch(() => {}).finally(drop); setTimeout(drop, 320); }
+    else drop();
+  }
+  // Animate #cScroll (pure translate3d + opacity, no scale) so el.top - sc.top stays exact for ChatReading mid-flight.
+  if (feed) feed.dataset.chatDir = d;
+  if (sc && sc.animate) {
+    const inAnim = sc.animate(
+      [{ opacity: 0, transform: `translate3d(0, ${dy}px, 0)` }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
+      { duration: 260, easing: 'cubic-bezier(.16, 1, .3, 1)' },
+    );
+    inAnim.finished.catch(() => {}).finally(() => { if (feed && feed.dataset.chatDir === d) delete feed.dataset.chatDir; });
+  } else if (feed) {
+    pulseChatDir(d);
+  }
+  const tt = chat?.querySelector('.c-tt'), crest = $c('cCrest');
+  const hdy = d === 'up' ? -10 : 10;
+  if (tt && tt.animate) tt.animate([{ opacity: 0, transform: `translate3d(0, ${hdy}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: 230, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  if (crest && crest.animate) crest.animate([{ opacity: 0.35, transform: 'scale(.88)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 230, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+}
+function computeSwitchDir(targetKey, targetSid) {
+  const list = railOpen();
+  const curIdx = list.findIndex(isViewing);
+  const nextIdx = list.findIndex(x => (targetKey && keyOf(x) === targetKey) || (targetSid && x.sessionId && x.sessionId.toLowerCase() === String(targetSid).toLowerCase()));
+  if (curIdx >= 0 && nextIdx >= 0 && curIdx !== nextIdx) return nextIdx > curIdx ? 'down' : 'up';
+  return 'down';
+}
+function pulseChatDir(dir) {
+  const feed = $c('cFeed'); if (!feed || !dir || !motionOk()) return;
+  delete feed.dataset.chatDir;
+  feed.dataset.chatDir = dir;
+  if (!feed._chatDirBound) {
+    feed._chatDirBound = true;
+    feed.addEventListener('animationend', e => { if (e.target === feed) delete feed.dataset.chatDir; });
+  }
+}
+function markNavTargetOptimistic(key, sessionId) {
+  const nav = $('nav'); if (!nav) return;
+  const target = (key && nav.querySelector(`.nav-chat[data-navopen="${CSS.escape(key)}"]`))
+    || (sessionId && nav.querySelector(`.nav-chat[data-navchat="${CSS.escape(sessionId)}"]`));
+  if (!target) return;
+  for (const el of nav.querySelectorAll('.nav-scroll .nav-i[aria-current="true"]')) el.setAttribute('aria-current', 'false');
+  target.setAttribute('aria-current', 'true');
+  if (typeof V6 === 'object' && V6.placeInd) V6.placeInd();
+}
+function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 'resume', provider = 'claude', title = null, folder = null, accountId = null, accountName = '' } = {}) {
+  const chat = $c('chat');
+  const wasClosed = chat.hidden || chat.classList.contains('closing');
+  // Capture the current conversation's exact reading place BEFORE mutating header/classes for the next chat.
+  if (!wasClosed) window.ChatReading?.leave();
+  cancelCloseAnim();
+  pendingChatDir = wasClosed ? null : computeSwitchDir(key, sessionId);
+  if (!wasClosed) {
+    pendingGhost = createChatGhost(pendingChatDir);
+  } else {
+    clearChatGhost();
+  }
+  markNavTargetOptimistic(key, sessionId);
+  const [s, p] = sessionId ? findSession(sessionId) : [null, null];
+  const prov = provider || (s && s.provider) || 'claude';
+  chat.classList.toggle('codex', prov === 'codex');
+  chat.classList.toggle('cursor', prov === 'cursor');
+  chat.classList.toggle('gemini', prov === 'gemini');
+  const proj = p || (cwd ? S.projects.find(x => x.cwd.toLowerCase() === String(cwd).toLowerCase()) : null);
+  const resolvedTitle = title || (mode === 'new' ? 'New chat' : mode === 'fork' ? `${s ? s.title : 'Chat'} (copy)` : (s ? s.title : 'Chat'));
+  const resolvedFolder = folder || (proj ? proj.name : (cwd ? String(cwd).split(/[\\/]/).filter(Boolean).pop() : ''));
+  $c('cCrest').innerHTML = crestHtml(proj || (resolvedFolder ? { name: resolvedFolder, cwd } : null), 40);
+  $c('cTitle').textContent = resolvedTitle;
+  $c('cFolder').textContent = resolvedFolder;
+  if (accountId || accountName) headerAccount(accountId, accountName);
+  if (wasClosed) {
+    $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>' + (mode !== 'new' && sessionId ? '<div class="c-skel" aria-hidden="true"><i class="u"></i><i></i><i class="s"></i><i class="u"></i><i></i></div>' : '');
+    show();
+  } else if (pendingGhost) {
+    chat.classList.add('chat-swapping');
+  } else {
+    $c('cFeed').classList.add('feed-switching');
+  }
+  return { wasClosed };
 }
 function show() {
-  const chat = $c('chat'), opening = chat.hidden;
+  const chat = $c('chat'), opening = chat.hidden || chat.classList.contains('closing');
+  cancelCloseAnim();
   if (opening && !PANE && !SOLO) Shell.captureReturn();
   chat.hidden = false;
   chat.classList.remove('show-rail', 'show-ledger');
@@ -463,6 +690,8 @@ function show() {
 }
 
 async function begin(info, { mode = 'resume', sessionId = null, cwd = null, parent = null } = {}) {
+  const switchDir = pendingChatDir, ghost = pendingGhost;
+  pendingChatDir = null; pendingGhost = null;
   reset();
   const gen = C.gen;
   C.key = info.key; C.info = info; C.sessionId = info.sessionId || sessionId;
@@ -509,8 +738,8 @@ async function begin(info, { mode = 'resume', sessionId = null, cwd = null, pare
   setState(info.state || 'starting');
   show();
   if (mode !== 'new' && C.sessionId) {
-    // A quiet placeholder while the conversation loads, instead of an empty window.
-    $c('cFeed').insertAdjacentHTML('beforeend', '<div class="c-skel" aria-hidden="true"><i class="u"></i><i></i><i class="s"></i><i class="u"></i><i></i></div>');
+    // Show skeleton only when there's no ghost snapshot holding the previous chat smoothly in view.
+    if (!ghost) $c('cFeed').insertAdjacentHTML('beforeend', '<div class="c-skel" aria-hidden="true"><i class="u"></i><i></i><i class="s"></i><i class="u"></i><i></i></div>');
     try { await loadHistory(); } catch (err) {
       // A chat that's running but hasn't saved any history yet (a new one) simply has nothing earlier.
       if (!(err.status === 404 && C.key && C.state !== 'ended')) toast(`Couldn’t load earlier messages: ${err.message}`, 8000, null, { tone: 'error' });
@@ -524,8 +753,12 @@ async function begin(info, { mode = 'resume', sessionId = null, cwd = null, pare
   if (window.ChatReading) await ChatReading.restore();
   else { toBottom(); settle().then(() => { if (gen === C.gen && !unseen) toBottom(); }); }
   if (gen !== C.gen) return;
+  if (ghost || switchDir) playChatSwap(ghost, switchDir);
+  else if (motionOk() && !document.hidden && mode !== 'new' && $c('cScroll').animate) {
+    $c('cScroll').animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 180, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  }
   markSeen(findActivity(info.key) || { key: info.key, sessionId: C.sessionId, finishedAt: Date.now() });
-  renderRail(); renderLedgerSoon(); syncFav();
+  renderRail(); if (typeof renderSide === 'function') renderSide(); renderLedgerSoon(); syncFav();
   $c('cText').focus();
 }
 
@@ -565,12 +798,19 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
     const alt = await roomierAccount(a);
     if (alt) return openChatView({ sessionId, cwd, mode, force, accountId: alt.id, provider, initialText });
   }
+  const preview = previewChatShell({ sessionId, cwd, mode, provider: prov, accountId: a ? a.id : null, accountName: a ? a.name : '' });
+  const rollback = () => {
+    clearChatGhost();
+    $c('cFeed').classList.remove('feed-switching');
+    if (seq === openSeq && preview.wasClosed) closeChatView(true);
+  };
   let info;
   try {
     // A Codex chat asked for as one of your Codex accounts (its account menu) runs as that one.
     info = await api('/api/chat/open', { account: prov === 'cursor' ? (cursorAcct(accountId) ? accountId : null) : prov === 'codex' && accountId && codexAcct(accountId) ? accountId : a.id, sessionId, cwd, mode, force, provider: prov, parent: mode === 'new' ? parent : null, ...(mode === 'new' && model ? { model } : {}), ...(mode === 'new' && effort ? { effort } : {}) });
   } catch (err) {
     if (seq !== openSeq) return undefined;
+    rollback();
     if (['codex-signin', 'codex-missing', 'gemini-signin', 'gemini-missing'].includes(err.reason)) { toast(err.message, 9000); return undefined; }
     if (err.reason === 'running') {
       if (await window.appConfirm(`${err.message}\n\nOpen it here anyway, or watch it live without touching it?`, { ok: 'Open it here anyway', cancel: 'Watch it live' })) return openChatView({ sessionId, cwd, mode, force: true, accountId: a.id, provider, initialText, parent });
@@ -592,7 +832,17 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
 
 async function openKey(key, { initialText = '' } = {}) {
   const seq = ++openSeq;
-  const info = await api('/api/chat/attach', { key });
+  const act = findActivity(key);
+  const preview = act ? previewChatShell({ key, sessionId: act.sessionId, cwd: act.cwd, mode: act.sessionId ? 'resume' : 'new', provider: act.provider || 'claude', title: act.title, folder: act.folder, accountId: act.accountId, accountName: act.accountName }) : { wasClosed: false };
+  let info;
+  try {
+    info = await api('/api/chat/attach', { key });
+  } catch (err) {
+    clearChatGhost();
+    $c('cFeed').classList.remove('feed-switching');
+    if (seq === openSeq && preview.wasClosed) closeChatView(true);
+    throw err;
+  }
   if (seq !== openSeq) return;
   await begin(info, { mode: info.sessionId ? 'resume' : 'new', sessionId: info.sessionId, cwd: info.cwd });
   if (initialText && !$c('cText').value.trim()) placeText(initialText, true);
@@ -656,7 +906,10 @@ async function refreshWatch() {
     C.watchSig = sigOf(h); C.watchPending = false;
     const open = new Set([...$c('cFeed').querySelectorAll('details[open][data-tool-id]')].map(d => d.dataset.toolId));
     ledgerReset();
-    $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>';
+    PARTS.clear();
+    BLOCKS.clear();
+    $c('cFeed').classList.remove('feed-switching');
+  $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>';
     for (const it of h.items) renderItem($c('cFeed'), it, false);
     for (const d of $c('cFeed').querySelectorAll('details[data-tool-id]')) if (open.has(d.dataset.toolId)) d.open = true;
     // The rebuilt feed gets its kept changes, reviews and "queued for later" marks again.
@@ -669,19 +922,59 @@ async function refreshWatch() {
   } catch { /* try again next time */ } finally { watchBusy = false; }
 }
 
+function patchCurrentAfterChat() {
+  if (S.view === 'hub' && $('awaitList')) {
+    renderHubLists(); renderLive(); renderQueue(); renderRaces(); renderPrHub();
+  } else if (S.view === 'folder' && $('wpHero')) {
+    renderFolder();
+  } else {
+    const y = pageScrollY();
+    renderMain();
+    pageScroller().scrollTo({ top: y, behavior: 'instant' });
+  }
+}
 function closeChatView(silent) {
   window.ChatReading?.leave();
   ++openSeq; C.gen = (C.gen || 0) + 1;   // anything still opening or loading is for a chat you've left
+  const gen = C.gen;
   if (C.es) { C.es.close(); C.es = null; }
   for (const c of Object.values(C.comps)) if (c && c.es) { c.es.close(); c.es = null; }
   closePick();
   closeAside(); closeLightbox(); closeTogether(); resetRun();
   clearInterval(C.watchTimer);
-  $c('chat').hidden = true;
+  const chat = $c('chat');
+  clearChatGhost();
+  $c('cFeed').classList.remove('feed-switching');
+  const animateOut = !silent && !chat.hidden && !chat.classList.contains('closing') && motionOk() && !document.hidden;
+  cancelCloseAnim();
   document.body.classList.remove('chat-open');
   C.key = null; C.watch = null;
+  if (animateOut) {
+    chat.classList.add('closing');
+    chat.style.pointerEvents = 'none';
+    const finish = () => {
+      if (C.gen !== gen || !chat.classList.contains('closing')) return;
+      cancelCloseAnim();
+      chat.hidden = true;
+    };
+    C.closeAnim = chat.animate(
+      [{ opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }, { opacity: 0, transform: 'translate3d(0, 22px, 0) scale(.955)' }],
+      { duration: 210, easing: 'cubic-bezier(.32, 0, .67, 0)', fill: 'forwards' },
+    );
+    const pg = $('page');
+    if (pg && pg.animate && !PANE && !SOLO) {
+      pg.animate([{ transform: 'scale(.972)', opacity: 0.55 }, { transform: 'scale(1)', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+    }
+    C.closeAnim.finished.then(finish, finish);
+    C.closeTimer = setTimeout(finish, 260);
+  } else {
+    chat.hidden = true;
+  }
   updateTitle(); renderBar();
-  if (!silent) loadSessions().then(() => { renderSide(); renderMain(); Shell.restoreReturn(); }).catch(() => { Shell.restoreReturn(); });
+  if (!silent) {
+    Shell.restoreReturn();
+    loadSessions().then(() => { if (!ChatUI.isOpen()) { renderSide(); patchCurrentAfterChat(); } }).catch(() => {});
+  }
 }
 
 /* ---------- selecting ---------- */
@@ -1280,5 +1573,5 @@ window.ChatUI = {
   },
   // For the phone's Back button: closes the picker, then the chat. True if it did something.
   back: () => { if (closeLightbox()) return true; if (closeTogether()) return true; if (!$c('cPick').hidden) { closePick(); return true; } if ($c('chat').classList.contains('show-rail') || $c('chat').classList.contains('show-ledger')) { $c('chat').classList.remove('show-rail', 'show-ledger'); return true; } if (!$c('chat').hidden) { closeChatView(); return true; } return false; },
-  isOpen: () => !$c('chat').hidden, key: () => C.key,
+  isOpen: () => !$c('chat').hidden && !$c('chat').classList.contains('closing'), key: () => C.key,
 };

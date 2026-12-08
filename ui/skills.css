@@ -17,7 +17,7 @@
 .sk-seg { position: relative; display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--v6-r-lg, 10px); border: 1px solid var(--sk-line); background: var(--vellum); }
 .sk-seg button { position: relative; z-index: 1; height: 30px; padding: 0 14px; border: 0; background: none; border-radius: var(--v6-r, 7px); font: 600 13px/1 var(--f-ui); color: var(--ash); cursor: pointer; transition: color .16s; display: inline-flex; align-items: center; gap: 7px; }
 .sk-seg button[aria-selected="true"] { color: var(--parch); }
-.sk-seg-ind { position: absolute; top: 3px; left: 0; height: 30px; border-radius: var(--v6-r, 7px); background: var(--vellum-3); box-shadow: inset 0 1px 0 var(--sk-edge), 0 1px 2px rgb(0 0 0 / .25); transition: transform .42s var(--sk-spring), width .42s var(--sk-spring); }
+.sk-seg-ind { position: absolute; top: 3px; left: 0; height: 30px; border-radius: var(--v6-r, 7px); background: var(--vellum-3); box-shadow: inset 0 1px 0 var(--sk-edge), 0 1px 2px rgb(0 0 0 / .25); transform-origin: 0 50%; will-change: transform; transition: transform .22s var(--sk-spring); }
 .sk-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--v6-r, 9px); display: inline-grid; place-items: center; font: 700 10.5px/1 var(--f-ui); color: var(--gilt-ink, #1a1405); background: var(--needs, var(--gilt)); }
 .sk-grow { flex: 1; }
 .sk-none { color: var(--ash-2); font-size: 13px; }
@@ -171,8 +171,8 @@
 
 /* The details drawer */
 .sk-drawer { position: fixed; z-index: 45; top: 12px; right: 12px; bottom: 12px; width: min(460px, calc(100vw - 24px)); display: flex; flex-direction: column; border-radius: var(--v6-r-xl, 16px); outline: 0; color: var(--parch); font-family: var(--f-ui);
-  background: color-mix(in srgb, var(--vellum) 96%, transparent); backdrop-filter: blur(18px); box-shadow: inset 0 1px 0 var(--sk-edge), 0 0 0 1px var(--sk-line-2), var(--sk-shadow-lg), 0 40px 120px -40px rgb(0 0 0 / .7);
-  transform: translateX(calc(100% + 24px)); opacity: 0; transition: transform .45s var(--sk-spring), opacity .2s; pointer-events: none; }
+  background: var(--v6-sheet, var(--vellum)); box-shadow: inset 0 1px 0 var(--sk-edge), 0 0 0 1px var(--sk-line-2), var(--sk-shadow-lg), 0 40px 120px -40px rgb(0 0 0 / .7);
+  transform: translateX(calc(100% + 24px)); opacity: 0; transition: transform .26s var(--sk-spring), opacity .16s; pointer-events: none; will-change: transform, opacity; }
 .sk-drawer.on { transform: none; opacity: 1; pointer-events: auto; }
 .sk-dh { display: flex; align-items: flex-start; gap: 12px; padding: 18px 16px 14px 20px; border-bottom: 1px solid var(--sk-faint); }
 .sk-dh h2 { margin: 0 0 4px; font: 700 19px/1.2 var(--f-ui); letter-spacing: -.02em; }
@@ -222,7 +222,7 @@
 .sk-pick input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--focus); }
 .sk-pick > span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .sk-pick b { font: 620 13.5px var(--f-ui); } .sk-pick small { flex-basis: 100%; font-size: 12.5px; color: var(--ash); }
 .sk-where { display: flex; gap: 8px; flex-wrap: wrap; }
-.sk-wchip { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 8px; border-radius: var(--v6-r-pill, 999px); border: 1px solid var(--sk-line); background: transparent; color: var(--ash); font: 600 12.5px var(--f-ui); cursor: pointer; transition: all .2s; }
+.sk-wchip { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 8px; border-radius: var(--v6-r-pill, 999px); border: 1px solid var(--sk-line); background: transparent; color: var(--ash); font: 600 12.5px var(--f-ui); cursor: pointer; transition: color .18s, border-color .18s, background-color .18s; }
 .sk-wchip svg { width: 16px; height: 16px; padding: 2px; border-radius: 50%; border: 1.5px solid var(--sk-line-2); color: transparent; }
 .sk-wchip[aria-pressed="true"] { color: var(--parch); border-color: color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 10%, transparent); }
 .sk-wchip[aria-pressed="true"] svg { background: var(--c); border-color: transparent; color: var(--abyss); }
@@ -233,7 +233,7 @@
 .sk-rv-load h2 { margin: 0; font: 700 18px var(--f-ui); } .sk-rv-load p { margin: 0; color: var(--ash); }
 .sk-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .sk-steps li { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--ash-2); transition: color .3s; }
-.sk-steps li::before { content: ''; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--sk-line-2); flex: none; transition: all .3s; }
+.sk-steps li::before { content: ''; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--sk-line-2); flex: none; transition: border-color .25s, background-color .25s, box-shadow .25s; }
 .sk-steps li.run { color: var(--parch); } .sk-steps li.run::before { border-color: var(--sk-line-2); border-top-color: var(--focus); animation: sk-spin .8s linear infinite; }
 .sk-steps li.done { color: var(--parch-2); } .sk-steps li.done::before { border-color: var(--ok, var(--cursor)); background: var(--ok, var(--cursor)); box-shadow: inset 0 0 0 3px var(--vellum); }
 

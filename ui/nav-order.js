@@ -40,9 +40,12 @@ function navHidden() {
 }
 // The sections, each in a box of its own, in your order. parts: { tools, pinned, … } (an empty one isn't shown, nor a
 // hidden one).
-function navSections(parts) {
+function navSectionList(parts) {
   const hidden = navHidden();
-  return navOrder().map(k => (parts[k] && !hidden.includes(k) ? `<div class="nav-sec" data-navsec="${k}">${parts[k]}</div>` : '')).join('');
+  return navOrder().filter(k => parts[k] && !hidden.includes(k)).map(k => ({ k, html: parts[k] }));
+}
+function navSections(parts) {
+  return navSectionList(parts).map(x => `<div class="nav-sec" data-navsec="${x.k}">${x.html}</div>`).join('');
 }
 function hideNavSec(k, hide = true) {
   const h = navHidden().filter(x => x !== k);

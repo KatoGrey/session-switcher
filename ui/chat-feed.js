@@ -464,7 +464,14 @@ function toolEl(b, live) {
   ledgerTool(b);
   return d;
 }
-const lastTool = (root, id) => { const all = root.querySelectorAll(`.tool[data-tool-id="${CSS.escape(id || '')}"]`); return all[all.length - 1] || null; };
+const lastTool = (root, id) => {
+  if (id) {
+    const cached = BLOCKS.get(`tool:${id}`);
+    if (cached && root.contains(cached)) return cached;
+  }
+  const all = root.querySelectorAll(`.tool[data-tool-id="${CSS.escape(id || '')}"]`);
+  return all[all.length - 1] || null;
+};
 // at: when it finished (a live result says); ms: how long it took (history says, for Claude's).
 function setToolResult(root, id, result, at, ms) {
   const d = lastTool(root, id);
@@ -567,8 +574,9 @@ function lastTurnOf(prov) {
   for (let el = $c('cFeed').lastElementChild; el; el = el.previousElementSibling) if (el.classList.contains('turn') && (el.dataset.prov || C.provider) === prov) return el;
   return null;
 }
-// Reply parts by their message id, so each streamed piece finds its place without a search.
+// Reply parts and blocks by id, so streamed pieces and updates resolve in O(1) without scanning a long feed.
 const PARTS = new Map();
+const BLOCKS = new Map();
 function part(root, mid, model) {
   let p = mid ? PARTS.get(mid) : null;
   if (p && !root.contains(p)) p = null;
@@ -597,28 +605,47 @@ function genImage(b, develop) {
   return `<figure class="gen ${b.status || ''} ${develop && src ? 'develop' : ''}" data-gid="${esc(b.id || '')}"><div class="gen-frame">${frame}</div><p class="gen-gone">This picture can’t be shown here; it may have moved or been deleted.</p>${b.prompt ? `<figcaption>${esc(b.prompt)}</figcaption>` : ''}${acts}</figure>`;
 }
 // A block with an id of its own shows once, whichever got here first: a page of history or the live replay.
-function blockThere(p, id, sel = `[data-bid="${CSS.escape(id)}"]`) {
+function blockThere(p, id, sel = `[data-bid="${CSS.escape(id)}"]`, kind = 'bid') {
   const feed = $c('cFeed'), turn = p.closest('.turn'), root = turn && turn.parentElement;
-  return feed.querySelector(sel) || (root && root !== feed ? root.querySelector(sel) : null);
+  if (id) {
+    const k = `${kind}:${id}`, cached = BLOCKS.get(k);
+    if (cached) {
+      if (feed.contains(cached) || (root && root !== feed && root.contains(cached))) return cached;
+      BLOCKS.delete(k);
+    }
+    if (liveRender) return null;
+  }
+  const found = feed.querySelector(sel) || (root && root !== feed ? root.querySelector(sel) : null);
+  if (found && id) BLOCKS.set(`${kind}:${id}`, found);
+  return found;
 }
 // at: when the message with this block came (a step's clock starts from it).
 function addBlock(p, b, live, at) {
   const fin = p.querySelector('.final');
   if (liveRender && b.type !== 'thinking') settleThink();   // the reply moved on: the open thinking folds
   if (b.type === 'image') {
-    const old = b.id ? $c('cFeed').querySelector(`.gen[data-gid="${CSS.escape(b.id)}"]`) : null;
+    const old = b.id ? blockThere(p, b.id, `.gen[data-gid="${CSS.escape(b.id)}"]`, 'gen') : null;
     // Replayed from before it finished: a picture that's already there stays.
     if (old && old.querySelector('img') && (b.status === 'generating' || (!b.src && !b.path))) return;
     // A picture that finishes while you watch develops in place.
     const develop = liveRender && !!(old && !old.querySelector('img'));
-    if (old) old.outerHTML = genImage(b, develop); else fin.insertAdjacentHTML('beforeend', genImage(b, liveRender));
+    if (old) {
+      old.outerHTML = genImage(b, develop);
+      if (b.id) {
+        const fresh = fin.querySelector(`.gen[data-gid="${CSS.escape(b.id)}"]`) || $c('cFeed').querySelector(`.gen[data-gid="${CSS.escape(b.id)}"]`);
+        if (fresh) BLOCKS.set(`gen:${b.id}`, fresh);
+      }
+    } else {
+      fin.insertAdjacentHTML('beforeend', genImage(b, liveRender));
+      if (b.id && fin.lastElementChild) BLOCKS.set(`gen:${b.id}`, fin.lastElementChild);
+    }
     picShown(p.closest('.turn'), b.path);
     if (b.path) { L.images.set(b.path, b.prompt || base(b.path)); renderLedgerSoon(); }
     return;
   }
   if (b.type === 'tool') {
     if (b.id) {
-      const had = blockThere(p, b.id, `.tool[data-tool-id="${CSS.escape(b.id)}"]`);
+      const had = blockThere(p, b.id, `.tool[data-tool-id="${CSS.escape(b.id)}"]`, 'tool');
       if (had) { if (b.result && had.querySelector('.t-st:not(.ok):not(.err)')) setToolResult(had.parentElement, b.id, b.result, live ? at : null, b.ms); return; }
     }
     let g = fin.lastElementChild;
@@ -630,6 +657,7 @@ function addBlock(p, b, live, at) {
     }
     const te = toolEl(b, live); if (liveRender) te.classList.add('fresh');
     g.appendChild(te);
+    if (b.id) BLOCKS.set(`tool:${b.id}`, te);
     if (live && !b.result) stepRun(te, at);
     if (b.result) picsFromTool(p.closest('.turn'), b);
     // From history, a finished reply's steps start folded to their one line.
@@ -639,20 +667,24 @@ function addBlock(p, b, live, at) {
     return;
   }
   if (b.type === 'thinking') {
-    const had = b.id && blockThere(p, b.id);
+    const had = b.id && blockThere(p, b.id, `[data-bid="${CSS.escape(b.id)}"]`, 'bid');
     if (had) { had.querySelector('.think-t').innerHTML = plain(b.text); return; }
-    if (thinkBlock(p, b)) return;   // the thinking that streamed, now whole (ui/chat-steps.js)
+    if (thinkBlock(p, b)) {
+      if (b.id) { const th = fin.querySelector(`[data-bid="${CSS.escape(b.id)}"]`); if (th) BLOCKS.set(`bid:${b.id}`, th); }
+      return;   // the thinking that streamed, now whole (ui/chat-steps.js)
+    }
     fin.insertAdjacentHTML('beforeend', `<details class="think"${b.id ? ` data-bid="${esc(b.id)}"` : ''}><summary>Thinking</summary><div class="think-t">${plain(b.text)}</div></details>`);
+    if (b.id && fin.lastElementChild) BLOCKS.set(`bid:${b.id}`, fin.lastElementChild);
     thinkAsLeft(fin.lastElementChild);
     return;
   }
-  const had = b.id && blockThere(p, b.id);
+  const had = b.id && blockThere(p, b.id, `[data-bid="${CSS.escape(b.id)}"]`, 'bid');
   if (had) { if (RAW.get(had) !== b.text) { had.innerHTML = md(b.text); RAW.set(had, b.text); } return; }
   ledgerText(b.text);
   const cards = artifactCards(b.text, null, p.closest('.turn'));
   const div = document.createElement('div');
   div.className = 'md';
-  if (b.id) div.dataset.bid = b.id;
+  if (b.id) { div.dataset.bid = b.id; BLOCKS.set(`bid:${b.id}`, div); }
   div.innerHTML = md(b.text);
   RAW.set(div, b.text);
   fin.appendChild(div);

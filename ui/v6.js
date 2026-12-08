@@ -40,12 +40,25 @@ const V6 = (() => {
   document.addEventListener('lookchange', sync);
   sync(); canvas();
 
-  // The glow under the pointer, for cards and lists marked data-spot.
+  // The glow under the pointer, for cards and lists marked data-spot: cached rect + rAF batched to avoid layout thrash.
+  let spotEl = null, spotRect = null, spotX = 0, spotY = 0, spotRaf = 0;
+  const clearSpot = () => { spotEl = null; spotRect = null; };
+  addEventListener('scroll', clearSpot, { passive: true, capture: true });
+  addEventListener('resize', clearSpot, { passive: true });
   document.addEventListener('pointermove', e => {
     if (!active() || e.pointerType === 'touch') return;
-    const el = e.target.closest && e.target.closest('[data-spot], .omen, .dial-card'); if (!el) return;
-    const r = el.getBoundingClientRect();
-    el.style.setProperty('--mx', `${Math.round(e.clientX - r.left)}px`); el.style.setProperty('--my', `${Math.round(e.clientY - r.top)}px`);
+    const el = e.target.closest && e.target.closest('[data-spot], .omen, .dial-card');
+    if (!el) { clearSpot(); return; }
+    if (el !== spotEl) { spotEl = el; spotRect = null; }
+    spotX = e.clientX; spotY = e.clientY;
+    if (spotRaf) return;
+    spotRaf = requestAnimationFrame(() => {
+      spotRaf = 0;
+      if (!spotEl || !spotEl.isConnected) { clearSpot(); return; }
+      if (!spotRect) spotRect = spotEl.getBoundingClientRect();
+      spotEl.style.setProperty('--mx', `${Math.round(spotX - spotRect.left)}px`);
+      spotEl.style.setProperty('--my', `${Math.round(spotY - spotRect.top)}px`);
+    });
   }, { passive: true });
 
   // Tooltips: the browser's own would show too, so the title steps aside while ours is up, and the button keeps its
@@ -85,40 +98,92 @@ const V6 = (() => {
     c.toggleAttribute('data-need', needs);
     c.toggleAttribute('data-reply', !needs && wait.length > 0);
   }
-  setInterval(ambient, 2500);
-  document.addEventListener('designchange', () => setTimeout(ambient, 50));
-  setTimeout(ambient, 1200);
+  // Event-driven ambient updates (called from renderLive / designchange) instead of a permanent 2.5s polling timer.
+  document.addEventListener('designchange', () => requestAnimationFrame(ambient));
+  setTimeout(ambient, 600);
 
-  // The sidebar's highlight slides to the page you go to. The sidebar redraws itself on every change, so a fresh
-  // highlight is put down where the last one was and moved on from there (ui/v6.css animates the move).
-  let lastInd = null, indQueued = false;
+  // The sidebar's highlight slides to the page or Active Now chat you go to using GPU transform only.
+  // renderNav() patches regions in place so indicators stay mounted without sync reflows or MutationObserver loops.
+  let lastInd = null, lastSecInd = null, indQueued = false, placingInd = false;
   function placeInd() {
     indQueued = false;
-    const box = document.querySelector('#nav .nav-destinations'); if (!box) return;
-    let ind = box.querySelector(':scope > .v6-nav-ind');
-    const cur = active() && innerWidth >= 981 ? box.querySelector('.nav-i[aria-current="true"]') : null;
-    if (!cur) { if (ind) ind.remove(); box.classList.remove('has-ind'); lastInd = null; return; }
-    const at = { x: cur.offsetLeft, y: cur.offsetTop, w: cur.offsetWidth, h: cur.offsetHeight };
-    const put = p => { ind.style.transform = `translate(${p.x}px, ${p.y}px)`; ind.style.width = `${p.w}px`; ind.style.height = `${p.h}px`; };
-    if (!ind) {
-      ind = document.createElement('span'); ind.className = 'v6-nav-ind'; ind.setAttribute('aria-hidden', 'true'); box.prepend(ind);
-      if (lastInd) { ind.classList.add('still'); put(lastInd); void ind.offsetWidth; ind.classList.remove('still'); }
-    }
-    box.classList.add('has-ind');
-    put(at); lastInd = at;
+    if (placingInd) return;
+    placingInd = true;
+    try {
+      // 1. Workspace destinations pill (.nav-destinations > .v6-nav-ind)
+      const box = document.querySelector('#nav .nav-destinations');
+      if (box) {
+        let ind = box.querySelector(':scope > .v6-nav-ind');
+        const cur = active() && innerWidth >= 981 ? box.querySelector('.nav-i[aria-current="true"]') : null;
+        if (!cur) {
+          if (ind) ind.remove();
+          box.classList.remove('has-ind');
+          lastInd = null;
+        } else {
+          const at = { x: cur.offsetLeft, y: cur.offsetTop, w: cur.offsetWidth, h: cur.offsetHeight };
+          const created = !ind;
+          if (!ind) {
+            ind = document.createElement('span'); ind.className = 'v6-nav-ind still'; ind.setAttribute('aria-hidden', 'true');
+            box.prepend(ind);
+          }
+          box.classList.add('has-ind');
+          if (created || !lastInd || lastInd.w !== at.w) ind.style.width = `${at.w}px`;
+          if (created || !lastInd || lastInd.h !== at.h) ind.style.height = `${at.h}px`;
+          if (created || !lastInd || lastInd.x !== at.x || lastInd.y !== at.y) ind.style.transform = `translate3d(${at.x}px, ${at.y}px, 0)`;
+          if (created) requestAnimationFrame(() => { if (ind.isConnected) ind.classList.remove('still'); });
+          lastInd = at;
+        }
+      }
+      // 2. Scrollable sidebar lists pill (.nav-scroll > .v6-sec-ind: Active Now chats, Pinned, Projects, Recent)
+      const scroll = document.querySelector('#nav .nav-scroll');
+      if (scroll && !(typeof navDragHolds === 'function' && navDragHolds())) {
+        let sind = scroll.querySelector(':scope > .v6-sec-ind');
+        const scur = active() && innerWidth >= 981 ? scroll.querySelector('.nav-i[aria-current="true"]') : null;
+        if (!scur) {
+          if (sind) sind.remove();
+          scroll.classList.remove('has-ind');
+          lastSecInd = null;
+        } else {
+          const sr = scroll.getBoundingClientRect(), cr = scur.getBoundingClientRect();
+          const at = {
+            x: Math.round(cr.left - sr.left + scroll.scrollLeft),
+            y: Math.round(cr.top - sr.top + scroll.scrollTop),
+            w: Math.round(cr.width),
+            h: Math.round(cr.height),
+          };
+          if (at.w > 0 && at.h > 0) {
+            const created = !sind;
+            if (!sind) {
+              sind = document.createElement('span'); sind.className = 'v6-sec-ind still'; sind.setAttribute('aria-hidden', 'true');
+              scroll.appendChild(sind);
+            }
+            scroll.classList.add('has-ind');
+            if (created || !lastSecInd || lastSecInd.w !== at.w) sind.style.width = `${at.w}px`;
+            if (created || !lastSecInd || lastSecInd.h !== at.h) sind.style.height = `${at.h}px`;
+            if (created || !lastSecInd || lastSecInd.x !== at.x || lastSecInd.y !== at.y) sind.style.transform = `translate3d(${at.x}px, ${at.y}px, 0)`;
+            if (created) requestAnimationFrame(() => { if (sind.isConnected) sind.classList.remove('still'); });
+            lastSecInd = at;
+          }
+        }
+      }
+    } finally { placingInd = false; }
   }
   const queueInd = () => { if (!indQueued) { indQueued = true; requestAnimationFrame(placeInd); } };
   const watchNav = () => {
     const nav = document.getElementById('nav'); if (!nav) return setTimeout(watchNav, 300);
-    // (Straight away, not next frame: the observer runs before the redrawn sidebar is painted, so there's no flash.)
-    new MutationObserver(() => placeInd()).observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current'] });
+    new MutationObserver(muts => {
+      if (placingInd) return;
+      for (const m of muts) {
+        if (m.type === 'attributes' || m.target === nav || m.target.classList?.contains('nav-destinations') || m.target.classList?.contains('nav-sec') || m.target.classList?.contains('nav-scroll')) { queueInd(); return; }
+      }
+    }).observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current'] });
     queueInd();
   };
   watchNav();
   addEventListener('resize', queueInd);
   document.addEventListener('designchange', queueInd);
 
-  return { on, set, active, sync };
+  return { on, set, active, sync, ambient, placeInd };
 })();
 
 // Where the pages scroll: the window, or, in the new design on a wide screen, the sheet they sit on (#page).

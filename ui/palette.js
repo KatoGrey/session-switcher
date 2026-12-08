@@ -3,7 +3,8 @@
 
 /* ---------- command palette ---------- */
 // stack: the pages you've gone into (an item with page: () => items opens a list of its own).
-const Pal = { items: [], sel: 0, stack: [] };
+// corpus: memoized candidate lists built once when the palette opens and cleared on close.
+const Pal = { items: [], sel: 0, stack: [], corpus: null };
 // Matching, in the spirit of cmdk: the whole title, then its start, a word's start, its initials ("nc"
 // is New chat, "phacc" Phone access), anywhere in it, every word of a longer search, the item's other
 // words (its alias), and last its letters in order. Each match says which letters of the title to mark.
@@ -203,9 +204,7 @@ function sayItems(q) {
   // Phrases are one-offs: they don't count toward what you use most.
   return out.map(x => ({ ...x, frec: false }));
 }
-function palItems(q) {
-  const out = [];
-  const add = (g, list) => { if (list.length) out.push({ g }, ...list); };
+function buildPalCorpus() {
   const workActs = typeof Work !== 'undefined' ? Work.commands() : [];
   const run = S.activity.filter(x => !x.parentKey && onLists(x)).map(x => ({ glyph: NEEDS.has(statusOf(x)) || statusOf(x) === 'reply' ? '✦' : '◉', t: x.title || 'New chat', s: `${{ approve: 'needs your OK', question: 'has a question', 'terminal-wait': 'waiting in its terminal', reply: 'your turn', working: 'at work', quiet: 'open', ended: 'stopped' }[statusOf(x)]}${x.folder ? ` · ${x.folder}` : ''}`, run: () => openActivity(x), text: `${x.title} ${x.folder}` }));
   const acts = [
@@ -301,6 +300,12 @@ function palItems(q) {
     glyph: it.glyph || '·', t: it.label, s: it.hint || it.keys || '', run: it.run,
     text: `${it.label} ${it.hint || ''} ${/done/i.test(it.label) ? 'done archive finish tidy' : /side question/i.test(it.label) ? 'btw aside quick question' : /Summarize/.test(it.label) ? 'compact summarize context' : /Stop/.test(it.label) ? 'stop end quit chat' : /Find/.test(it.label) ? 'find search' : ''}`,
   })) : [];
+  return { workActs, run, acts, claudeNew, pinItems, folders, boards, chats, cxNew, here, prompts, docs, models, modelPage, inChat, chatActs };
+}
+function palItems(q) {
+  const out = [];
+  const add = (g, list) => { if (list.length) out.push({ g }, ...list); };
+  const { workActs, run, acts, claudeNew, pinItems, folders, boards, chats, cxNew, here, prompts, docs, models, modelPage, inChat, chatActs } = Pal.corpus || buildPalCorpus();
   if (!q) {
     const destinations = new Set(['New chat', 'Go to the hub', 'Your work', 'Recent chats', 'Chats with drafts', 'Connections', 'Routines', 'Setup and health']);
     if (inChat) add('This chat', [
@@ -411,9 +416,11 @@ function renderPal() {
     html += `<li class="pal-i${x.page ? ' has-page' : ''}" role="option" id="pal-${n}" data-n="${n}" aria-selected="${n === Pal.sel}"><span class="glyph" aria-hidden="true">${esc(x.glyph || '·')}</span><span class="pi-t">${PalMatch.mark(x.t, x.hl)}</span>${x.s ? `<span class="pi-s">${esc(x.s)}</span>` : ''}${x.page ? '<span class="pi-more" aria-hidden="true">›</span><span class="sr">, opens a list</span>' : ''}</li>`;
   }
   if (empty && !shown) html += empty;
-  $('palList').innerHTML = html || '<li class="pal-empty" role="presentation">Nothing here yet.</li>';
+  const list = $('palList');
+  list.innerHTML = (html ? '<li class="pal-hl still" role="presentation" aria-hidden="true"></li>' + html : '<li class="pal-empty" role="presentation">Nothing here yet.</li>');
   if (picks.length) $('palQ').setAttribute('aria-activedescendant', `pal-${Pal.sel}`); else $('palQ').removeAttribute('aria-activedescendant');
-  $('palList').querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  placePalHl(false);
   // For a screen reader: how many there are, once typing pauses.
   clearTimeout(palSayTimer);
   const say = page ? (page.loading ? `${page.title}: loading` : `${page.title}: ${plural(found, 'choice')}`) : q ? (found ? plural(found, 'result') : `Nothing matches ${q}`) : '';
@@ -421,8 +428,22 @@ function renderPal() {
   // Something still loading: shown again when it's in.
   if (loading && !page && palDocsLoading() && Pal.waiting !== worldsLoading) {
     const w = (Pal.waiting = worldsLoading);
-    w.finally(() => { if (Pal.waiting === w) Pal.waiting = null; if (!$('palette').hidden && !palPage()) renderPal(); });
+    w.finally(() => { if (Pal.waiting === w) Pal.waiting = null; if (!$('palette').hidden && !palPage()) { Pal.corpus = buildPalCorpus(); renderPal(); } });
   }
+}
+function placePalHl(animate = true) {
+  const list = $('palList'); if (!list) return;
+  const hl = list.querySelector(':scope > .pal-hl'), on = list.querySelector('.pal-i[aria-selected="true"]');
+  if (!hl || !on) { list.classList.remove('has-hl'); if (hl) hl.style.opacity = '0'; return; }
+  const instant = !animate || !motionOk();
+  if (instant) hl.classList.add('still');
+  else hl.classList.remove('still');
+  list.classList.add('has-hl');
+  hl.style.width = `${on.offsetWidth}px`;
+  hl.style.height = `${on.offsetHeight}px`;
+  hl.style.transform = `translate3d(${on.offsetLeft}px, ${on.offsetTop}px, 0)`;
+  hl.style.opacity = '1';
+  if (instant) requestAnimationFrame(() => { if (hl.isConnected) hl.classList.remove('still'); });
 }
 // Moving the selection only: no new search, so nothing shifts under you.
 function selectPal(n) {
@@ -436,6 +457,17 @@ function selectPal(n) {
   el.setAttribute('aria-selected', 'true');
   $('palQ').setAttribute('aria-activedescendant', el.id);
   el.scrollIntoView({ block: 'nearest' });
+  placePalHl(true);
+}
+let palDirRaf = 0;
+function pulsePalDir(dir) {
+  const list = $('palList'); if (!list) return;
+  cancelAnimationFrame(palDirRaf);
+  const same = dir && list.dataset.palDir === dir;
+  delete list.dataset.palDir;
+  if (!dir) return;
+  if (same) palDirRaf = requestAnimationFrame(() => { if (!$('palette').hidden) list.dataset.palDir = dir; });
+  else list.dataset.palDir = dir;
 }
 function openPage(x) {
   const page = { title: x.pageTitle || String(x.t).replace(/…$/, ''), placeholder: x.placeholder, items: [], loading: false };
@@ -447,12 +479,12 @@ function openPage(x) {
     got.then(list => { page.items = list || []; }, err => { page.error = (err && err.message) || 'Couldn’t load this list.'; })
       .finally(() => { page.loading = false; if (palPage() === page && !$('palette').hidden) { Pal.sel = 0; renderPal(); } });
   } else if (got) page.items = got;
-  $('palQ').value = ''; Pal.sel = 0; renderPal();
+  $('palQ').value = ''; Pal.sel = 0; renderPal(); pulsePalDir('in');
 }
 function palBack() {
   if (!Pal.stack.length) return false;
   Pal.stack.pop();
-  $('palQ').value = ''; Pal.sel = 0; renderPal();
+  $('palQ').value = ''; Pal.sel = 0; renderPal(); pulsePalDir('out');
   return true;
 }
 let palReturn = null;
@@ -460,12 +492,16 @@ function openPalette(prefill = '') {
   closeMenu();
   if ($('palette').hidden) palReturn = document.activeElement;
   Pal.stack = [];
+  Pal.corpus = buildPalCorpus();
+  pulsePalDir(null);
   $('palette').hidden = false; $('palQ').value = prefill; Pal.sel = 0; renderPal(); $('palQ').focus();
 }
 function closePalette() {
   if ($('palette').hidden) return;
   $('palette').hidden = true;
   Pal.stack = [];
+  Pal.corpus = null;
+  pulsePalDir(null);
   if (palReturn && document.contains(palReturn) && palReturn.focus && !palReturn.closest('[inert]')) palReturn.focus({ preventScroll: true });
   else (window.ChatUI?.isOpen() ? $('cText') : $('seek')).focus({ preventScroll: true });
   palReturn = null;
@@ -477,7 +513,8 @@ function pickPal(n) {
   if (x.page) { openPage(x); return; }
   closePalette(); wrap(x.run)();
 }
-$('palQ').addEventListener('input', () => { Pal.sel = 0; renderPal(); });
+$('palQ').addEventListener('input', () => { Pal.sel = 0; pulsePalDir(null); renderPal(); });
+$('palList').addEventListener('animationend', e => { if (e.target === $('palList')) delete e.target.dataset.palDir; });
 $('palQ').addEventListener('keydown', e => {
   // The input owns selection through aria-activedescendant; listbox options are not tab stops.
   if (e.key === 'Tab') { e.preventDefault(); return; }

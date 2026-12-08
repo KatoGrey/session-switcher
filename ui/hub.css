@@ -318,9 +318,11 @@ body.solo .c-folder-b{cursor:default;text-decoration:none}
 .hub-jump{position:sticky;top:var(--bar-h);z-index:12;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin:8px calc(-1 * var(--pad,20px)) 12px;padding:6px var(--pad,20px);background:rgb(var(--c-0a090c) / .9);backdrop-filter:blur(8px);border-bottom:1px solid var(--seam)}
 .hub-jump::-webkit-scrollbar{display:none}
 .hub-jump:empty{display:none}
-.hj{flex:none;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:0;border-radius:6px;background:none;color:var(--ash);font:500 13.5px/1.2 var(--f-body);white-space:nowrap;cursor:pointer}
+.hj{position:relative;z-index:1;flex:none;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:0;border-radius:6px;background:none;color:var(--ash);font:500 13.5px/1.2 var(--f-body);white-space:nowrap;cursor:pointer;transition:color .14s ease,background-color .14s ease}
 .hj:hover{background:var(--vellum-2);color:var(--parch)}
 .hj[aria-current="true"]{background:var(--vellum-3);color:var(--parch)}
+.hub-jump.has-ind .hj[aria-current="true"]{background:transparent;box-shadow:none}
+.hj-ind{position:absolute;left:0;top:0;z-index:0;border-radius:6px;pointer-events:none;opacity:0;background:var(--vellum-3);transform-origin:left center;transition:opacity .14s ease}
 .hj .count{font:500 12px/1 var(--f-body);color:inherit}
 .hj[data-jump="secAwait"] .count{color:var(--gilt)}
 

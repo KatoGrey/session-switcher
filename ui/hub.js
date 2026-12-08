@@ -15,15 +15,23 @@ function renderBar() {
   if (W.length) parts.push(`<span class="ember-dot" aria-hidden="true"></span><span><b>${W.length}</b> <span class="p-label">at work</span></span>`);
   if (A.length) parts.push(`${parts.length ? '<span class="sep" aria-hidden="true"></span>' : ''}<span class="gilt-dot" aria-hidden="true"></span><span class="p-need"><b>${A.length}</b> <span class="p-label">${A.length === 1 ? 'awaits you' : 'await you'}</span></span>`);
   if (!parts.length) parts.push(`<span class="ash-dot" aria-hidden="true"></span><span class="p-label">${esc(S.activityNotice || 'All quiet')}</span>`);
-  p.innerHTML = parts.join('');
-  p.setAttribute('aria-label', S.activityNotice || `${W.length} at work, ${A.length} awaiting you`);
+  const pulseHtml = parts.join('');
+  const pulseLabel = S.activityNotice || `${W.length} at work, ${A.length} awaiting you`;
+  if (p._h !== pulseHtml) { p.innerHTML = pulseHtml; p._h = pulseHtml; }
+  if (p.getAttribute('aria-label') !== pulseLabel) p.setAttribute('aria-label', pulseLabel);
 
   // Which account this is about: the open chat's, otherwise the one new chats open as.
   const chatAcct = window.ChatUI && ChatUI.isOpen() && ChatUI.accountId ? ChatUI.accountId() : null;
   const inChat = !!(window.ChatUI && ChatUI.isOpen());
   const a = (chatAcct && acctById(chatAcct)) || (inChat ? null : current());
   const chip = $('usechip');
-  if (!a) { chip.hidden = !inChat; chip.innerHTML = inChat ? '<span class="ac-who"><small>This chat runs</small><b>Outside the app</b></span>' : ''; chip.style.removeProperty('--ring'); return; }
+  if (!a) {
+    chip.hidden = !inChat;
+    const emptyH = inChat ? '<span class="ac-who"><small>This chat runs</small><b>Outside the app</b></span>' : '';
+    if (chip._h !== emptyH) { chip.innerHTML = emptyH; chip._h = emptyH; }
+    chip.style.removeProperty('--ring');
+    return;
+  }
   const u = usageOf(a.id), d = u && u.data && u.data.available ? u.data : null;
   // The numbers roll when usage changes (ui/numbers.js), keyed by account and window.
   const left = (k, w) => `${Roll.num(`${a.id}:${k}`, leftOf(w))}% left`;
@@ -33,21 +41,22 @@ function renderBar() {
     return `<span class="ac-win ${hot(l) ? 'hot' : ''}"><small>${label}</small><b>${left(k, w)}</b>${w.resetsAt ? `<i>resets ${esc(when(w.resetsAt))}</i>` : ''}</span>`;
   };
   chip.hidden = false;
-  chip.style.setProperty('--ring', ringById(a.id));
-  chip.innerHTML = `<span class="ac-ring">${miniDial(a.id, 30)}</span>
-    <span class="ac-who"><small>${inChat ? 'This chat runs as' : 'New chats open as'}</small><b>${esc(a.name)}</b></span>
-    ${d ? `<span class="ac-sep" aria-hidden="true"></span>${cell('5-hour window', d.fiveHour, '5h')}${cell('This week', d.week, 'wk')}${(d.models || []).filter(m => m.used !== null).map(m => cell(`${esc(m.name)} this week`, m, `m:${m.name}`)).join('')}`
-      : a.gemini ? `<span class="ac-sep" aria-hidden="true"></span>${geminiQuotaCell()}`
-      : a.signedIn ? `<span class="ac-sep" aria-hidden="true"></span><span class="ac-win"><small>Usage</small><b>${u && (u.error || (u.data && !u.checking)) ? 'Unavailable' : 'Checking…'}</b></span>` : '<span class="ac-sep" aria-hidden="true"></span><span class="ac-win"><small>Account</small><b>Not signed in</b></span>'}`;
-  chip.insertAdjacentHTML('beforeend', '<span class="ac-caret" aria-hidden="true">▾</span>');
+  const ring = ringById(a.id);
+  if (chip._ring !== ring) { chip.style.setProperty('--ring', ring); chip._ring = ring; }
   const windows = d ? [['5-hour window', d.fiveHour, '5h'], ['This week', d.week, 'wk']].filter(([, w]) => w).sort((a, b) => leftOf(a[1]) - leftOf(b[1])) : [];
   const limiting = windows[0];
   const unavailable = a.gemini ? (!geminiReady() && geminiStatus()) : !a.signedIn && 'Not signed in';
   const modelLimits = a.gemini ? geminiLimits() : [];
   const rolls = !unavailable && !modelLimits.length && limiting;
   const summary = unavailable || (modelLimits.length ? `${plural(modelLimits.length, 'model')} out of quota` : limiting ? `${leftOf(limiting[1])}% left` : a.gemini ? 'Usage details' : u && (u.error || (u.data && !u.checking)) ? 'Usage unavailable' : 'Checking usage…');
-  chip.insertAdjacentHTML('beforeend', `<span class="ac-summary${unavailable || modelLimits.length || (limiting && hot(leftOf(limiting[1]))) ? ' hot' : ''}"${limiting ? ` title="${esc(limiting[0])}${limiting[1].resetsAt ? ` · resets ${esc(when(limiting[1].resetsAt))}` : ''}"` : ''}>${rolls ? left(limiting[2], limiting[1]) : esc(summary)}</span>`);
-  chip.title = `${inChat ? 'This chat runs as' : 'New chats open as'} ${a.name}${a.email ? ` (${a.email})` : ''}. ${usageLine(a.id) || ''} Click to see all your accounts.`;
+  const chipHtml = `<span class="ac-ring">${miniDial(a.id, 30)}</span>
+    <span class="ac-who"><small>${inChat ? 'This chat runs as' : 'New chats open as'}</small><b>${esc(a.name)}</b></span>
+    ${d ? `<span class="ac-sep" aria-hidden="true"></span>${cell('5-hour window', d.fiveHour, '5h')}${cell('This week', d.week, 'wk')}${(d.models || []).filter(m => m.used !== null).map(m => cell(`${esc(m.name)} this week`, m, `m:${m.name}`)).join('')}`
+      : a.gemini ? `<span class="ac-sep" aria-hidden="true"></span>${geminiQuotaCell()}`
+      : a.signedIn ? `<span class="ac-sep" aria-hidden="true"></span><span class="ac-win"><small>Usage</small><b>${u && (u.error || (u.data && !u.checking)) ? 'Unavailable' : 'Checking…'}</b></span>` : '<span class="ac-sep" aria-hidden="true"></span><span class="ac-win"><small>Account</small><b>Not signed in</b></span>'}<span class="ac-caret" aria-hidden="true">▾</span><span class="ac-summary${unavailable || modelLimits.length || (limiting && hot(leftOf(limiting[1]))) ? ' hot' : ''}"${limiting ? ` title="${esc(limiting[0])}${limiting[1].resetsAt ? ` · resets ${esc(when(limiting[1].resetsAt))}` : ''}"` : ''}>${rolls ? left(limiting[2], limiting[1]) : esc(summary)}</span>`;
+  if (chip._h !== chipHtml) { chip.innerHTML = chipHtml; chip._h = chipHtml; }
+  const chipTitle = `${inChat ? 'This chat runs as' : 'New chats open as'} ${a.name}${a.email ? ` (${a.email})` : ''}. ${usageLine(a.id) || ''} Click to see all your accounts.`;
+  if (chip.title !== chipTitle) chip.title = chipTitle;
 }
 function updateTitle() {
   const n = awaiting().length;
@@ -62,24 +71,151 @@ const sagaLook = () => Look.theme().family === 'saga';
 // When a project was last used: its newest chat, or when it was added.
 const projLast = p => Math.max((p.sessions[0] && p.sessions[0].updated) || 0, p.updated || 0);
 const parentName = cwd => String(cwd || '').split(/[\\/]+/).filter(Boolean).slice(-2, -1)[0] || '';
+function navFocusSelector(el) {
+  if (!el) return null;
+  const d = el.dataset || {};
+  return d.cwd ? `[data-cwd="${CSS.escape(d.cwd)}"][data-view="${d.view || ''}"]`
+    : d.view ? `[data-view="${d.view}"]`
+    : d.navchat ? `[data-navchat="${CSS.escape(d.navchat)}"]`
+    : d.navopen ? `[data-navopen="${CSS.escape(d.navopen)}"]`
+    : d.navprov ? `[data-navprov="${d.navprov}"]`
+    : d.fold ? `[data-fold="${d.fold}"]`
+    : d.group ? `[data-group="${CSS.escape(d.group)}"]`
+    : d.cmdr ? '[data-cmdr]'
+    : el.id ? `#${el.id}` : null;
+}
+function patchNavDest(destEl, destHtml) {
+  if (destEl._h === destHtml) return false;
+  destEl._h = destHtml;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = destHtml;
+  const freshBtns = [...tmp.children];
+  const curBtns = [...destEl.children].filter(el => !el.classList.contains('v6-nav-ind'));
+  const keyOfBtn = b => b.dataset.view || (b.hasAttribute('data-newchat') ? 'newchat' : b.hasAttribute('data-shell-connections') ? 'connections' : b.hasAttribute('data-shell-subagents') ? 'subagents' : b.className);
+  if (curBtns.length === freshBtns.length && curBtns.every((b, i) => keyOfBtn(b) === keyOfBtn(freshBtns[i]))) {
+    for (let i = 0; i < curBtns.length; i++) {
+      const cur = curBtns[i], nxt = freshBtns[i];
+      const keepPip = cur.classList.contains('pip');
+      const ac = nxt.getAttribute('aria-current');
+      if (ac === null) cur.removeAttribute('aria-current');
+      else if (cur.getAttribute('aria-current') !== ac) cur.setAttribute('aria-current', ac);
+      const t = nxt.getAttribute('title');
+      if (t !== null && cur.getAttribute('title') !== t) cur.setAttribute('title', t);
+      if (cur.innerHTML !== nxt.innerHTML) cur.innerHTML = nxt.innerHTML;
+      if (keepPip) cur.classList.add('pip');
+    }
+    return true;
+  }
+  const ind = destEl.querySelector(':scope > .v6-nav-ind');
+  const hadPip = !!destEl.querySelector('.nav-skills.pip');
+  for (const b of curBtns) b.remove();
+  for (const b of freshBtns) destEl.appendChild(b);
+  if (ind && ind.parentElement !== destEl) destEl.prepend(ind);
+  if (hadPip) destEl.querySelector('.nav-skills')?.classList.add('pip');
+  return true;
+}
 function renderNav() {
   // Not while a section is being dragged into a new place (ui/nav-order.js): it's drawn once it's let go.
   if (navDragHolds()) { NavDrag.held = true; return; }
-  const html = sagaLook() ? navSagaHtml() : navHtml();
-  // Only when something would look different (it's asked for several times a second while chats work).
-  if ($('nav')._h === html) return;
-  $('nav')._h = html;
-  const focused = document.activeElement && $('nav').contains(document.activeElement) ? document.activeElement : null;
-  const d = focused ? focused.dataset : {};
-  const keep = focused && (d.cwd ? `[data-cwd="${CSS.escape(d.cwd)}"][data-view="${d.view || ''}"]` : d.view ? `[data-view="${d.view}"]` : d.navchat ? `[data-navchat="${CSS.escape(d.navchat)}"]` : d.navopen ? `[data-navopen="${CSS.escape(d.navopen)}"]` : d.navprov ? `[data-navprov="${d.navprov}"]` : d.fold ? `[data-fold="${d.fold}"]` : d.group ? `[data-group="${CSS.escape(d.group)}"]` : d.cmdr ? '[data-cmdr]' : focused.id ? `#${focused.id}` : null);
-  const caret = focused && focused.id === 'navQ' ? focused.selectionStart : null;
-  const scroll = $('nav').querySelector('.nav-scroll')?.scrollTop || 0;
-  const focusScroll = $('nav').querySelector('.focus-rows')?.scrollTop || 0;
-  $('nav').innerHTML = html;
-  const scroller = $('nav').querySelector('.nav-scroll'); if (scroller) scroller.scrollTop = scroll;
-  const focusRows = $('nav').querySelector('.focus-rows'); if (focusRows) focusRows.scrollTop = focusScroll;
-  const el = keep && $('nav').querySelector(keep);
-  if (el) { el.focus({ preventScroll: true }); if (caret !== null) el.setSelectionRange(caret, caret); }
+  const nav = $('nav');
+  if (sagaLook()) {
+    const html = navSagaHtml();
+    if (nav._mode === 'saga' && nav._h === html) return;
+    nav._mode = 'saga'; nav._h = html;
+    const focused = document.activeElement && nav.contains(document.activeElement) ? document.activeElement : null;
+    const keep = navFocusSelector(focused);
+    const scroll = nav.querySelector('.nav-scroll')?.scrollTop || 0;
+    const focusScroll = nav.querySelector('.focus-rows')?.scrollTop || 0;
+    nav.innerHTML = html;
+    const scroller = nav.querySelector('.nav-scroll'); if (scroller) scroller.scrollTop = scroll;
+    const focusRows = nav.querySelector('.focus-rows'); if (focusRows) focusRows.scrollTop = focusScroll;
+    const el = keep && nav.querySelector(keep);
+    if (el) el.focus({ preventScroll: true });
+    return;
+  }
+  const parts = navParts();
+  const destEl = nav.querySelector(':scope > .nav-destinations');
+  const scrollEl = nav.querySelector(':scope > .nav-scroll');
+  if (nav._mode !== 'std' || !destEl || !scrollEl) {
+    nav._mode = 'std';
+    nav._h = null;
+    const focused = document.activeElement && nav.contains(document.activeElement) ? document.activeElement : null;
+    const keep = navFocusSelector(focused);
+    const caret = focused && focused.id === 'navQ' ? focused.selectionStart : null;
+    const scroll = scrollEl?.scrollTop || 0;
+    const focusScroll = nav.querySelector('.focus-rows')?.scrollTop || 0;
+    nav.innerHTML = `<div class="nav-destinations" aria-label="Workspace">${parts.dest}</div>${parts.focus}<div class="nav-scroll">${parts.secs.map(s => `<div class="nav-sec" data-navsec="${s.k}">${s.html}</div>`).join('')}${parts.foot}</div>`;
+    const newDest = nav.querySelector(':scope > .nav-destinations');
+    if (newDest) newDest._h = parts.dest;
+    nav._focusH = parts.focus;
+    const newScroll = nav.querySelector(':scope > .nav-scroll');
+    if (newScroll) {
+      parts.secs.forEach(s => { const sec = newScroll.querySelector(`:scope > .nav-sec[data-navsec="${s.k}"]`); if (sec) sec._h = s.html; });
+      const foot = newScroll.querySelector(':scope > .nav-foot'); if (foot) foot._h = parts.foot;
+      newScroll.scrollTop = scroll;
+    }
+    const focusRows = nav.querySelector('.focus-rows'); if (focusRows) focusRows.scrollTop = focusScroll;
+    const el = keep && nav.querySelector(keep);
+    if (el) { el.focus({ preventScroll: true }); if (caret !== null) el.setSelectionRange(caret, caret); }
+    if (typeof V6 === 'object' && V6.placeInd) V6.placeInd();
+    return;
+  }
+  // Patch each region independently so live status/title updates never tear down nav-destinations, .v6-nav-ind, or #navQ.
+  const destChanged = patchNavDest(destEl, parts.dest);
+  if (nav._focusH !== parts.focus) {
+    nav._focusH = parts.focus;
+    const curFocus = nav.querySelector(':scope > .chat-focus-section');
+    const focusScroll = curFocus?.querySelector('.focus-rows')?.scrollTop || 0;
+    const focused = curFocus && document.activeElement && curFocus.contains(document.activeElement) ? document.activeElement : null;
+    const keep = navFocusSelector(focused);
+    if (parts.focus) {
+      const tmp = document.createElement('div'); tmp.innerHTML = parts.focus;
+      const fresh = tmp.firstElementChild;
+      if (curFocus) curFocus.replaceWith(fresh);
+      else destEl.after(fresh);
+      const rows = fresh.querySelector('.focus-rows'); if (rows) rows.scrollTop = focusScroll;
+      const el = keep && fresh.querySelector(keep); if (el) el.focus({ preventScroll: true });
+    } else if (curFocus) curFocus.remove();
+  }
+  const existing = new Map();
+  for (const sec of scrollEl.querySelectorAll(':scope > .nav-sec')) existing.set(sec.dataset.navsec, sec);
+  const want = new Set(parts.secs.map(s => s.k));
+  for (const [k, sec] of existing) if (!want.has(k)) { sec.remove(); existing.delete(k); }
+  let foot = scrollEl.querySelector(':scope > .nav-foot');
+  if (!foot) { scrollEl.insertAdjacentHTML('beforeend', parts.foot); foot = scrollEl.querySelector(':scope > .nav-foot'); if (foot) foot._h = parts.foot; }
+  else if (foot._h !== parts.foot) { const tmp = document.createElement('div'); tmp.innerHTML = parts.foot; foot.replaceWith(tmp.firstElementChild); foot = scrollEl.querySelector(':scope > .nav-foot'); if (foot) foot._h = parts.foot; }
+  let cursor = scrollEl.querySelector(':scope > .nav-sec');
+  let secChanged = false;
+  for (const { k, html } of parts.secs) {
+    let sec = existing.get(k);
+    if (!sec) {
+      sec = document.createElement('div'); sec.className = 'nav-sec'; sec.dataset.navsec = k;
+      sec.innerHTML = html; sec._h = html;
+      scrollEl.insertBefore(sec, cursor || foot);
+      secChanged = true;
+      continue;
+    }
+    if (sec._h !== html) {
+      const focused = document.activeElement && sec.contains(document.activeElement) ? document.activeElement : null;
+      const keep = navFocusSelector(focused);
+      const caret = focused && focused.id === 'navQ' ? focused.selectionStart : null;
+      sec.innerHTML = html; sec._h = html;
+      secChanged = true;
+      const el = keep && sec.querySelector(keep);
+      if (el) { el.focus({ preventScroll: true }); if (caret !== null) el.setSelectionRange(caret, caret); }
+    }
+    if (sec !== cursor) {
+      const movedFocus = document.activeElement && sec.contains(document.activeElement) ? document.activeElement : null;
+      const movedCaret = movedFocus && movedFocus.id === 'navQ' ? movedFocus.selectionStart : null;
+      scrollEl.insertBefore(sec, cursor || foot);
+      secChanged = true;
+      if (movedFocus && document.activeElement !== movedFocus) {
+        movedFocus.focus({ preventScroll: true });
+        if (movedCaret !== null) movedFocus.setSelectionRange(movedCaret, movedCaret);
+      }
+    } else cursor = cursor.nextElementSibling && cursor.nextElementSibling.classList.contains('nav-sec') ? cursor.nextElementSibling : null;
+  }
+  if ((destChanged || secChanged) && typeof V6 === 'object' && V6.placeInd) V6.placeInd();
 }
 // What's open and what's pinned, in the order the chat window's side list has them. (At the very start
 // the chat window's script may not have loaded yet: then what's open, in the order it came.)
@@ -105,7 +241,7 @@ function navFocusHtml(focused, viewing) {
   const expanded = !S.navFold.has('focus');
   return `<section class="chat-focus-section" aria-label="In focus"><button class="nav-h fold" data-fold="focus" aria-expanded="${expanded}">In focus<span class="count">${focused.length}</span><span class="fold-c" aria-hidden="true">▾</span></button>${expanded ? `<div class="focus-rows">${focused.map(x => navActivityRow(x, viewing, true)).join('')}</div>` : ''}</section>`;
 }
-function navHtml() {
+function navParts() {
   const A = awaiting().length, W = atWork().length;
   const total = S.projects.reduce((n, p) => n + p.sessions.length, 0);
   const { focused, pinned: closedPins, active: open } = navLists();
@@ -128,20 +264,21 @@ function navHtml() {
   const recentC = allSessions().filter(([c, p]) => p.cwd !== cmdrSet().cwd && !listed.has(lowId(c.id))).sort((x, y) => y[0].updated - x[0].updated).slice(0, 6);
   const recentHtml = total ? `${fold('recent', voice('Recent'), recentC.length, 'recent')}
     ${S.navFold.has('recent') ? '' : recentC.map(([c, p]) => `<button class="nav-i nav-chat ${provCls(c)}" data-navchat="${esc(c.id)}" title="${esc(c.title)} · ${esc(p.name)}" aria-current="${!!(viewing && lowId(c.id) === viewing)}">${crestHtml(p, 20, 'ni-crest')}<span class="ni-t">${draftTag(c.id)}<span class="nc-t">${esc(c.title)}</span><small>${esc(p.name)} · ${esc(agoL(c.updated))}${provWord(c)}</small></span></button>`).join('')}` : '';
-  return `
-    <div class="nav-destinations" aria-label="Workspace">
+  const dest = `
     <button type="button" class="nav-i nav-newchat" data-newchat><span class="glyph" aria-hidden="true">+</span><span class="ni-t">New chat</span></button>
     <button class="nav-i" data-view="hub" aria-current="${S.view === 'hub'}"><span class="glyph" aria-hidden="true">✦</span><span class="ni-t">${esc(voice('The hub'))}</span>${A ? `<span class="tag gilt">${A}<span class="sr"> awaiting you</span></span>` : W ? `<span class="tag">${W}<span class="sr"> at work</span></span>` : ''}</button>
     ${workNav()}
     <button type="button" class="nav-i" data-view="recent" aria-current="${S.view === 'recent'}"><span class="glyph" aria-hidden="true">✧</span><span class="ni-t">${esc(voice('Recent chats'))}</span><span class="count">${total}</span></button>
     <button type="button" class="nav-i nav-connections" data-shell-connections><span class="glyph" aria-hidden="true">⚿</span><span class="ni-t">Connections</span></button>
     <button type="button" class="nav-i nav-skills" data-view="skills" aria-current="${S.view === 'skills'}" title="Skills: know-how your assistants pick up when a task calls for it"><span class="glyph" aria-hidden="true">✣</span><span class="ni-t">Skills</span><span class="pipdot" aria-hidden="true"></span></button>
-    <button type="button" class="nav-i nav-subagents" data-shell-subagents><span class="glyph" aria-hidden="true">⋔</span><span class="ni-t">Subagents</span></button>
-    </div>
-    ${navFocusHtml(focused, viewing)}
-    <div class="nav-scroll">
-    ${navSections({ tools: `<div class="nav-tools">${navCommanderHtml()}${routinesNav()}${aideNav()}</div>`, pinned: pinnedHtml, projects: navProjectsHtml(), active: activeHtml, recent: recentHtml, headless: typeof navHeadlessHtml === 'function' ? navHeadlessHtml(viewing) : '', groups: navGroupsHtml(), subs: navFamiliesHtml() })}
-    <p class="nav-foot">${S.appVersion ? `Session Switcher ${esc(S.appVersion)}. ` : ''}Your chats never leave this PC.</p></div>`;
+    <button type="button" class="nav-i nav-subagents" data-shell-subagents><span class="glyph" aria-hidden="true">⋔</span><span class="ni-t">Subagents</span></button>`;
+  const secs = navSectionList({ tools: `<div class="nav-tools">${navCommanderHtml()}${routinesNav()}${aideNav()}</div>`, pinned: pinnedHtml, projects: navProjectsHtml(), active: activeHtml, recent: recentHtml, headless: typeof navHeadlessHtml === 'function' ? navHeadlessHtml(viewing) : '', groups: navGroupsHtml(), subs: navFamiliesHtml() });
+  const foot = `<p class="nav-foot">${S.appVersion ? `Session Switcher ${esc(S.appVersion)}. ` : ''}Your chats never leave this PC.</p>`;
+  return { dest, focus: navFocusHtml(focused, viewing), secs, foot };
+}
+function navHtml() {
+  const parts = navParts();
+  return `<div class="nav-destinations" aria-label="Workspace">${parts.dest}</div>${parts.focus}<div class="nav-scroll">${parts.secs.map(s => `<div class="nav-sec" data-navsec="${s.k}">${s.html}</div>`).join('')}${parts.foot}</div>`;
 }
 // Projects: one list, whichever assistant their chats are with. The ones in use lately, then the rest
 // a click away, with a box to filter them. A row of buttons narrows it to one assistant's chats.
@@ -1016,8 +1153,46 @@ function renderJump() {
     ? [...live, chip('secWorlds', 'Your projects', nProjects), `<button type="button" class="hj hj-more" data-jumpmore aria-haspopup="menu" aria-expanded="false"><span>${esc(voice('More'))}</span><span aria-hidden="true">▾</span></button>`].join('')
     : [...live, chip('secRecent', 'Recent chats'), chip('secAccounts', 'Accounts and usage'), chip('secCompanion', 'Companion'), chip('secWorlds', 'Your projects', nProjects), chip('secToday', 'Your day at a glance')].join('');
   if (box._h === h) return;
-  box.innerHTML = h; box._h = h;
+  box.innerHTML = `<span class="hj-ind" aria-hidden="true"></span>${h}`; box._h = h;
   watchJump();
+  syncJumpInd(false);
+}
+// Gliding liquid pill inside #hubJump using FLIP GPU transform so rounded pill corners stay crisp.
+function syncJumpInd(animate = true) {
+  const box = $('hubJump'); if (!box) return;
+  const on = box.querySelector('.hj[aria-current="true"]');
+  let ind = box.querySelector(':scope > .hj-ind');
+  if (!on) {
+    box.classList.remove('has-ind');
+    if (ind) { ind.style.opacity = '0'; ind._placed = false; }
+    return;
+  }
+  if (!ind) {
+    ind = document.createElement('span');
+    ind.className = 'hj-ind';
+    ind.setAttribute('aria-hidden', 'true');
+    box.prepend(ind);
+  }
+  const left = on.offsetLeft, top = on.offsetTop, width = on.offsetWidth, height = on.offsetHeight;
+  if (!width || !height) return;
+  const prev = animate && ind._placed ? ind.getBoundingClientRect() : null;
+  box.classList.add('has-ind');
+  ind.style.left = `${left}px`;
+  ind.style.top = `${top}px`;
+  ind.style.width = `${width}px`;
+  ind.style.height = `${height}px`;
+  ind.style.opacity = '1';
+  ind._placed = true;
+  if (prev && prev.width > 0 && motionOk()) {
+    const next = ind.getBoundingClientRect();
+    const dx = prev.left - next.left, dy = prev.top - next.top, sx = next.width ? prev.width / next.width : 1;
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5 || Math.abs(sx - 1) > 0.01) {
+      ind.animate(
+        [{ transform: `translate3d(${dx}px, ${dy}px, 0) scaleX(${sx})` }, { transform: 'translate3d(0, 0, 0) scaleX(1)' }],
+        { duration: 200, easing: 'cubic-bezier(.16, 1, .3, 1)' },
+      );
+    }
+  }
 }
 // Lights the section you're looking at, in the bar.
 let jumpSpy = null;
@@ -1029,7 +1204,13 @@ function watchJump() {
   jumpSpy = new IntersectionObserver(es => {
     for (const e of es) { if (e.isIntersecting) inView.add(e.target.id); else inView.delete(e.target.id); }
     const at = secs.find(x => inView.has(x.id));
-    for (const b of document.querySelectorAll('#hubJump [data-jump]')) { const on = !!at && b.dataset.jump === at.id; if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
+    let changed = false;
+    for (const b of document.querySelectorAll('#hubJump [data-jump]')) {
+      const on = !!at && b.dataset.jump === at.id;
+      const was = b.getAttribute('aria-current') === 'true';
+      if (on !== was) { changed = true; if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
+    }
+    if (changed) syncJumpInd(true);
   }, { rootMargin: '-130px 0px -60% 0px' });
   for (const x of secs) jumpSpy.observe(x);
 }

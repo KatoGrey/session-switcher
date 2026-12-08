@@ -225,12 +225,41 @@ const Work = (() => {
     panel.scrollTop = saved.scroll;
     panel.classList.toggle('scrolled', panel.scrollTop > 90);
   }
-  function renderInspector() {
+  const FILTER_ORDER = ['all', 'attention', 'chats', 'prs', 'issues', 'merged'];
+  const DETAIL_ORDER = ['overview', 'threads', 'checks', 'files', 'record'];
+  function syncWorkInds(animateFilters = false, animateDetail = false) {
+    const pg = page();
+    if (typeof slideUnderline === 'function') {
+      slideUnderline(pg.querySelector('.wk-filters'), '[aria-pressed="true"]', 'wk-ind', animateFilters);
+      slideUnderline($('wkInspector')?.querySelector('.wk-detail-tabs'), '[aria-pressed="true"]', 'wk-ind', animateDetail);
+    }
+  }
+  function patchWorkView({ filterDir = null, animateFilters = false } = {}) {
+    const pg = page(), content = pg.querySelector('.wk-content'), panel = $('wkInspector');
+    if (!W.data || !content || !panel || !$('wkResults')) { render(); return; }
+    for (const b of pg.querySelectorAll('.wk-overview .wk-metric[data-value], .wk-filters [data-wk="filter"]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.value === W.filter));
+    }
+    for (const b of pg.querySelectorAll('.wk-layout [data-wk="layout"]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.value === W.layout));
+    }
+    const search = $('wkSearch'); if (search && search.value !== W.query) search.value = W.query;
+    content.classList.toggle('has-selection', !!W.open);
+    content.classList.toggle('detail-focus', !!(W.open && W.wide));
+    panel.dataset.key = W.open || '';
+    renderResults();
+    syncWorkInds(animateFilters, false);
+    if (filterDir && typeof pulseTabDir === 'function') pulseTabDir($('wkResults'), filterDir);
+  }
+  function renderInspector({ tabDir = null, animateTabs = false } = {}) {
     const panel = $('wkInspector'); if (!panel) return;
     const focused = panel.contains(document.activeElement) ? document.activeElement : null;
     const target = focusSelector(focused), saved = rememberInspector();
+    panel.dataset.key = W.open || '';
     panel.innerHTML = inspectorHtml();
     restoreInspector(saved);
+    syncWorkInds(false, animateTabs);
+    if (tabDir && typeof pulseTabDir === 'function') pulseTabDir(panel.querySelector('.wk-inspector-body'), tabDir);
     if (focused) inspectorFocusTarget(panel, target)?.focus({ preventScroll: true });
   }
   function render() {
@@ -262,6 +291,7 @@ const Work = (() => {
     const repoSelect = $('wkRepo');
     if (repoSelect && W.repo !== 'all' && ![...repoSelect.options].some(o => o.value === W.repo)) repoSelect.add(new Option(W.repo.split('/').pop(), W.repo, true, true));
     restoreInspector(inspector);
+    syncWorkInds(false, false);
     const el = inspectorFocused ? inspectorFocusTarget($('wkInspector'), focusTarget) : focusTarget && pg.querySelector(focusTarget);
     if (el) { el.focus({ preventScroll: true }); if (caret != null) try { el.setSelectionRange(caret, caret); } catch {} }
     if (!d && !W.loading && !W.err) load(false);
@@ -361,7 +391,7 @@ const Work = (() => {
       W.details.set(key, { error: e.message }); W.files.delete(key);
     }
     finally { if (detailRequests.get(key) === request) detailRequests.delete(key); }
-    if (showing() && W.open === key) { render(); if (W.detailTab === 'files' && !W.details.get(key)?.error && !W.files.has(key)) filesLoad(key); }
+    if (showing() && W.open === key) { patchWorkView(); if (W.detailTab === 'files' && !W.details.get(key)?.error && !W.files.has(key)) filesLoad(key); }
     if (typeof renderNav === 'function') renderNav();
   }
   async function filesLoad(key = W.open) {
@@ -382,7 +412,7 @@ const Work = (() => {
   }
   async function select(key, loaded = false) {
     navigation++;
-    W.open = key; W.detailTab = 'overview'; render();
+    W.open = key; W.detailTab = 'overview'; patchWorkView();
     if (window.innerWidth <= 1100) $('wkInspector')?.scrollIntoView({ block: 'start', behavior: 'instant' });
     else if (W.wide) page().querySelector('.wk-content')?.scrollIntoView({ block: 'start', behavior: 'instant' });
     $('wkDetailTitle')?.focus({ preventScroll: true });
@@ -655,7 +685,7 @@ const Work = (() => {
     if (a === 'home') { try { localStorage.setItem('start-page', localStorage.getItem('start-page') === 'work' ? 'hub' : 'work'); } catch {} render(); return; }
     if (a === 'select') { W.trail = []; return select(b.dataset.key); }
     if (a === 'back-detail') { const key = W.trail.pop(); if (key) return select(key); return; }
-    if (a === 'expand-detail') { W.wide = !W.wide; store('work-detail-width', W.wide ? 'wide' : 'narrow'); render(); if (W.wide) page().querySelector('.wk-content')?.scrollIntoView({ block: 'start', behavior: 'instant' }); return; }
+    if (a === 'expand-detail') { W.wide = !W.wide; store('work-detail-width', W.wide ? 'wide' : 'narrow'); patchWorkView(); if (W.wide) page().querySelector('.wk-content')?.scrollIntoView({ block: 'start', behavior: 'instant' }); return; }
     if (a === 'refresh-detail') { W.files.delete(W.open); return detailLoad(W.open); }
     if (a === 'load-files') return filesLoad();
     if (a === 'file') { const state = W.files.get(W.open); if (state) { state.selected = b.dataset.path; state.lines = 600; renderInspector(); } return; }
@@ -666,19 +696,30 @@ const Work = (() => {
       if (next) { W.trail = []; await select(rowKey(next)); $('wkInspector')?.querySelector(`[data-wk="${a}"]:not(:disabled)`)?.focus({ preventScroll: true }); }
       return;
     }
-    if (a === 'filter') { if (filters.has(b.dataset.value)) { W.filter = b.dataset.value; store('work-filter', W.filter); render(); } return; }
-    if (a === 'layout') { W.layout = b.dataset.value; try { localStorage.setItem('work-layout', W.layout); } catch {} render(); return; }
-    if (a === 'reset') { W.filter = 'all'; W.query = ''; W.repo = 'all'; store('work-filter', 'all'); store('work-repo', 'all'); render(); return; }
+    if (a === 'filter') {
+      if (filters.has(b.dataset.value)) {
+        const prev = FILTER_ORDER.indexOf(W.filter), next = FILTER_ORDER.indexOf(b.dataset.value);
+        const dir = prev >= 0 && next >= 0 && prev !== next ? (next > prev ? 'fwd' : 'back') : null;
+        W.filter = b.dataset.value; store('work-filter', W.filter);
+        patchWorkView({ filterDir: dir, animateFilters: true });
+      }
+      return;
+    }
+    if (a === 'layout') { W.layout = b.dataset.value; try { localStorage.setItem('work-layout', W.layout); } catch {} patchWorkView(); return; }
+    if (a === 'reset') { const repoChanged = W.repo !== 'all'; W.filter = 'all'; W.query = ''; W.repo = 'all'; store('work-filter', 'all'); store('work-repo', 'all'); if (repoChanged) render(); else patchWorkView(); return; }
     if (a === 'close-detail') {
       const key = W.open;
-      navigation++; W.open = null; render();
+      navigation++; W.open = null; patchWorkView();
       const row = page().querySelector(`.wk-row[data-key="${CSS.escape(key)}"]`);
       (row || page().querySelector('.wk-header-actions [data-wk="open-pr"]'))?.focus();
       return;
     }
     if (a === 'detail-tab' || a === 'checks' || a === 'feedback') {
+      const prevTab = W.detailTab;
       W.detailTab = a === 'checks' ? 'checks' : a === 'feedback' ? 'threads' : b.dataset.value;
-      if (W.detailTab === 'files' || W.detailTab === 'record') { W.wide = true; render(); page().querySelector('.wk-content')?.scrollIntoView({ block: 'start', behavior: 'instant' }); } else renderInspector();
+      const pi = DETAIL_ORDER.indexOf(prevTab), ni = DETAIL_ORDER.indexOf(W.detailTab);
+      const tabDir = pi >= 0 && ni >= 0 && pi !== ni ? (ni > pi ? 'fwd' : 'back') : null;
+      if (W.detailTab === 'files' || W.detailTab === 'record') { W.wide = true; patchWorkView(); page().querySelector('.wk-content')?.scrollIntoView({ block: 'start', behavior: 'instant' }); if (tabDir && typeof pulseTabDir === 'function') pulseTabDir($('wkInspector')?.querySelector('.wk-inspector-body'), tabDir); } else renderInspector({ tabDir, animateTabs: true });
       $('wkInspector').querySelector(`.wk-detail-tabs [data-value="${W.detailTab}"]`)?.focus({ preventScroll: true });
       const panel = $('wkInspector'), tabs = panel.querySelector('.wk-detail-tabs');
       if (window.innerWidth > 1100) {

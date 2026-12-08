@@ -3,15 +3,71 @@
 
 /* ---------- motion ---------- */
 const motionOk = () => Local.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Runs a view change as a view transition when the browser can, so banners carry over between pages.
-function transition(fn) {
-  if (!document.startViewTransition || !motionOk() || document.hidden) { fn(); return null; }
+let vtSeq = 0;
+function clearBannerNames() {
+  for (const el of document.querySelectorAll('[style*="view-transition-name"]')) el.style.viewTransitionName = '';
+}
+// Runs a view change as a view transition when the browser can, carrying direction (lateral / forward / back).
+function transition(fn, dir = 'lateral') {
+  if (!document.startViewTransition || !motionOk() || document.hidden) {
+    clearBannerNames();
+    delete document.documentElement.dataset.navDir;
+    fn();
+    return null;
+  }
+  const seq = ++vtSeq;
+  const root = document.documentElement;
+  root.dataset.navDir = dir;
   const t = document.startViewTransition(fn);
   t.updateCallbackDone.catch(err => toast(err.message || String(err)));
   t.ready.catch(() => {});   // going somewhere else before this one's started: nothing's wrong
-  t.finished.catch(() => {}).finally(() => { for (const el of document.querySelectorAll('.w-art[style*="view-transition-name"]')) el.style.viewTransitionName = ''; });
+  t.finished.catch(() => {}).finally(() => {
+    if (seq === vtSeq) {
+      delete root.dataset.navDir;
+      clearBannerNames();
+    }
+  });
   return t;
 }
+// Shared GPU transform-only sliding underline indicator for tab bars (.wtabs, .wk-filters, .wk-detail-tabs).
+function slideUnderline(bar, activeSel = '[aria-selected="true"]', indCls = 'wt-ind', animate = true) {
+  if (!bar) return;
+  const on = bar.querySelector(activeSel);
+  let ind = bar.querySelector(`:scope > .${indCls}`);
+  if (!on) { if (ind) ind.remove(); bar.classList.remove('has-ind'); return; }
+  const created = !ind;
+  if (!ind) {
+    ind = document.createElement('span');
+    ind.className = `${indCls} still`;
+    ind.setAttribute('aria-hidden', 'true');
+    bar.appendChild(ind);
+  }
+  bar.classList.add('has-ind');
+  const instant = created || !animate || !motionOk();
+  if (instant) ind.classList.add('still');
+  else ind.classList.remove('still');
+  const x = on.offsetLeft, y = on.offsetTop + on.offsetHeight - 2, w = Math.max(1, on.offsetWidth);
+  ind.style.transform = `translate3d(${x}px, ${y}px, 0) scaleX(${w})`;
+  if (instant) requestAnimationFrame(() => { if (ind.isConnected) ind.classList.remove('still'); });
+}
+function pulseTabDir(el, dir) {
+  if (!el || !dir || !motionOk()) return;
+  delete el.dataset.tabDir;
+  el.dataset.tabDir = dir;
+  if (!el._tabDirBound) {
+    el._tabDirBound = true;
+    el.addEventListener('animationend', e => { if (e.target === el) delete el.dataset.tabDir; });
+  }
+}
+window.addEventListener('resize', () => {
+  const wt = document.querySelector('#wpBar .wtabs');
+  if (wt) slideUnderline(wt, '[aria-selected="true"]', 'wt-ind', false);
+  const wf = document.querySelector('#page .wk-filters');
+  if (wf) slideUnderline(wf, '[aria-pressed="true"]', 'wk-ind', false);
+  const wd = document.querySelector('#wkInspector .wk-detail-tabs');
+  if (wd) slideUnderline(wd, '[aria-pressed="true"]', 'wk-ind', false);
+  if (typeof syncJumpInd === 'function') syncJumpInd(false);
+});
 function openWorld(cwd, el) {
   const art = el && (el.classList.contains('w-art') ? el : el.querySelector('.w-art'));
   S.worldTab = 'chats';
@@ -22,6 +78,7 @@ function openWorld(cwd, el) {
 // The parts of the hub that change while chats run. Patched in place.
 function renderLive(force) {
   renderBar(); updateTitle();
+  if (typeof V6 === 'object' && V6.ambient) V6.ambient();
   if (window.ChatUI && ChatUI.renderRail) ChatUI.renderRail();
   if (typeof renderClash === 'function') renderClash();
   if (typeof renderKeep === 'function') renderKeep();
@@ -119,7 +176,7 @@ function renderFolder() {
     ? (w.images.length ? '<button class="wp-hint" data-wtab="gallery">Choose a banner from the gallery</button>'
       : art && codexReady() ? `<button class="wp-hint" data-prompt="${esc(art.id)}">Make a cover image with Codex</button>` : '')
     : '';
-  const heroH = `<div class="wp-art" style="view-transition-name:world-banner">${worldArt(p, w, '', false)}</div><span class="wp-shade" aria-hidden="true"></span>
+  const heroH = `<div class="wp-art">${worldArt(p, w, '', false)}</div><span class="wp-shade" aria-hidden="true"></span>
     <div class="wp-in"><p class="eyebrow ${prov || ''}">${prov === 'codex' ? 'Codex chats in this project' : prov === 'gemini' ? 'Gemini chats in this project' : prov === 'cursor' ? 'Cursor chats in this project' : prov === 'claude' ? 'Claude Code chats in this project' : prov === 'openclaw' ? 'OpenClaw sessions in this project' : 'Project'}</p><h1>${esc(p.name)}</h1></div>${hint}`;
   const subH = `${briefHtml(p)}<div class="wp-where"><p class="f-path">${esc(p.cwd)}${p.exists ? '' : ' (this folder no longer exists)'}</p>
       <p class="f-meta">${esc(meta[0].toUpperCase() + meta.slice(1))}.${esc(todayLine)}${other ? ` <button class="linkish" data-view="folder" data-cwd="${esc(p.cwd)}" data-prov="${otherProv}">${other === 1 ? `1 ${otherName} ${otherWord}` : `${other} ${otherName} ${otherWord}s`} here too</button>` : ''}</p></div>
@@ -147,17 +204,25 @@ function renderFolder() {
   const put = (id, h) => { const el = $(id); if (el._h !== h) { el.innerHTML = h; el._h = h; } };
   put('wpHero', heroH); $('wpHero').classList.toggle('has-art', hasArt);
   put('wpSub', subH); put('wpBar', barH);
+  slideUnderline(document.querySelector('#wpBar .wtabs'), '[aria-selected="true"]', 'wt-ind', false);
   if (typeof renderProjectNow === 'function') renderProjectNow();
   renderWorldBody();
 }
+const WORLD_TABS = ['chats', 'docs', 'memory', 'changes', 'gallery'];
 function renderWorldBody() {
   const box = $('wpBody'); if (!box) return;
   const p = S.projects.find(x => x.cwd === S.folder); if (!p) return;
   const w = S.worlds[p.cwd];
   for (const b of document.querySelectorAll('.wtabs [data-wtab]')) { const on = b.dataset.wtab === S.worldTab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+  const prevTab = box.dataset.tab || '';
+  const fresh = prevTab !== S.worldTab;
+  slideUnderline(document.querySelector('#wpBar .wtabs'), '[aria-selected="true"]', 'wt-ind', fresh);
   box.setAttribute('aria-labelledby', `wt-${S.worldTab}`);
-  const fresh = box.dataset.tab !== S.worldTab;
   box.dataset.tab = S.worldTab;
+  if (fresh && prevTab) {
+    const pi = WORLD_TABS.indexOf(prevTab), ni = WORLD_TABS.indexOf(S.worldTab);
+    if (pi >= 0 && ni >= 0 && pi !== ni) pulseTabDir(box, ni > pi ? 'fwd' : 'back');
+  }
   const set = h => { if (fresh || box._h !== h) { box.innerHTML = h; box._h = h; } };
   if (S.worldTab === 'chats') {
     const prov = S.prov;
@@ -249,6 +314,7 @@ function renderSearch() {
     ${rows ? `<ul class="rows sec-gap">${rows}</ul>` : h ? emptyArt('search', 'Nothing matches. Search reads the text of every chat, Claude’s, Codex’s and Gemini’s, plus their names and folders. In a very long chat, that’s its beginning and its latest messages.') : ''}`;
 }
 function renderPage() {
+  document.body.classList.toggle('view-work', S.view === 'work');
   if (S.view === 'hub') renderHub();
   else if (S.view === 'recent') renderRecent();
   else if (S.view === 'headless') renderHeadless();
@@ -266,30 +332,79 @@ const renderMain = () => renderPage();
 // Where you've been, so Back (a swipe from the left edge, or the phone's Back) returns to the page you
 // came from rather than straight to the hub.
 const Trail = [];
+// Gentle one-shot WAAPI micro-cascade on newly entered page rows/cards (never runs on live redraws or when resting).
+function cascadePageItems() {
+  if (!motionOk() || document.hidden || document.body.classList.contains('at-rest') || document.body.classList.contains('still')) return;
+  const items = [...document.querySelectorAll('#page ul.rows > .row, #page .worlds > .world, #page .rt-tpls > .rt-tpl, #page .sk-cards > .sk-card, #page .sk-group, #page .wk-group > .wk-row')].slice(0, 8);
+  items.forEach((el, i) => {
+    if (!el.animate) return;
+    el.animate(
+      [{ opacity: 0, transform: 'translate3d(0, 14px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
+      { duration: 280, delay: 30 + i * 24, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' },
+    );
+  });
+}
+const PageScroll = new Map();
 const placeKey = x => `${x.view}|${x.folder || ''}|${x.prov || ''}`;
+function savePageScroll(key) {
+  if (!key) return;
+  PageScroll.delete(key);
+  PageScroll.set(key, pageScrollY());
+  if (PageScroll.size > 40) PageScroll.delete(PageScroll.keys().next().value);
+}
 function go(view, folder, prov) {
+  const isBack = !!go.back;
   const here = { view: S.view, folder: S.folder, prov: S.prov }, there = { view, folder: folder !== undefined ? folder : S.folder, prov: view === 'folder' ? prov || null : S.prov };
-  if (!go.back && placeKey(here) !== placeKey(there)) { Trail.push(here); if (Trail.length > 40) Trail.shift(); if (typeof noteStep === 'function') noteStep(); }
-  const from = S.view === 'folder' && !(window.ChatUI && ChatUI.isOpen()) ? S.folder : null;
+  const inChat = !!(window.ChatUI && ChatUI.isOpen());
+  if (!inChat) savePageScroll(placeKey(here));
+  if (!isBack && placeKey(here) !== placeKey(there)) { Trail.push(here); if (Trail.length > 40) Trail.shift(); if (typeof noteStep === 'function') noteStep(); }
+  const from = here.view === 'folder' && !inChat ? here.folder : null;
+  const dir = isBack ? 'back' : (here.view !== 'folder' && view === 'folder') ? 'forward' : (here.view === 'folder' && view === 'hub') ? 'back' : 'lateral';
+  const morphToFolder = here.view === 'hub' && view === 'folder' && !inChat && motionOk();
+  const morphToHub = here.view === 'folder' && view === 'hub' && !inChat && motionOk();
+  let hadOldBanner = false;
+  if (morphToFolder) {
+    let art = document.querySelector('.w-art[style*="world-banner"]');
+    if (!art && there.folder) {
+      const cardArt = document.querySelector(`#atlas > [data-k="${CSS.escape(there.folder)}"] .w-art`);
+      const r = cardArt && cardArt.getBoundingClientRect();
+      if (r && r.top < innerHeight && r.bottom > 0) { cardArt.style.viewTransitionName = 'world-banner'; art = cardArt; }
+    }
+    hadOldBanner = !!art;
+  } else if (morphToHub) {
+    const heroArt = document.querySelector('#wpHero .wp-art');
+    if (heroArt) { heroArt.style.viewTransitionName = 'world-banner'; hadOldBanner = true; }
+  } else {
+    clearBannerNames();
+  }
   if (view === 'folder' && folder !== undefined && folder !== S.folder) S.worldTab = 'chats';
   // The state changes now; the page redraws inside the transition.
   S.view = view; if (folder !== undefined) S.folder = folder;
   if (view === 'folder') S.prov = ['claude', 'codex', 'gemini', 'cursor', 'openclaw'].includes(prov) ? prov : null;
+  const restoreY = isBack ? (PageScroll.get(placeKey(there)) || 0) : 0;
   const run = () => {
     setNavOpen(false);
-    if (window.ChatUI && ChatUI.isOpen()) ChatUI.close(true);
-    renderNav(); renderPage(); renderBar(); pageScroller().scrollTo({ top: 0 });
+    if (window.ChatUI && (ChatUI.isOpen() || !$('chat').hidden)) ChatUI.close(true);
+    renderNav(); renderPage(); renderBar();
+    pageScroller().scrollTo({ top: restoreY, behavior: 'instant' });
     $('page').focus({ preventScroll: true });
     // Said to a screen reader, as a new page would be.
     announce(view === 'hub' ? voice('The hub') : view === 'recent' ? voice('Recent chats') : view === 'headless' ? 'Headless runs' : view === 'routines' ? voice('Routines') : view === 'work' ? voice('Your work') : view === 'skills' ? 'Skills' : view === 'folder' ? (S.projects.find(p => p.cwd === S.folder) || {}).name || '' : '');
-    // Coming back from a project: its banner settles back into its card.
-    if (view === 'hub' && from && motionOk()) {
+    // Scope world-banner morph strictly to hub <-> folder transitions.
+    if (morphToFolder && hadOldBanner) {
+      const heroArt = document.querySelector('#wpHero .wp-art');
+      if (heroArt) heroArt.style.viewTransitionName = 'world-banner';
+    } else if (morphToHub && from && hadOldBanner) {
       const art = document.querySelector(`#atlas > [data-k="${CSS.escape(from)}"] .w-art`);
       const r = art && art.getBoundingClientRect();
       if (r && r.top < innerHeight && r.bottom > 0) art.style.viewTransitionName = 'world-banner';
     }
   };
-  const t = transition(run);
+  const t = transition(run, dir);
+  if (!isBack && placeKey(here) !== placeKey(there)) {
+    if (t) t.ready.then(() => cascadePageItems()).catch(() => {});
+    else cascadePageItems();
+  }
   return t ? t.updateCallbackDone.catch(() => {}) : Promise.resolve();
 }
 // Back to the page before this one (skipping any that are gone). False if there's nowhere to go back to.
@@ -312,10 +427,12 @@ function tick() {
   if (document.hidden || outOfSight) return;
   const now = Date.now();
   const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
-  for (const el of document.querySelectorAll('[data-since]')) { const t = +el.dataset.since; set(el, t ? dur(now - t, true) : ''); }
-  for (const el of document.querySelectorAll('[data-ago]')) { const t = +el.dataset.ago; if (t) set(el, agoL(t)); }
-  for (const el of document.querySelectorAll('[data-until]')) { const t = +el.dataset.until; set(el, t > now ? `in ${dur(t - now)}` : 'any moment'); }
-  for (const el of document.querySelectorAll('[data-clock]')) set(el, clock(now));
+  for (const el of document.querySelectorAll('[data-since],[data-ago],[data-until],[data-clock]')) {
+    if (el.dataset.since !== undefined) { const t = +el.dataset.since; set(el, t ? dur(now - t, true) : ''); }
+    else if (el.dataset.ago !== undefined) { const t = +el.dataset.ago; if (t) set(el, agoL(t)); }
+    else if (el.dataset.until !== undefined) { const t = +el.dataset.until; set(el, t > now ? `in ${dur(t - now)}` : 'any moment'); }
+    else if (el.dataset.clock !== undefined) set(el, clock(now));
+  }
 }
 setInterval(tick, 1000);
 

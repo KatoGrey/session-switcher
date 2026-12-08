@@ -112,9 +112,43 @@ const Skills = (() => {
   function placeSegInd(anim = true) {
     const seg = document.querySelector('.sk-seg'), on = seg && seg.querySelector('[aria-selected="true"]'), ind = seg && seg.querySelector('.sk-seg-ind');
     if (!on || !ind) return;
-    if (!anim) ind.style.transition = 'none';
-    ind.style.width = `${on.offsetWidth}px`; ind.style.transform = `translateX(${on.offsetLeft}px)`;
-    if (!anim) requestAnimationFrame(() => { ind.style.transition = ''; });
+    const left = on.offsetLeft, width = on.offsetWidth;
+    if (!anim && ind._placed && ind._left === left && ind._width === width) return;
+    const prev = anim && ind._placed ? ind.getBoundingClientRect() : null;
+    ind.style.left = `${left}px`;
+    ind.style.width = `${width}px`;
+    ind.style.transform = '';
+    ind._left = left; ind._width = width; ind._placed = true;
+    if (prev && prev.width > 0 && motionOk()) {
+      const next = ind.getBoundingClientRect();
+      const dx = prev.left - next.left, sx = next.width ? prev.width / next.width : 1;
+      if (Math.abs(dx) > 0.5 || Math.abs(sx - 1) > 0.01) {
+        ind.animate(
+          [{ transform: `translate3d(${dx}px, 0, 0) scaleX(${sx})` }, { transform: 'translate3d(0, 0, 0) scaleX(1)' }],
+          { duration: 220, easing: 'cubic-bezier(.16, 1, .3, 1)' },
+        );
+      }
+    }
+  }
+  function drawBody(animInd = false) {
+    const root = document.querySelector('#page > .sk'), body = root && root.querySelector(':scope > .sk-body');
+    if (!root || !body) { draw(); return; }
+    root.dataset.tab = st.tab;
+    const n = readyUpdates().length;
+    const upTab = root.querySelector('.sk-seg [data-sk-tab="updates"]');
+    if (upTab) upTab.innerHTML = `Updates${n ? ` <span class="sk-n">${n}</span>` : ''}`;
+    for (const b of root.querySelectorAll('.sk-seg [data-sk-tab]')) b.setAttribute('aria-selected', String(b.dataset.skTab === st.tab));
+    placeSegInd(animInd);
+    body.innerHTML = st.tab === 'installed' ? installedHtml() : st.tab === 'discover' ? discoverHtml() : updatesHtml();
+  }
+  const SK_TABS = ['installed', 'discover', 'updates'];
+  function switchTab(nextTab) {
+    const prev = st.tab;
+    st.tab = nextTab;
+    drawBody(true);
+    const body = document.querySelector('#page > .sk > .sk-body');
+    const pi = SK_TABS.indexOf(prev), ni = SK_TABS.indexOf(nextTab);
+    if (body && pi >= 0 && ni >= 0 && pi !== ni && typeof pulseTabDir === 'function') pulseTabDir(body, ni > pi ? 'fwd' : 'back');
   }
 
   /* Installed */
@@ -465,15 +499,15 @@ const Skills = (() => {
     try { st.discover = await api('/api/skills/discover'); } catch (err) { if (quiet) return; st.discover = { categories: [], picks: [], kits: [], offline: true, error: err.message }; }
     if (S.view !== 'skills' || st.tab !== 'discover') return;
     if (quiet && (st.results || st.searching || document.activeElement?.id === 'skFind')) return;
-    draw();
+    if (quiet) draw(); else drawBody(false);
   }
   async function search(q) {
-    st.searchQ = q; st.searching = true; if (st.tab !== 'discover') st.tab = 'discover'; draw();
+    st.searchQ = q; st.searching = true; const changed = st.tab !== 'discover'; if (changed) st.tab = 'discover'; drawBody(changed);
     try { const r = await api(`/api/skills/search?q=${enc(q)}`); st.results = r.results || []; if (r.limited) st.discover = { ...(st.discover || {}), limited: true, hint: r.hint }; }
     catch (err) { st.results = []; toast(err.message, 5000); }
-    finally { st.searching = false; if (S.view === 'skills') { draw(); const f = $('skFind'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } } }
+    finally { st.searching = false; if (S.view === 'skills') { drawBody(false); const f = $('skFind'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } } }
   }
-  async function checkUpdates() { st.updates = 'checking'; if (S.view === 'skills') draw(); try { st.updates = await api('/api/skills/updates', {}); } catch (err) { st.updates = { packs: [] }; toast(err.message, 5000); } if (S.view === 'skills') draw(); renderNavPip(); }
+  async function checkUpdates() { st.updates = 'checking'; if (S.view === 'skills') drawBody(false); try { st.updates = await api('/api/skills/updates', {}); } catch (err) { st.updates = { packs: [] }; toast(err.message, 5000); } if (S.view === 'skills') drawBody(false); renderNavPip(); }
   function packMenu(anchor, p) {
     if (!p) return;
     const repo = packRepo(p), mine = p.kind === 'app';
@@ -503,11 +537,11 @@ const Skills = (() => {
   document.addEventListener('click', e => {
     if (S.view !== 'skills' && !e.target.closest('#skDrawer, #skReview')) return;
     const t = e.target;
-    const tab = t.closest('[data-sk-tab]'); if (tab) { st.tab = tab.dataset.skTab; if (st.tab === 'discover' && !st.discover) loadDiscover(); if (st.tab === 'updates' && !st.updates) checkUpdates(); draw(); return; }
+    const tab = t.closest('[data-sk-tab]'); if (tab) { const k = tab.dataset.skTab; if (k === 'discover' && !st.discover) loadDiscover(); if (k === 'updates' && !st.updates) checkUpdates(); switchTab(k); return; }
     const tg = t.closest('[data-sk-tog]'); if (tg) { e.stopPropagation(); const s = skillsOf().find(x => x.name === tg.dataset.name); if (s) setToggle(s.name, tg.dataset.skTog, s.per[tg.dataset.skTog] !== 'on'); return; }
     const md = t.closest('[data-sk-mode]'); if (md) { e.stopPropagation(); setMode(md.dataset.name, md.dataset.skMode); return; }
     const fd = t.closest('[data-sk-fold]'); if (fd) { const k = fd.dataset.skFold; if (st.fold.has(k)) st.fold.delete(k); else st.fold.add(k); store('sk-fold', JSON.stringify([...st.fold])); const g = fd.closest('.sk-group'); g.classList.toggle('folded', st.fold.has(k)); fd.setAttribute('aria-expanded', String(!st.fold.has(k))); return; }
-    const ch = t.closest('[data-sk-chip]'); if (ch) { st.chip = ch.dataset.skChip; draw(); return; }
+    const ch = t.closest('[data-sk-chip]'); if (ch) { st.chip = ch.dataset.skChip; drawBody(false); return; }
     const mn = t.closest('[data-sk-menu]'); if (mn) { e.stopPropagation(); return skillMenu(mn, mn.dataset.skMenu); }
     const pk = t.closest('[data-sk-pack]'); if (pk) return packMenu(pk, packOf(pk.dataset.skPack));
     const df = t.closest('[data-sk-diff]'); if (df) return openDiff(df.dataset.skDiff);
@@ -533,11 +567,11 @@ const Skills = (() => {
       if (k === 'add') return addMenu(a);
       if (k === 'reload') return load();
       if (k === 'unscope') { st.cwd = null; draw(); return load(); }
-      if (k === 'clear') { st.q = ''; st.chip = 'all'; return draw(); }
+      if (k === 'clear') { st.q = ''; st.chip = 'all'; return drawBody(false); }
       if (k === 'close') return closeDrawer();
       if (k === 'rclose') return $('skReview').close();
       if (k === 'add-go') return addPicked();
-      if (k === 'unsearch') { st.results = null; st.searchQ = ''; return draw(); }
+      if (k === 'unsearch') { st.results = null; st.searchQ = ''; return drawBody(false); }
       if (k === 'check') return checkUpdates();
       if (k === 'fix') return healthMenu(a);
       if (k === 'empty') return appConfirm('Empty the trash?\n\nThe skills in it are deleted for good.', { ok: 'Empty trash', danger: true }).then(yes => yes && api('/api/skills/trash/empty', {}).then(load));
@@ -552,7 +586,7 @@ const Skills = (() => {
   document.addEventListener('input', e => {
     if (e.target.id === 'skQ') { st.q = e.target.value; const tb = document.querySelector('.sk-table'); if (tb) { tb.innerHTML = tableHead(st.data) + groupsHtml(st.data); } }
   });
-  document.addEventListener('change', e => { if (e.target.id === 'skGroup') { st.group = e.target.value; store('sk-group', st.group); draw(); } });
+  document.addEventListener('change', e => { if (e.target.id === 'skGroup') { st.group = e.target.value; store('sk-group', st.group); drawBody(false); } });
   document.addEventListener('keydown', e => {
     if (e.target.id === 'skFind' && e.key === 'Enter' && e.target.value.trim()) { e.preventDefault(); return search(e.target.value.trim()); }
     // Something on top (a menu, a dialog, a chat) has the keys to itself: Escape closes that first, not the drawer.

@@ -30,16 +30,25 @@ const V6Peek = (() => {
       card.addEventListener('click', e => { const b = e.target.closest('[data-peek-open]'); if (!b) return; const y = findActivity(b.dataset.peekOpen); hide(); if (y) openActivity(y); });
       document.body.appendChild(card);
     }
+    const wasOn = card.classList.contains('on');
     const say = words(x);
-    card.innerHTML = `<div class="vp-top">${p && typeof crestHtml === 'function' ? crestHtml(p, 22, 'vp-crest') : ''}<div class="vp-t"><b>${esc(x.title || 'New chat')}</b><small>${whereOf(x)}</small></div></div>
+    card.innerHTML = `<div class="vp-body${wasOn ? ' vp-swap' : ''}"><div class="vp-top">${p && typeof crestHtml === 'function' ? crestHtml(p, 22, 'vp-crest') : ''}<div class="vp-t"><b>${esc(x.title || 'New chat')}</b><small>${whereOf(x)}</small></div></div>
       <p class="vp-state"><span class="${esc(s.dot || '')}" aria-hidden="true"></span>${esc(s.word || '')}</p>
       ${say ? `<p class="vp-say${s.st === 'approve' ? ' vp-cmd' : ''}">${esc(say)}</p>` : ''}
-      <div class="vp-act"><button type="button" class="btn sm" data-peek-open="${esc(el.dataset.navopen)}">Open</button></div>`;
+      <div class="vp-act"><button type="button" class="btn sm" data-peek-open="${esc(el.dataset.navopen)}">Open</button></div></div>`;
     const r = el.getBoundingClientRect(), nav = document.getElementById('nav').getBoundingClientRect();
     card.style.left = `${Math.round(nav.right + 10)}px`;
-    card.classList.add('on');
     const h = card.offsetHeight;
-    card.style.top = `${Math.round(Math.max(10, Math.min(innerHeight - h - 10, r.top + r.height / 2 - h / 2)))}px`;
+    const y = Math.round(Math.max(10, Math.min(innerHeight - h - 10, r.top + r.height / 2 - h / 2)));
+    if (!wasOn) {
+      card.classList.add('still');
+      card.style.setProperty('--py', `${y}px`);
+      void card.offsetHeight;
+      card.classList.remove('still');
+      card.classList.add('on');
+    } else {
+      card.style.setProperty('--py', `${y}px`);
+    }
   }
   function hide() { clearTimeout(timer); clearTimeout(hideTimer); row = null; if (card) card.classList.remove('on'); }
   function hideSoon() { clearTimeout(hideTimer); hideTimer = setTimeout(hide, 160); }
