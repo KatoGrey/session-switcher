@@ -50,10 +50,20 @@ function drawMap() {
     return el.getBoundingClientRect().top - base;
   };
   map.style.top = `${top}px`; map.style.height = `${len}px`;
-  const marks = mapMarks();
+  const marks = mapMarks(), was = ChatMap.marks;
+  const ys = marks.map(m => ((topOf(m.el) / H) * len).toFixed(1));
   ChatMap.marks = marks;
   ChatMap.last = null;
-  map.innerHTML = `<span class="cm-view"></span>${marks.map((m, i) => `<i class="cm ${m.kind}" data-i="${i}" style="top:${((topOf(m.el) / H) * len).toFixed(1)}px"${m.tip ? ` title="${esc(m.tip)}"` : ''}></i>`).join('')}`;
+  // Each mark is placed by a transform, not its top: moving several hundred marks by their top laid out every one of
+  // them, a frame's worth of time or more, each time the map followed a growing reply. The same marks (a reply growing,
+  // the chat resized) just move; a mark more or less, and they're drawn again.
+  const same = map.childElementCount === marks.length + 1 && was.length === marks.length && marks.every((m, i) => was[i].el === m.el && was[i].kind === m.kind && was[i].tip === m.tip);
+  if (same) {
+    for (let i = 0, el = map.firstElementChild.nextElementSibling; el; i++, el = el.nextElementSibling) if (el._y !== ys[i]) { el._y = ys[i]; el.style.transform = `translateY(${ys[i]}px)`; }
+  } else {
+    map.innerHTML = `<span class="cm-view"></span>${marks.map((m, i) => `<i class="cm ${m.kind}" data-i="${i}" style="top:0;transform:translateY(${ys[i]}px)"${m.tip ? ` title="${esc(m.tip)}"` : ''}></i>`).join('')}`;
+    for (let i = 0, el = map.firstElementChild.nextElementSibling; el; i++, el = el.nextElementSibling) el._y = ys[i];
+  }
   ChatMap.view = map.firstElementChild;
   viewMap();
 }
