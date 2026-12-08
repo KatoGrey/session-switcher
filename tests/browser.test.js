@@ -92,7 +92,16 @@ test('browser: Claude and Codex chats get the tools, each with its own key; othe
     br.prepare(other);
     assert.deepEqual(other.extraArgs, before, 'Gemini, the companion and the Commander keep their own tools');
     assert.equal(other.threadConfig, undefined);
+    assert.equal(other.acpMcp, undefined);
   }
+  // Gemini's live session (lib/gemini-acp.js) is given it with each session it starts, in ACP's shape.
+  const live = chatLike({ key: 'k3', provider: 'gemini', takesAcpMcp: true });
+  br.prepare(live);
+  assert.equal(live.acpMcp.length, 1);
+  assert.equal(live.acpMcp[0].name, 'app-browser');
+  assert.match(live.acpMcp[0].args[0], /browser-mcp\.js$/);
+  assert.equal(live.acpMcp[0].env.find(e => e.name === 'SWITCHER_BROWSER_KEY').value, live.browserKey);
+  assert.equal(live.acpMcp[0].env.find(e => e.name === 'SWITCHER_URL').value, 'http://127.0.0.1:4799');
   // Carried over a restart: the key is known again, nothing is added twice.
   const again = chatLike({ browserKey: claude.browserKey, extraArgs: [...claude.extraArgs] });
   br.prepare(again, true);

@@ -15,7 +15,8 @@ function setup() {
   // Its real name: on a Mac the temp folder is /var/… to us but /private/var/… to the CLI it starts.
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ss-gemini-')));
   const chats = createChatManager();
-  const gemini = createGemini({ chats, getConfig: () => ({ gemini: { enabled: true } }), dataDir: dir });
+  // (The headless runs, GeminiChat. The live session, the default, is tests/gemini-acp.test.js.)
+  const gemini = createGemini({ chats, getConfig: () => ({ gemini: { enabled: true, transport: 'stream' } }), dataDir: dir });
   const started = [];
   const open = gemini.open;
   gemini.open = o => { const c = open(o); test.after(() => c.stop()); return c; };
@@ -33,6 +34,7 @@ test('gemini: a reply streams in, and the conversation’s id is kept', async ()
   const { dir, gemini } = setup();
   const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini' });
   assert.equal(chat.provider, 'gemini');
+  assert.equal(chat.constructor.name, 'GeminiChat', 'Setup’s Headless runs');
   assert.equal(chat.state, 'ready', 'ready at once (agy starts with the first message)');
   chat.send('hello');
   await until(chat, e => e.kind === 'result');

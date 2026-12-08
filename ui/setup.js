@@ -51,7 +51,7 @@ function renderSetup(j) {
       ${S.gemini?.enabled ? `<div class="field"><label for="prefGeminiMode">New Gemini chats start in</label>
         <select id="prefGeminiMode" data-pref="geminiMode">
           ${[['full', 'Full access: never asks'], ['accept-edits', 'Edit files: reads anywhere; a command waits for your OK'], ['plan', 'Plan only']].map(([v, l]) => `<option value="${v}" ${geminiDefault() === v ? 'selected' : ''}>${l}</option>`).join('')}
-        </select><small>Until you choose, it’s Full access when Claude’s is Skip all checks. Gemini can’t stop and ask mid-reply, so in Edit files a command it wasn’t allowed comes as a card after its reply.</small></div>` : ''}
+        </select><small>Until you choose, it’s Full access when Claude’s is Skip all checks. ${S.gemini.transport === 'stream' ? 'In headless runs Gemini can’t stop and ask mid-reply, so in Edit files a command it wasn’t allowed comes as a card after its reply.' : 'In Edit files it stops and asks before a command, and carries on once you answer.'}</small></div>` : ''}
       ${S.cursor?.enabled ? `<div class="field"><label for="prefCursorMode">New Cursor chats start in</label>
         <select id="prefCursorMode" data-pref="cursorMode">
           ${[['full', 'Full access: never asks'], ['agent', 'Agent: edits freely, asks before deletes and commands'], ['plan', 'Plan only'], ['ask', 'Ask: read only']].map(([v, l]) => `<option value="${v}" ${cursorDefault() === v ? 'selected' : ''}>${l}</option>`).join('')}
@@ -226,7 +226,13 @@ function geminiHtml() {
     <div class="prefs">
       <label class="toggle"><input type="checkbox" data-gemini="enabled" ${g.enabled ? 'checked' : ''}><span><b>Use Gemini too</b><span>Gemini chats (Google’s Gemini 4 Argon and the rest your Google AI plan offers) next to Claude and Codex, through Google’s Antigravity CLI, signed in with your Google account.</span></span></label>
       ${status}${btns}
-      ${g.enabled ? '<p class="pb-none">A Gemini chat runs in a set mode: <b>Plan only</b>, <b>Edit files</b> (it can change files, not run commands), or <b>Full access</b>. It can’t stop and ask you first from here, the way Claude and Codex do. It takes words, not pictures.</p>' : ''}
+      ${g.enabled ? `<div class="field"><label for="gmTransport">How Gemini runs</label>
+        <select id="gmTransport" data-gm-transport>
+          ${[['acp', 'Live session (asks mid-reply, uses the app’s browser)'], ['stream', 'Headless runs (the older way)']].map(([v, l]) => `<option value="${v}" ${(g.transport || 'acp') === v ? 'selected' : ''}>${l}</option>`).join('')}
+        </select></div>
+      <p class="pb-none">${(g.transport || 'acp') === 'stream'
+        ? 'A Gemini chat runs in a set mode: <b>Plan only</b>, <b>Edit files</b> (it can change files, not run commands), or <b>Full access</b>. In headless runs it can’t stop and ask you first; what it was refused becomes a card after the reply. Pictures go as files it opens.'
+        : 'In <b>Plan only</b> and <b>Edit files</b> a Gemini chat stops and asks before a command (the same Allow / Always / Deny as Claude’s), and the reply carries on once you answer; <b>Full access</b> never asks. It has the app’s own browser, and takes pictures. New and reopened chats run this way.'}</p>` : ''}
     </div>`;
 }
 document.addEventListener('change', wrap(async e => {
@@ -234,6 +240,12 @@ document.addEventListener('change', wrap(async e => {
   toast(t.checked ? 'Turning Gemini on, and checking it…' : 'Gemini is off.', 2500);
   const r = await api('/api/gemini/settings', { enabled: t.checked });
   S.gemini = r.gemini; await reload(); await loadHealth(true);
+}));
+document.addEventListener('change', wrap(async e => {
+  const t = e.target.closest('[data-gm-transport]'); if (!t) return;
+  const r = await api('/api/gemini/settings', { transport: t.value });
+  S.gemini = r.gemini; toast(t.value === 'stream' ? 'New and reopened Gemini chats run headless, the older way.' : 'New and reopened Gemini chats run as a live session.', 3500);
+  await reload();
 }));
 document.addEventListener('click', wrap(async e => {
   const b = e.target.closest('[data-gm]'); if (!b) return;

@@ -407,7 +407,7 @@ function saveDrafts() { clearTimeout(draftsTimer); draftsTimer = setTimeout(() =
 const runner = runnerLib.createRunner({ dataDir: DATA_DIR, log, onChange: cwd => broadcast('run', { cwd }) });
 // Full access for every agent: on in Setup, the sidebar or Ctrl+K (POST /api/full-access).
 const fullOn = () => !!(config().prefs && config().prefs.fullAccess);
-const CHAT_KIND = { CodexChat: 'codex', GeminiChat: 'gemini', CursorChat: 'cursor' };
+const CHAT_KIND = { CodexChat: 'codex', GeminiChat: 'gemini', GeminiAcpChat: 'gemini', CursorChat: 'cursor' };
 // Each assistant's mode for a new chat when nothing else says (what a chat goes back to when full access is turned off).
 function defaultModeOf(provider) {
   const p = config().prefs || {};
@@ -452,7 +452,7 @@ async function applyFullAccess(on) {
 }
 const chats = chatLib.createChatManager({
   envFor: opts => subagents.envFor({ work: !!opts.work }),
-  // The built-in browser's tools (lib/browser.js), given to each Claude and Codex chat as it's made. (Companion's
+  // The built-in browser's tools (lib/browser.js), given to each Claude, Codex, Cursor and live Gemini chat as it's made. (Companion's
   // own chats keep to their few tools; they're known by their folder, before they start.)
   prepare: (chat, restored) => { if (!aide.isHere(chat.cwd)) browser.prepare(chat, restored); },
   // Full access for every agent (lib/fullaccess.js): a chat that would ask first starts in full access, and a tool's
@@ -3317,6 +3317,11 @@ async function handleApi(req, res, url, remote = false) {
         c.gemini.apiModel = model || null;
       }
       if (body.apiModelLabel !== undefined) c.gemini.apiModelLabel = String(body.apiModelLabel || '').trim().slice(0, 100) || null;
+      // How its chats run (lib/gemini.js open): a live session (asks mid-reply, has the app's browser) or headless runs.
+      if (body.transport !== undefined) {
+        if (!['acp', 'stream'].includes(body.transport)) throw fail(400, 'Choose a live session or headless runs.');
+        c.gemini.transport = body.transport;
+      }
       save();
       geminiRows.at = 0;
       const st = c.gemini.enabled ? await gemini.refreshAccount() : gemini.publicState();

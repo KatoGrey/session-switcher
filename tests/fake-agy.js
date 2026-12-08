@@ -1,5 +1,5 @@
 'use strict';
-// A stand-in for Google's `agy` in its streaming mode, for tests: it reads one message per line and
+// A stand-in for Google's `agy` in its streaming mode (and, further down, its live session: `agy acp`), for tests: it reads one message per line and
 // answers the way the real one does (recorded from agy 1.3.5). A message containing "write" makes it
 // write a file; "run" makes it try a command, refused unless it was started with full access.
 const fs = require('fs');
@@ -45,59 +45,150 @@ if (args[0] === 'mcp' && args[1] === 'add') {
   console.log(`Added MCP server "${name}" (${spec.serverUrl ? 'http' : 'stdio'})`);
   process.exit(0);
 }
-// In the pretend computer (tests/fake-world.js) each new chat is its own conversation, kept where the real one keeps it.
-const inWorld = !!process.env.FAKE_AGY_WORLD;
-const conv = (args[args.indexOf('--conversation') + 1] && args.includes('--conversation')) ? args[args.indexOf('--conversation') + 1] : inWorld ? require('crypto').randomUUID() : 'conv-1234-5678';
-const keep = o => {
-  if (!inWorld) return;
-  const dir = path.join(require('os').homedir(), '.gemini', 'antigravity-cli', 'brain', conv, '.system_generated', 'logs');
-  try { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, 'transcript.jsonl'), `${JSON.stringify({ created_at: new Date().toISOString(), ...o })}\n`); } catch { /* it's only a record */ }
-};
-const full = args.includes('--dangerously-skip-permissions');
-const model = args.includes('--model') ? args[args.indexOf('--model') + 1] : 'gemini-4-argon-medium';
-const out = o => process.stdout.write(`${JSON.stringify(o)}\n`);
-let step = 0;
-out({ event: 'init', conversation_id: conv, init: { model, cwd: process.cwd(), tools: ['run_command', 'write_to_file'], permission_mode: full ? 'always-proceed' : 'request-review' } });
-const su = o => out({ event: 'step_update', step_update: { conversation_id: conv, ...o } });
-readline.createInterface({ input: process.stdin }).on('line', line => {
-  const msg = JSON.parse(line);
-  const text = typeof msg.message.content === 'string' ? msg.message.content : msg.message.content.map(c => c.text).join('');
-  su({ step_index: step++, state: 'DONE', step_type: 'user_input' });
-  keep({ type: 'USER_INPUT', content: text });
-  if (/slow/.test(text)) { su({ step_index: step++, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Working on it' }); return; }   // never finishes (for Stop)
-  if (/quota/.test(text)) { out({ event: 'result', result: { conversation_id: conv, status: 'ERROR', error: 'RESOURCE_EXHAUSTED: You have exhausted your capacity on this model. Your quota will reset after 2h30m0s.', num_turns: 1 } }); return; }
-  // "peek outside": a read outside the project. Real agy in Edit files can't ask, refuses it, says so on stderr and ends
-  // the reply with nothing; with full access it reads.
-  if (/peek outside/.test(text)) {
-    const i = step++, p = { AbsolutePath: 'C:\\Users\\someone\\AppData\\Roaming\\notes.txt' };
-    su({ step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: p } });
-    if (!full) {
-      su({ step_index: i, state: 'ERROR', step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: p } });
-      process.stderr.write('jetski: no output produced — a tool required the "read_file" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. read_file(<target>)).\n');
-      out({ event: 'result', result: { conversation_id: conv, status: 'SUCCESS', response: '', num_turns: 1 } });
-      return;
+if (args[0] === 'acp') acp(); else streamJson();
+
+// Its streaming mode (`agy --input-format stream-json --output-format stream-json -p=`): the headless runs.
+function streamJson() {
+  // In the pretend computer (tests/fake-world.js) each new chat is its own conversation, kept where the real one keeps it.
+  const inWorld = !!process.env.FAKE_AGY_WORLD;
+  const conv = (args[args.indexOf('--conversation') + 1] && args.includes('--conversation')) ? args[args.indexOf('--conversation') + 1] : inWorld ? require('crypto').randomUUID() : 'conv-1234-5678';
+  const keep = o => {
+    if (!inWorld) return;
+    const dir = path.join(require('os').homedir(), '.gemini', 'antigravity-cli', 'brain', conv, '.system_generated', 'logs');
+    try { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, 'transcript.jsonl'), `${JSON.stringify({ created_at: new Date().toISOString(), ...o })}\n`); } catch { /* it's only a record */ }
+  };
+  const full = args.includes('--dangerously-skip-permissions');
+  const model = args.includes('--model') ? args[args.indexOf('--model') + 1] : 'gemini-4-argon-medium';
+  const out = o => process.stdout.write(`${JSON.stringify(o)}\n`);
+  let step = 0;
+  out({ event: 'init', conversation_id: conv, init: { model, cwd: process.cwd(), tools: ['run_command', 'write_to_file'], permission_mode: full ? 'always-proceed' : 'request-review' } });
+  const su = o => out({ event: 'step_update', step_update: { conversation_id: conv, ...o } });
+  readline.createInterface({ input: process.stdin }).on('line', line => {
+    const msg = JSON.parse(line);
+    const text = typeof msg.message.content === 'string' ? msg.message.content : msg.message.content.map(c => c.text).join('');
+    su({ step_index: step++, state: 'DONE', step_type: 'user_input' });
+    keep({ type: 'USER_INPUT', content: text });
+    if (/slow/.test(text)) { su({ step_index: step++, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Working on it' }); return; }   // never finishes (for Stop)
+    if (/quota/.test(text)) { out({ event: 'result', result: { conversation_id: conv, status: 'ERROR', error: 'RESOURCE_EXHAUSTED: You have exhausted your capacity on this model. Your quota will reset after 2h30m0s.', num_turns: 1 } }); return; }
+    // "peek outside": a read outside the project. Real agy in Edit files can't ask, refuses it, says so on stderr and ends
+    // the reply with nothing; with full access it reads.
+    if (/peek outside/.test(text)) {
+      const i = step++, p = { AbsolutePath: 'C:\\Users\\someone\\AppData\\Roaming\\notes.txt' };
+      su({ step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: p } });
+      if (!full) {
+        su({ step_index: i, state: 'ERROR', step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: p } });
+        process.stderr.write('jetski: no output produced — a tool required the "read_file" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. read_file(<target>)).\n');
+        out({ event: 'result', result: { conversation_id: conv, status: 'SUCCESS', response: '', num_turns: 1 } });
+        return;
+      }
+      su({ step_index: i, state: 'DONE', step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: p, output: 'notes' } });
     }
-    su({ step_index: i, state: 'DONE', step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: p, output: 'notes' } });
-  }
-  if (/write/.test(text)) {
-    const i = step++;
-    const target = path.join(process.cwd(), 'note.txt');
-    su({ step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'write_to_file', tool_info: { name: 'write_to_file', parameters: { TargetFile: target } } });
-    fs.writeFileSync(target, 'written by argon\n');
-    su({ step_index: i, state: 'DONE', step_type: 'tool', tool_name: 'write_to_file', tool_info: { name: 'write_to_file', parameters: { TargetFile: target } } });
-  }
-  if (/run/.test(text)) {
-    const i = step++;
-    const p = { CommandLine: 'node --version' };
-    su({ step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: p } });
-    if (full) su({ step_index: i, state: 'DONE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: p, output: 'v24.0.0\r\n' } });
-    else {
-      su({ step_index: i, state: 'ERROR', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: p, error: { type: 'TOOL_ERROR', message: 'permission check failed for command "node --version": user denied permission to run command:\nnode --version\nDo not attempt to circumvent this denial.' } } });
-      process.stderr.write('jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied.\n');
+    if (/write/.test(text)) {
+      const i = step++;
+      const target = path.join(process.cwd(), 'note.txt');
+      su({ step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'write_to_file', tool_info: { name: 'write_to_file', parameters: { TargetFile: target } } });
+      fs.writeFileSync(target, 'written by argon\n');
+      su({ step_index: i, state: 'DONE', step_type: 'tool', tool_name: 'write_to_file', tool_info: { name: 'write_to_file', parameters: { TargetFile: target } } });
     }
+    if (/run/.test(text)) {
+      const i = step++;
+      const p = { CommandLine: 'node --version' };
+      su({ step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: p } });
+      if (full) su({ step_index: i, state: 'DONE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: p, output: 'v24.0.0\r\n' } });
+      else {
+        su({ step_index: i, state: 'ERROR', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: p, error: { type: 'TOOL_ERROR', message: 'permission check failed for command "node --version": user denied permission to run command:\nnode --version\nDo not attempt to circumvent this denial.' } } });
+        process.stderr.write('jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied.\n');
+      }
+    }
+    const r = step++;
+    su({ step_index: r, state: 'ACTIVE', step_type: 'agent_response', text_delta: `Echo: ${text}` });
+    su({ step_index: r, state: 'DONE', step_type: 'agent_response', text_delta: '\n', usage: { input_tokens: 100, output_tokens: 7, cache_read_tokens: 20, total_tokens: 107 } });
+    out({ event: 'result', result: { conversation_id: conv, status: 'SUCCESS', response: `Echo: ${text}\n`, num_turns: 1, usage: { input_tokens: 100, output_tokens: 7, cache_read_tokens: 20, total_tokens: 107 } } });
+  });
+}
+
+// `agy acp`: the live session, Agent Client Protocol (JSON-RPC 2.0, one message a line), the way agy 1.5.26
+// answers it. A prompt containing "run" asks permission for a command (v24.0.0 if allowed), "browse" asks for
+// the app’s own browser tool, "write" writes note.txt, "quota" fails out of quota, "crash" ends the process, and
+// "slow" never ends until session/cancel. FAKE_AGY_ACP_LOG, when set, is a file each request it gets is added to (one JSON a line).
+function acp() {
+  const inWorld = !!process.env.FAKE_AGY_WORLD;
+  const send = o => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...o })}\n`);
+  const note = (method, params) => { if (process.env.FAKE_AGY_ACP_LOG) fs.appendFileSync(process.env.FAKE_AGY_ACP_LOG, `${JSON.stringify({ method, params, args })}\n`); };
+  const keep = (conv, o) => {
+    if (!inWorld) return;
+    const dir = path.join(require('os').homedir(), '.gemini', 'antigravity-cli', 'brain', conv, '.system_generated', 'logs');
+    try { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, 'transcript.jsonl'), `${JSON.stringify({ created_at: new Date().toISOString(), ...o })}\n`); } catch { /* it's only a record */ }
+  };
+  const MODELS = { availableModels: [{ modelId: 'gemini-4-argon-medium', name: 'Gemini 4 Argon (Medium)' }, { modelId: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' }], currentModelId: 'gemini-4-argon-medium' };
+  const modes = id => ({ currentModeId: id, availableModes: [{ id: 'default' }, { id: 'accept-edits' }, { id: 'auto' }, { id: 'plan' }] });
+  const sessions = new Map();   // id -> { mode, model }
+  const asked = new Map();      // our request id -> resolve
+  let nextAsk = 0, slow = null, calls = 0;
+  const update = (sessionId, u) => send({ method: 'session/update', params: { sessionId, update: u } });
+  const ask = (sessionId, toolCall) => new Promise(resolve => {
+    const id = `perm-${++nextAsk}`;
+    asked.set(id, resolve);
+    send({ id, method: 'session/request_permission', params: { sessionId, toolCall, options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }] } });
+  });
+  async function prompt(id, { sessionId, prompt: blocks }) {
+    const text = (blocks || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    const pics = (blocks || []).filter(b => b.type === 'image' && b.data && b.mimeType).length;
+    keep(sessionId, { type: 'USER_INPUT', content: text });
+    if (/quota/.test(text)) return send({ id, error: { code: -32603, message: 'RESOURCE_EXHAUSTED: You have exhausted your capacity on this model. Your quota will reset after 2h30m0s.' } });
+    if (/crash/.test(text)) { update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Starting' } }); process.stderr.write('panic: something broke\n'); setTimeout(() => process.exit(3), 50); return undefined; }
+    if (/slow/.test(text)) { update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Working on it' } }); slow = () => send({ id, result: { stopReason: 'cancelled' } }); return undefined; }
+    update(sessionId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Thinking it over' } });
+    if (/write/.test(text)) {
+      const toolCallId = `call-${++calls}`, a = { TargetFile: path.join(process.cwd(), 'note.txt'), CodeContent: 'written by argon\n' };
+      update(sessionId, { sessionUpdate: 'tool_call', toolCallId, name: 'write_to_file', args: a, rawInput: a, status: 'in_progress', kind: 'edit', title: 'note.txt' });
+      fs.writeFileSync(a.TargetFile, a.CodeContent);
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: 'Created file note.txt.', content: [{ type: 'content', content: { type: 'text', text: 'Created file note.txt.' } }] });
+    }
+    const asking = async (name, a, kind, title, output) => {
+      const toolCallId = `call-${++calls}`, call = { toolCallId, name, args: a, rawInput: a, status: 'in_progress', kind, title };
+      update(sessionId, { sessionUpdate: 'tool_call', ...call });
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'pending' });
+      const answer = await ask(sessionId, call);
+      const ok = answer && answer.outcome && answer.outcome.outcome === 'selected' && answer.outcome.optionId === 'allow';
+      if (ok) update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: { output, exit_code: 0 }, content: [{ type: 'content', content: { type: 'text', text: output } }] });
+      else update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'failed', rawOutput: 'The user denied permission to run this step.', content: [{ type: 'content', content: { type: 'text', text: 'The user denied permission to run this step.' } }] });
+      return ok;
+    };
+    if (/run/.test(text)) await asking('run_command', { CommandLine: 'node --version' }, 'execute', 'node --version', 'v24.0.0\r\n');
+    if (/browse/.test(text)) await asking('call_mcp_tool', { ServerName: 'app-browser', ToolName: 'tabs', Arguments: {} }, 'other', 'app-browser: tabs', '[]');
+    update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `Echo: ${text}` } });
+    update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: pics ? ` [${pics} picture${pics === 1 ? '' : 's'}]\n` : '\n' } });
+    keep(sessionId, { type: 'PLANNER_RESPONSE', content: `Echo: ${text}` });
+    // The same reply's count as the headless runs' (100 in, 20 of them from its cache, 7 out), the way ACP says it:
+    // inputTokens leaves the cache reads out, and totalTokens counts them.
+    update(sessionId, { sessionUpdate: 'usage_update', used: 107, size: 1000000 });
+    return send({ id, result: { stopReason: 'end_turn', usage: { inputTokens: 80, outputTokens: 7, cachedReadTokens: 20, cachedWriteTokens: 0, thoughtTokens: 3, totalTokens: 107 } } });
   }
-  const r = step++;
-  su({ step_index: r, state: 'ACTIVE', step_type: 'agent_response', text_delta: `Echo: ${text}` });
-  su({ step_index: r, state: 'DONE', step_type: 'agent_response', text_delta: '\n', usage: { input_tokens: 100, output_tokens: 7, cache_read_tokens: 20, total_tokens: 107 } });
-  out({ event: 'result', result: { conversation_id: conv, status: 'SUCCESS', response: `Echo: ${text}\n`, num_turns: 1, usage: { input_tokens: 100, output_tokens: 7, cache_read_tokens: 20, total_tokens: 107 } } });
-});
+  readline.createInterface({ input: process.stdin }).on('line', line => {
+    let msg; try { msg = JSON.parse(line); } catch { return; }
+    if (!msg.method) { const r = asked.get(msg.id); if (r) { asked.delete(msg.id); r(msg.result); } return; }
+    note(msg.method, msg.params);
+    const { id, method, params = {} } = msg;
+    switch (method) {
+      case 'initialize': return send({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: true, audio: false, embeddedContext: true }, mcpCapabilities: { http: true } }, authMethods: [{ id: 'oauth-personal', name: 'Log in with Google' }] } });
+      case 'session/new': {
+        const sid = inWorld ? require('crypto').randomUUID() : 'conv-1234-5678';
+        sessions.set(sid, { mode: 'default', model: MODELS.currentModelId });
+        return send({ id, result: { sessionId: sid, models: MODELS, modes: modes('default') } });
+      }
+      case 'session/load': {
+        sessions.set(params.sessionId, { mode: 'default', model: MODELS.currentModelId });
+        // It replays the conversation first (the chat already shows it).
+        update(params.sessionId, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Old question' } });
+        update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Old reply' } });
+        return send({ id, result: { models: MODELS, modes: modes('default') } });
+      }
+      case 'session/set_mode': { const s = sessions.get(params.sessionId); if (s) s.mode = params.modeId; update(params.sessionId, { sessionUpdate: 'current_mode_update', currentModeId: params.modeId }); return send({ id, result: {} }); }
+      case 'session/set_model': { const s = sessions.get(params.sessionId); if (s) s.model = params.modelId; return send({ id, result: {} }); }
+      case 'session/prompt': return prompt(id, params).catch(err => send({ id, error: { code: -32603, message: err.message } }));
+      case 'session/cancel': { const s = slow; slow = null; if (s) s(); return undefined; }
+      default: return id !== undefined ? send({ id, error: { code: -32601, message: `Method not found: ${method}` } }) : undefined;
+    }
+  });
+}
