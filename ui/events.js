@@ -347,6 +347,7 @@ function connectLive() {
   es.addEventListener('restart', e => { try { S.restart = JSON.parse(e.data) || {}; } catch { return; } if (S.restart.restarting) restarting(S.pid); else { renderRestartBar(); if (S.restart.error) toast(S.restart.error, 9000); } });
   es.addEventListener('update', e => { try { S.update = !!JSON.parse(e.data).ready; } catch { return; } renderBar(); });
   es.addEventListener('aide', wrap(async () => { await loadAide(); aideRefresh(); }));
+  es.addEventListener('voice', e => { try { voiceSseEvent(JSON.parse(e.data)); } catch { /* invalid event */ } });
   // Your home PC (ui/homepc.js): paired, forgotten, or the window moved between the PC and this laptop.
   es.addEventListener('homepc', () => { if (typeof homeBanner === 'function') homeBanner(); });
   es.addEventListener('mcp', e => { try { mcpFlowsChanged(JSON.parse(e.data).flows); } catch { /* invalid event */ } });
@@ -750,6 +751,7 @@ wrap(async () => {
   await Promise.all([firstLoad(), loadPrompts()]); speedNote('hub', performance.now()); connectLive(); watchActivity(); checkAway(); loadWhatsNew(); if (!window.REMOTE) loadSelfCheckCard();
   if (S.firstRun && !window.REMOTE && !store('getting-started') && !SOLO) setTimeout(() => openSetup(), 600); loadHealth(false).catch(() => {}); loadTasks().catch(() => {}); loadRaces().catch(() => {});
   await aideBoot();
+  voiceBoot().catch(() => {});
   // A popped-out window opens straight into its chat.
   if (PAGE_ARGS.get('chat')) await ChatUI.open({ sessionId: PAGE_ARGS.get('chat') });
   else if (PAGE_ARGS.get('key')) await ChatUI.openKey(PAGE_ARGS.get('key')).catch(() => {});   // from a notification

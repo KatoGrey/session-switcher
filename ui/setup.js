@@ -16,7 +16,7 @@ function renderSetup(j) {
   const p = j.prefs, R = window.REMOTE;
   const t = (k, label, text, local) => `<label class="toggle"><input type="checkbox" ${local ? `data-local="${k}"` : `data-pref="${k}"`} ${(local ? Local[k] : p[k]) ? 'checked' : ''}><span><b>${label}</b><span>${text}</span></span></label>`;
   $('setupBody').innerHTML = `
-    <nav class="setup-toc" aria-label="Sections"><a href="#st-health">Health</a><a href="#st-places">${S.platform === 'win32' ? 'This PC and connections' : 'Connections'}</a><a href="#st-alerts">Alerts</a><a href="#st-prefs">Preferences</a>${R ? '' : '<a href="#st-companion">Companion</a>'}<a href="#st-codex">Codex</a>${R ? '' : '<a href="#st-gemini">Gemini</a><a href="#st-cursor">Cursor</a><a href="#st-home">Home PC</a>'}<a href="#st-phone">Phone</a>${window.desktop ? '<a href="#st-desktop">Desktop app</a>' : ''}${R ? '' : '<a href="#st-pccheck">PC check-up</a><a href="#st-problems">Problems</a>'}<a href="#st-app">App</a></nav>
+    <nav class="setup-toc" aria-label="Sections"><a href="#st-health">Health</a><a href="#st-places">${S.platform === 'win32' ? 'This PC and connections' : 'Connections'}</a><a href="#st-alerts">Alerts</a><a href="#st-prefs">Preferences</a>${R ? '' : '<a href="#st-voice">Voice</a><a href="#st-companion">Companion</a>'}<a href="#st-codex">Codex</a>${R ? '' : '<a href="#st-gemini">Gemini</a><a href="#st-cursor">Cursor</a><a href="#st-home">Home PC</a>'}<a href="#st-phone">Phone</a>${window.desktop ? '<a href="#st-desktop">Desktop app</a>' : ''}${R ? '' : '<a href="#st-pccheck">PC check-up</a><a href="#st-problems">Problems</a>'}<a href="#st-app">App</a></nav>
     ${R ? `<p class="ph-note st-pc-only">Some setup can only be done on the PC itself: ${S.platform === 'win32' ? 'Gemini, Your home PC, Companion, Problems and speed, and most of This PC’s fixes' : 'Gemini, Your home PC, Companion, and Problems and speed'}. Open Setup there for those.</p>` : ''}
     ${startHtml(j)}
     <ul class="checks" id="st-health">${j.checks.map(c => `<li class="check ${c.state}"><span class="st" aria-label="${c.state}"></span><span><b>${esc(c.label)}</b><span class="dt">${esc(c.detail)}</span></span>
@@ -98,6 +98,7 @@ function renderSetup(j) {
     ${window.REMOTE ? `<p class="d-h" id="st-phone">This phone</p><div class="prefs"><p class="ph-note">You’re using Session Switcher on your PC from this phone.</p><div id="pushBox"></div>
       ${window.Android ? '<button class="btn" data-fix="phone-disconnect">Disconnect this phone</button>' : ''}</div>` : `<p class="d-h" id="st-phone">Phone access</p><div class="prefs" id="phoneBox"><p class="loading">Checking…</p></div>`}
     ${window.REMOTE ? '' : aideSetupHtml()}
+    ${window.REMOTE ? '' : voiceSetupHtml()}
     ${window.desktop ? '<p class="d-h" id="st-desktop">Desktop app</p><div class="prefs" id="deskBox"><p class="loading">Checking…</p></div>' : ''}
     ${window.REMOTE ? '' : '<p class="d-h" id="st-lite">Switcher Lite</p><div class="prefs"><div class="field"><label>A lighter Session Switcher</label><div class="row2"><span class="rd-hint">Buckets, stages and plans for your chats, made for a phone or a small window. It shares your chats and accounts with this app.</span><button class="btn" data-fix="lite">Open Switcher Lite</button></div></div></div>'}
     ${window.REMOTE ? '' : '<p class="d-h" id="st-pccheck">PC check-up</p><div class="prefs"><div class="field"><label>What’s running and taking space</label><div class="row2"><span class="rd-hint">Programs using the most memory or CPU, any that have stopped responding, and space you can free, with Claude’s word on each. Tick what to close or clear: nothing happens until you confirm.</span><button class="btn" data-fix="pccheck">Check my PC…</button></div></div></div>'}
@@ -125,6 +126,7 @@ const SETUP_GROUPS = [
   ['assistants', 'Assistants', ['st-codex', 'st-gemini', 'st-cursor', 'st-helpers']],
   ['connections', 'Connections', ['st-places']],
   ['devices', 'Devices', ['st-phone', 'st-home', 'st-desktop', 'st-lite']],
+  ['voice', 'Voice', ['st-voice']],
   ['companion', 'Companion', ['st-companion']],
   ['about', 'About', ['st-app']],
 ];
@@ -525,7 +527,7 @@ async function openSetup(tab = 'health') {
   if (!$('setup').open) $('setup').showModal();
   if (tab === 'look') return renderLook();
   $('setupBody').innerHTML = '<p class="loading">Checking Claude Code, your accounts and shared data…</p>';
-  try { await loadHealth(true); loadPlaces(); loadPhone(); loadHomeBox(); renderPushBox(); loadProblems(); loadDeskBox(); loadAideBox(); loadToolVersions(); } catch (err) {
+  try { await loadHealth(true); loadPlaces(); loadPhone(); loadHomeBox(); renderPushBox(); loadProblems(); loadDeskBox(); loadAideBox(); loadVoiceBox(); loadToolVersions(); } catch (err) {
     // A slip in the page itself shouldn't show as programmer's text.
     const msg = err instanceof TypeError || err instanceof ReferenceError ? 'Setup couldn’t finish loading. Close it and open it again; if it keeps happening, restart Session Switcher.' : err.message;
     $('setupBody').innerHTML = `<p class="loading">${esc(msg)}</p>`;

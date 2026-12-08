@@ -65,6 +65,7 @@ const subagentsLib = require('./lib/subagents');
 const skillSourcesLib = require('./lib/skill-sources');
 const browserLib = require('./lib/browser');
 const playtestLib = require('./lib/playtest');
+const voiceLib = require('./lib/voice');
 const { ownText } = require('./lib/shared');
 
 const APP_VERSION = '6.20.0';
@@ -190,6 +191,7 @@ const chatPrefs = prefsLib.createChatPrefs({ dataDir: DATA_DIR, log });
 const openclaw = openclawLib.createOpenClaw({ log, run: sys.runCapture, found: async () => (await sys.whereIs('openclaw')).length > 0, dataDir: DATA_DIR });
 openclaw.onSessionsChanged(() => { forgetMerged(); broadcast('sessions'); });
 const organize = organizeLib.createOrganize({ dataDir: DATA_DIR, log });
+const voice = voiceLib.createVoice({ dataDir: DATA_DIR, runAsNode: RUN_AS_NODE, log, onEvent: ev => broadcast('voice', ev) });
 
 // ---------- live updates ----------
 
@@ -283,6 +285,7 @@ function stopForQuit() {
   stoppedRuns = Promise.all(going.map(p => Promise.resolve(p).catch(() => {}))); try { agentIndex.stop(); } catch { /* not started yet */ } try { mcpAuth.stopAll(); } catch { /* not started yet */ }
   try { require('./lib/lite-signin').stopAll(); } catch { /* none under way */ }
   try { prs.cancelSignIn(); } catch { /* not started yet */ }
+  try { going.push(voice.stop()); } catch { /* not started yet */ }
   // Quitting (not handing over): whatever the keeper holds ends too.
   if (!handingOver && keeper && keeper.usable()) keeper.killAll();
   // On a Mac or Linux, every group being stopped (a Gemini reply's commands, a routine's, a chat's) is seen
@@ -2258,6 +2261,65 @@ function readBody(req, max = 65536) {
   });
 }
 
+function readBinary(req, max = 12 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0, over = false;
+    req.on('data', c => {
+      total += c.length;
+      if (over) { if (total > max + 4 * 1024 * 1024) req.destroy(); return; }
+      if (total > max) { over = true; chunks.length = 0; reject(fail(413, 'Audio recording is too large.')); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => { if (!over) resolve(Buffer.concat(chunks)); });
+    req.on('error', reject);
+  });
+}
+
+async function voiceApi(req, res, url, remote) {
+  const route = `${req.method} ${url.pathname}`;
+  if (route === 'GET /api/voice/status') return send(res, 200, voice.status());
+  if (route === 'POST /api/voice/transcribe') {
+    const buf = await readBinary(req, 12 * 1024 * 1024);
+    const rate = Number(url.searchParams.get('rate')) || 16000;
+    return send(res, 200, await voice.transcribe(buf, { sampleRate: rate }));
+  }
+  if (route === 'POST /api/voice/chunk') {
+    const buf = await readBinary(req, 512 * 1024);
+    const rate = Number(url.searchParams.get('rate')) || 16000;
+    const mode = url.searchParams.get('mode') === 'wake' ? 'wake' : 'vad';
+    return send(res, 200, await voice.streamChunk(buf, { sampleRate: rate, mode }));
+  }
+  if (route === 'POST /api/voice/reset') return send(res, 200, await voice.resetStream());
+  if (route === 'POST /api/voice/speak') {
+    const b = await readBody(req);
+    const out = await voice.speak(b.text, { voice: b.voice, speed: b.speed });
+    res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': String(out.wav.length), 'Cache-Control': 'no-store', 'X-Voice-Ms': String(out.ms || 0) });
+    return res.end(out.wav);
+  }
+  if (remote) throw fail(403, 'Voice settings and downloads can only be changed at the PC.');
+  if (route === 'POST /api/voice/config') {
+    const b = await readBody(req);
+    voice.setConfig(b);
+    return send(res, 200, voice.status());
+  }
+  if (route === 'POST /api/voice/download') {
+    const b = await readBody(req);
+    const ids = Array.isArray(b.ids) ? b.ids : ['runtime', 'stt', 'vad'];
+    if (voice.status().download.active) throw fail(409, 'A voice download is already in progress.');
+    voice.downloadModels(ids).catch(err => { if (!err.cancelled) log(`Voice download failed: ${err.message}`); });
+    return send(res, 202, { started: true, ...voice.status() });
+  }
+  if (route === 'POST /api/voice/download/cancel') return send(res, 200, { cancelled: voice.cancelDownload(), ...voice.status() });
+  if (route === 'POST /api/voice/delete') {
+    const b = await readBody(req);
+    const ids = Array.isArray(b.ids) ? b.ids : [];
+    return send(res, 200, await voice.deleteModels(ids));
+  }
+  if (route === 'POST /api/voice/unload') return send(res, 200, await voice.unload());
+  throw fail(404, 'Not found.');
+}
+
 const mainAccount = () => config().accounts.find(a => a.isDefault);
 
 // Confirms with Claude Code who the account is signed in as, then applies its lock.
@@ -2878,6 +2940,7 @@ async function handleApi(req, res, url, remote = false) {
     if (out === undefined) throw fail(404, 'Not found.');
     return send(res, 200, out);
   }
+  if (url.pathname.startsWith('/api/voice/')) return voiceApi(req, res, url, remote);
   if (req.method !== 'POST') throw fail(404, 'Not found.');
   const body = await readBody(req, url.pathname === '/api/chat/send' ? 40 * 1024 * 1024 : url.pathname === '/api/themes/save' ? 6 * 1024 * 1024 : ['/api/rules', '/api/prompts'].includes(url.pathname) ? 2 * 1024 * 1024 : 65536);
 
