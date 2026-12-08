@@ -471,6 +471,7 @@ function cancelCloseAnim() {
   if (C.closeAnim) { try { C.closeAnim.cancel(); } catch { /* gone */ } C.closeAnim = null; }
   clearTimeout(C.closeTimer); C.closeTimer = 0;
   chat.classList.remove('closing');
+  document.body.classList.remove('chat-closing');
   chat.style.pointerEvents = '';
 }
 function growFrom(chat) {
@@ -1054,6 +1055,8 @@ function closeChatView(silent) {
   C.key = null; C.watch = null;
   if (animateOut) {
     chat.classList.add('closing');
+    // (The page is free at once, but the chat keeps its layout while it fades: full screen on a phone, focus mode.)
+    document.body.classList.add('chat-closing');
     chat.style.pointerEvents = 'none';
     const finish = () => {
       if (C.gen !== gen || !chat.classList.contains('closing')) return;

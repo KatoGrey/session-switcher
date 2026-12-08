@@ -2110,9 +2110,9 @@ dialog:focus-visible,dialog:focus{outline:none}
 
 /* Phones: the chat uses the whole screen (the app's top bar steps aside) */
 @media (max-width:760px){
-  body.chat-open .bar{display:none}
-  body.chat-open .chat{top:0}
-  body.chat-open .chat .rail,body.chat-open .chat .ledger{top:0}
+  body:is(.chat-open,.chat-closing) .bar{display:none}
+  body:is(.chat-open,.chat-closing) .chat{top:0}
+  body:is(.chat-open,.chat-closing) .chat .rail,body:is(.chat-open,.chat-closing) .chat .ledger{top:0}
 }
 
 /* Setup: a quick way around the Options tab; Quit looks like what it is */
@@ -2138,9 +2138,11 @@ dialog:focus-visible,dialog:focus{outline:none}
 @media (prefers-reduced-motion:reduce){.c-escarm{animation:none}}
 .nav-back{display:none}
 @media (max-width:980px){
-  .nav-back{opacity:0;transition-property:opacity,display;transition-duration:.18s;transition-timing-function:cubic-bezier(.16,1,.3,1);transition-behavior:allow-discrete}
-  body.nav-open .nav-back{display:block;opacity:1}
-  @starting-style{body.nav-open .nav-back{opacity:0}}
+  /* (While it fades out it takes no taps; and it fades only when motion is on.) */
+  .nav-back{opacity:0;pointer-events:none}
+  body.motion .nav-back{transition-property:opacity,display;transition-duration:.18s;transition-timing-function:cubic-bezier(.16,1,.3,1);transition-behavior:allow-discrete}
+  body.nav-open .nav-back{display:block;opacity:1;pointer-events:auto}
+  @starting-style{body.motion.nav-open .nav-back{opacity:0}}
 }
 dialog.confirm-dlg{width:min(480px,calc(calc(100vw / var(--look-ui, 1)) - 32px))}
 .confirm-dlg h3{font-size:22px;margin-bottom:8px}

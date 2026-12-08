@@ -1062,6 +1062,36 @@ module.exports = [
       })()`);
       t.check('closing a chat over the hub redraws the jump bar, the Companion section and (new design) the launch box',
         hubBack.view === 'hub' && hubBack.calls.includes('jump') && hubBack.calls.includes('aide') && (!hubBack.v6 || hubBack.calls.includes('launch')), hubBack);
+
+      // 8. On a phone: the chat keeps its full-screen layout while it fades out, and the closed drawer's backdrop
+      //    doesn't catch taps (and doesn't fade when motion is off).
+      const p = await t.open({ width: 700, height: 900 });
+      await sleep(700);
+      const phone = await p.eval(`return (async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+        await wait(450);
+        const openTop = getComputedStyle($c('chat')).top;
+        ChatUI.close();
+        await wait(60);
+        const fading = { closing: $c('chat').classList.contains('closing'), top: getComputedStyle($c('chat')).top, bar: getComputedStyle(document.querySelector('.bar')).display };
+        await wait(450);
+        const done = { hidden: $c('chat').hidden, bar: getComputedStyle(document.querySelector('.bar')).display };
+        const nb = $('navBack');
+        const closedPe = getComputedStyle(nb).pointerEvents;
+        setNavOpen(true); await wait(250);
+        const openPe = getComputedStyle(nb).pointerEvents;
+        setNavOpen(false); await wait(250);
+        Local.motion = false; applyMotion();
+        const stillDur = getComputedStyle(nb).transitionDuration;
+        Local.motion = true; applyMotion();
+        const movingDur = getComputedStyle(nb).transitionDuration;
+        return { openTop, fading, done, closedPe, openPe, stillDur, movingDur };
+      })()`);
+      t.check('on a phone the chat keeps its full-screen layout while it fades out',
+        phone.fading.closing && phone.fading.top === phone.openTop && phone.fading.bar === 'none' && phone.done.hidden && phone.done.bar !== 'none', phone);
+      t.check('on a phone the closed drawer backdrop takes no taps, and only fades when motion is on',
+        phone.closedPe === 'none' && phone.openPe !== 'none' && /^0s(, 0s)*$/.test(phone.stillDur) && !/^0s(, 0s)*$/.test(phone.movingDur), phone);
     },
   },
 ];
