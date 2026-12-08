@@ -306,3 +306,24 @@ test('gemini acp: a picture goes with the message, as an image block', async () 
   assert.equal(you.images.length, 1);
   await chat.stop();
 });
+
+test('gemini acp: a message waits for mode and model changes still on their way; two quick model picks both go out', async () => {
+  const { dir, gemini } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, mode: 'accept-edits' });
+  // A session that answers each change slowly, recording what was asked, in order.
+  const order = [];
+  const slow = { closed: false, request: (method, params) => { order.push(method === 'session/set_model' ? `model:${params.modelId}` : method === 'session/set_mode' ? `mode:${params.modeId}` : method); return new Promise(r => setTimeout(() => r(method === 'session/prompt' ? { stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } : {}), method === 'session/prompt' ? 10 : 80)); } };
+  Object.assign(chat, { rpc: slow, sessionReady: true, sessionId: 'conv-x', acpModeNow: 'accept-edits', acpModelNow: 'gemini-a' });
+  chat.connect = async () => slow;
+  await chat.setModel('gemini-b');
+  // (The second pick while the first is still on its way: the case where it used to be lost.)
+  for (let i = 0; i < 50 && !order.includes('model:gemini-b'); i++) await new Promise(r => setTimeout(r, 5));
+  await chat.setModel('gemini-c');
+  await chat.setMode('plan');
+  chat.send('hello');
+  await until(chat, e => e.kind === 'result', 5000);
+  assert.equal(order[order.length - 1], 'session/prompt', 'the message went last: ' + order.join(', '));
+  assert.ok(order.includes('mode:plan') && order.indexOf('mode:plan') < order.indexOf('session/prompt'), 'Plan reached the session first: ' + order.join(', '));
+  assert.ok(order.includes('model:gemini-b') && order.includes('model:gemini-c'), 'both model picks went out: ' + order.join(', '));
+  assert.equal(chat.acpModelNow, 'gemini-c');
+});
