@@ -385,6 +385,15 @@ Codex works with more than one ChatGPT account, and with Ollama:
 - Each account has its own usage dial, in a Codex shade of its own.
 - The Ollama account's settings are a copy of `~/.codex/ollama-launch.config.toml` (what `ollama launch codex` writes), in `~/.codex-ollama/config.toml`. Edit that copy to change its default model, or delete it and Session Switcher makes a fresh copy the next time it starts Codex for Ollama.
 
+## Full access for every agent
+
+One switch gives Claude, Codex, Gemini and Cursor full access together, so none of them stops to ask: the **Full access** switch at the foot of the sidebar (in the top bar in the classic look), **Setup → Full access for every agent**, or Ctrl+K: "full access".
+
+- **On:** every open chat that asks first switches to its assistant's own full access straight away (Skip all checks, Full access), and any approvals already waiting are allowed. New chats, partners, queued tasks, routines and subagents start that way. A request for approval that still comes (an MCP tool, say) is allowed as it shows.
+- **Off:** the chats it switched go back to the mode they had. New chats follow each assistant's default again. A mode you pick by hand in a chat while it's on stays.
+- **What it leaves alone:** chats in **Plan**, **Read only** or **Ask**, Companion's chats, and reading-only subagents. Their mode is about what they're for, not about asking. A question a chat asks you, or a plan for you to approve, still waits for you.
+- The first time you turn it on, it says once what that means: every agent can read, change and delete files anywhere on your computer and run any command without asking.
+
 ## Gemini (Google)
 
 Gemini chats, including **Gemini 4 Argon**, sit next to Claude and Codex, on your Google AI plan (Pro or Ultra; Argon in Antigravity needs Ultra for now). They run through Google's **Antigravity CLI** (`agy`), signed in with your Google account; Session Switcher never sees your password.
@@ -397,7 +406,8 @@ Gemini's chats have their own group in the side list, in violet, and open with t
 
 What's different from Claude and Codex, because of what the Antigravity CLI allows another app to do:
 
-- **Modes:** **Plan only** changes nothing; **Edit files** lets it change files, and a command it wants to run becomes an approval card once its reply ends (Gemini can't pause mid-reply to ask): **Allow** runs it (Gemini is told it may, and carries on), **Always** switches the chat to Full access; **Full access** runs commands without asking.
+- **Modes:** **Plan only** changes nothing; **Edit files** lets it change files. In both it may read any file and web page (Antigravity's own default does too), so another agent's files, AppData and `~/.gemini` are all readable. A command it wants to run, or anything else Antigravity refuses, becomes an approval card once its reply ends (Gemini can't pause mid-reply to ask): **Allow** lets it (Gemini is told it may, and carries on), **Always** switches the chat to Full access; **Full access** runs commands without asking.
+- **Where new Gemini chats start:** Setup → **New Gemini chats start in**. Until you choose, it's Full access when new Claude chats start in Skip all checks, and Edit files otherwise.
 - **Pictures:** one you attach or paste is saved to a temp folder and Gemini reads it from there (it's told where), so it can describe, compare or work from it.
 - **Stop** ends the reply; your next message carries on with the same conversation.
 - **In the crew:** Gemini can join a Claude or Codex chat (or have them join its own), race or split the work with either, take queued tasks, and run routines. The Commander reads and nudges Gemini chats, and side chats, sub-sessions and renaming work for them too. See [Claude, Codex and Gemini in one chat](#claude-codex-and-gemini-in-one-chat).
