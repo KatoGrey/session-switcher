@@ -670,6 +670,22 @@ const VoiceUI = (() => {
       });
     }
     maybeResumeWake();
+    // Auto-reconnect wake loop if mic/headset changes, and auto-pause/resume across Quiet Hours boundaries.
+    if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+      navigator.mediaDevices.addEventListener('devicechange', () => {
+        if (typeof loadVoiceDevices === 'function') loadVoiceDevices().catch(() => {});
+        if (st.wakeRunning) {
+          stopWakeLoop().then(() => setTimeout(maybeResumeWake, 400)).catch(() => {});
+        }
+      });
+    }
+    setInterval(() => {
+      if (!cfg().enabled || !cfg().wakeEnabled || !canWake()) return;
+      const quiet = typeof inQuietHours === 'function' && inQuietHours();
+      if (quiet && st.wakeRunning) stopWakeLoop().catch(() => {});
+      else if (!quiet && !st.wakeRunning && st.mode === 'idle' && !cfg().muteWake && !st.wakeMute) maybeResumeWake();
+      syncMicButtons();
+    }, 60000);
   }
 
   // Click handlers for chat mic, home mic, and wake pill.
