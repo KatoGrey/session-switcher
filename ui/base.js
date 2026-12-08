@@ -237,11 +237,16 @@ function ago(t) {
   const h = Math.round(m / 60); if (h < 24) return `${h} hr ago`;
   const d = Math.round(h / 24); if (d === 1) return 'Yesterday';
   if (d < 7) return `${d} days ago`;
-  return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return fmtDate(DATE_FMT.day, t);
 }
 const agoL = t => { const v = ago(t); return /^[A-Z][a-z]{2} \d/.test(v) ? v : v.toLowerCase(); };
-const stamp = t => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const clock = t => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+// The formats, made once: toLocale…String with options builds a new formatter on every call (about 60 µs each), and the
+// clocks and "2 min ago"s are redrawn every second. (The same text as before.)
+const DATE_FMT = { day: new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }), stamp: new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), clock: new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }), weekday: new Intl.DateTimeFormat(undefined, { weekday: 'short' }) };
+// (A date that isn't one reads as before, "Invalid Date", rather than throwing as a formatter does.)
+const fmtDate = (f, t) => { const d = new Date(t); return isNaN(d) ? String(d) : f.format(d); };
+const stamp = t => fmtDate(DATE_FMT.stamp, t);
+const clock = t => fmtDate(DATE_FMT.clock, t);
 function dur(ms, withSeconds) {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s}s`;
@@ -259,8 +264,8 @@ function when(iso) {
   const t = d.getTime();
   if (t >= midnight && t < midnight + day) return clock(t);
   if (t >= midnight + day && t < midnight + 2 * day) return `tomorrow ${clock(t)}`;
-  if (t > now.getTime() && t < midnight + 7 * day) return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${clock(t)}`;
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (t > now.getTime() && t < midnight + 7 * day) return `${fmtDate(DATE_FMT.weekday, d)} ${clock(t)}`;
+  return fmtDate(DATE_FMT.day, d);
 }
 const current = () => S.accounts.find(a => a.id === S.acct) || S.accounts[0];
 const ringOf = a => RINGS[Math.max(0, S.accounts.indexOf(a)) % RINGS.length];
@@ -739,32 +744,42 @@ function patch(container, items, keyFn, htmlFn, emptyHtml = '') {
 // now, even into another of the lists; what's new fades in; what's gone fades out where it stood. With
 // less motion asked for, the change just happens.
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
+const FLIPS = new Set();   // the glides still running
 function flip(lists, mutate) {
   lists = lists.filter(Boolean);
   if (typeof motionOk !== 'function' || !motionOk() || document.hidden) return mutate();
   const was = new Map();
   for (const l of lists) for (const el of l.children) if (el.dataset && el.dataset.k) was.set(el.dataset.k, { el, r: el.getBoundingClientRect(), list: l });
   mutate();
-  const now = new Set();
+  // One still gliding from an earlier change starts this one from where it appears to be now. The glides are
+  // kept track of here: asking each element for its animations made the browser restyle the page once per element.
+  for (const a of FLIPS) { const t = a.effect && a.effect.target; if (!t || !t.isConnected || lists.some(l => l.contains(t))) { a.cancel(); FLIPS.delete(a); } }
+  // Everything is measured first, then everything starts moving (measuring between starts laid the page out again each time).
+  const now = new Set(), moves = [], ghosts = [], boxes = new Map();
   for (const l of lists) {
     for (const el of l.children) {
       if (!el.dataset || !el.dataset.k || el.classList.contains('flip-ghost')) continue;
       now.add(el.dataset.k);
-      // One still gliding from an earlier change starts this one from where it appears to be now.
-      for (const a of el.getAnimations()) if (a.id === 'flip') a.cancel();
-      const w = was.get(el.dataset.k), r = el.getBoundingClientRect();
-      if (!w) { el.animate([{ opacity: 0, transform: 'translateY(-6px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE, id: 'flip' }); continue; }
-      const dx = w.r.left - r.left, dy = w.r.top - r.top;
-      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 280, easing: EASE, id: 'flip' });
+      moves.push([el, was.get(el.dataset.k), el.getBoundingClientRect()]);
     }
   }
   for (const [k, w] of was) {
     if (now.has(k) || !w.r.height || !w.list.isConnected) continue;
+    if (!boxes.has(w.list)) boxes.set(w.list, { box: w.list.getBoundingClientRect(), x: w.list.scrollLeft, y: w.list.scrollTop, still: getComputedStyle(w.list).position === 'static' });
+    ghosts.push(w);
+  }
+  const glide = (el, frames, duration) => { const a = el.animate(frames, { duration, easing: EASE, id: 'flip' }); FLIPS.add(a); const done = () => FLIPS.delete(a); a.finished.then(done, done); };
+  for (const [el, w, r] of moves) {
+    if (!w) { glide(el, [{ opacity: 0, transform: 'translateY(-6px) scale(.97)' }, { opacity: 1, transform: 'none' }], 240); continue; }
+    const dx = w.r.left - r.left, dy = w.r.top - r.top;
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) glide(el, [{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], 280);
+  }
+  for (const w of ghosts) {
     // A stand-in where it was, fading out (the real one is gone already).
-    const g = w.el.cloneNode(true), box = w.list.getBoundingClientRect();
-    if (getComputedStyle(w.list).position === 'static') w.list.style.position = 'relative';
+    const g = w.el.cloneNode(true), { box, x, y, still } = boxes.get(w.list);
+    if (still) w.list.style.position = 'relative';
     g.classList.add('flip-ghost'); g.removeAttribute('data-k'); g.setAttribute('aria-hidden', 'true');
-    Object.assign(g.style, { position: 'absolute', left: `${w.r.left - box.left + w.list.scrollLeft}px`, top: `${w.r.top - box.top + w.list.scrollTop}px`, width: `${w.r.width}px`, height: `${w.r.height}px`, margin: '0', pointerEvents: 'none' });
+    Object.assign(g.style, { position: 'absolute', left: `${w.r.left - box.left + x}px`, top: `${w.r.top - box.top + y}px`, width: `${w.r.width}px`, height: `${w.r.height}px`, margin: '0', pointerEvents: 'none' });
     w.list.appendChild(g);
     g.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], { duration: 200, easing: 'ease-in' }).finished.then(() => g.remove(), () => g.remove());
   }

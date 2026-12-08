@@ -75,6 +75,19 @@ function openWorld(cwd, el) {
   go('folder', cwd);
 }
 
+// The hub, covered by an open chat (the chat's sheet is opaque), and what it has missed meanwhile: its live
+// parts (live), and its recent chats and projects (lists, ui/events.js).
+const HubBehind = { live: false, lists: false };
+const hubCovered = () => !!(window.ChatUI && ChatUI.isOpen && ChatUI.isOpen());
+// The chat closing: the hub is brought up to date before it shows.
+function hubCatchUp() {
+  if (!HubBehind.live && !HubBehind.lists) return;
+  if (S.view !== 'hub' || !$('awaitList') || hubCovered()) return;
+  const lists = HubBehind.lists;
+  HubBehind.lists = false;
+  if (lists) renderHubLists();
+  renderLive();
+}
 // The parts of the hub that change while chats run. Patched in place.
 function renderLive(force) {
   renderBar(); updateTitle();
@@ -86,6 +99,9 @@ function renderLive(force) {
   if (S.view === 'folder' && typeof renderProjectNow === 'function') renderProjectNow();
   if (S.view === 'headless' && typeof renderHeadless === 'function') renderHeadless();
   if (S.view !== 'hub' || !$('awaitList')) return;
+  // Behind an open chat the hub can't be seen: it's drawn as the chat closes (hubCatchUp), not on every update meanwhile.
+  if (hubCovered()) { HubBehind.live = true; return; }
+  HubBehind.live = false;
   const A = awaiting(), W = atWork(), Q = quietOpen();
   // The clock ticks on its own, so a new minute alone doesn't redraw the hero (and restart its scene).
   const heroNow = heroHtml(), heroKey = heroNow.replace(/<span data-clock>[^<]*<\/span>/, '');
@@ -385,7 +401,7 @@ function go(view, folder, prov) {
   const restoreY = isBack ? (PageScroll.get(placeKey(there)) || 0) : 0;
   const run = () => {
     setNavOpen(false);
-    if (window.ChatUI && (ChatUI.isOpen() || !$('chat').hidden)) ChatUI.close(true);
+    if (window.ChatUI && (ChatUI.isOpen() || !$('chat').hidden)) { HubBehind.live = HubBehind.lists = false; ChatUI.close(true); }   // (the page is drawn whole just below)
     renderNav(); renderPage(); renderBar();
     pageScroller().scrollTo({ top: restoreY, behavior: 'instant' });
     $('page').focus({ preventScroll: true });

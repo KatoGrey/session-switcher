@@ -970,6 +970,7 @@ function closeChatView(silent) {
   } else {
     chat.hidden = true;
   }
+  hubCatchUp();   // what the hub missed while the chat covered it
   updateTitle(); renderBar();
   if (!silent) {
     Shell.restoreReturn();

@@ -303,7 +303,9 @@ function connectLive() {
       if (window.ChatUI && ChatUI.sessionsChanged) ChatUI.sessionsChanged();
       if (aideOn()) loadAide().then(aideRefresh).catch(() => {});   // a chat there may have just been named
       if (S.view === 'search') return;
-      if (S.view === 'hub') { if ($('recentList') || !S.projects.length) renderHubLists(); else renderHub(); renderLive(); } else renderPage();
+      // (Behind an open chat, the hub's lists are drawn as it closes: ui/motion.js hubCatchUp.)
+      if (S.view === 'hub' && hubCovered() && $('recentList')) HubBehind.lists = HubBehind.live = true;
+      else if (S.view === 'hub') { if ($('recentList') || !S.projects.length) renderHubLists(); else renderHub(); renderLive(); } else renderPage();
       if (S.drawerId) openDrawer(S.drawerId, true);
     }), 300);
   };
