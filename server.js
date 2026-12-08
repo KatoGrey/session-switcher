@@ -678,7 +678,11 @@ function codexAll() {
   for (const x of want) {
     const home = codexHomes.homeFor(x.id);
     const cur = codexExtra.get(x.id);
-    if (cur && cur.ACCOUNT.name === x.name && cur.ACCOUNT.kind === (x.kind || 'chatgpt') && cur.ACCOUNT.authFile === (x.authFile || null)) continue;
+    if (cur && cur.ACCOUNT.kind === (x.kind || 'chatgpt') && cur.ACCOUNT.authFile === (x.authFile || null)) {
+      // Only renamed: the new name is used in place, so its app-server and the chats on it carry on.
+      if (cur.ACCOUNT.name !== x.name) { cur.ACCOUNT.name = x.name; for (const ch of chats.chats.values()) if (ch.account && ch.account.id === x.id) ch.account.name = x.name; }
+      continue;
+    }
     if (cur) (cur.dispose || cur.stop)();
     codexExtra.set(x.id, makeCodex({ id: x.id, name: x.name, home, kind: x.kind || 'chatgpt', provider: 'codex', authFile: x.authFile || null }));
   }

@@ -95,6 +95,13 @@ test('switching accounts: a Codex chat carries on as another Codex account, the 
     assert.equal(again.json.provider, 'codex');
     await until('ready again', async () => (await attach(again.json.key)).state === 'ready');
     assert.equal((await attach(again.json.key)).sessionId, thread, 'the same thread');
+    // Renaming the account leaves its chats running, under the new name.
+    const renamed = await call('/api/codex/accounts/rename', { id: work.id, name: 'Office' });
+    assert.equal(renamed.status, 200, JSON.stringify(renamed.json));
+    await new Promise(r => setTimeout(r, 1500));
+    const after = await attach(again.json.key);
+    assert.equal(after.state, 'ready', 'still running after the rename');
+    assert.equal(after.accountName, 'Office');
     // The page's own way in for an ordinary reopen (a Claude account id) still finds the thread's account.
     assert.equal((await call('/api/chat/stop', { key: again.json.key })).status, 200);
     const plain = await call('/api/chat/open', { account: claudeId, sessionId: thread, mode: 'resume', provider: 'codex' });
