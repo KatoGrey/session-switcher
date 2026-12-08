@@ -84,4 +84,19 @@ module.exports = [{
     await b.eval(`window.__seen(true); return 1`);
     t.check('and moves again when it’s back', !(await rest()));
   },
+}, {
+  name: 'hub behind a chat',
+  // The hub can't be seen behind an open chat, so its cards aren't redrawn on every update meanwhile (each
+  // redraw cost a restyle and layout of the whole hub every few seconds). It's up to date the moment the chat closes.
+  async run(t) {
+    const b = await t.open({ width: 1440, height: 900 });
+    const card = `const c = document.querySelector('#awaitList [data-k="k-nutrient"], #board [data-k="k-nutrient"]'); return c ? c.textContent : null`;
+    t.check('the waiting chat has its card on the hub', /Hydroponics sim/.test(await b.eval(card) || ''));
+    await b.eval(`ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} }); return 1`); await sleep(1800);
+    await b.eval(`applyActivity(S.activity.map(x => x.key === 'k-nutrient' ? { ...x, title: 'Renamed while you were away' } : x)); renderLiveSoon(); return 1`);
+    t.check('while the chat is open, the card behind it waits', /Hydroponics sim/.test(await b.eval(card) || ''));
+    t.check('the side list says it at once', await b.eval(`return document.getElementById('nav').textContent.includes('Renamed while you were away')`));
+    const after = await b.eval(`ChatUI.close(); ${card}`);
+    t.check('closing the chat brings the hub up to date before it shows', /Renamed while you were away/.test(after || ''), after);
+  },
 }];
