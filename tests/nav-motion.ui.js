@@ -1090,8 +1090,10 @@ module.exports = [
       })()`);
       t.check('on a phone the chat keeps its full-screen layout while it fades out',
         phone.fading.closing && phone.fading.top === phone.openTop && phone.fading.bar === 'none' && phone.done.hidden && phone.done.bar !== 'none', phone);
+      // (Motion off: no fade, or one too short to see; the new design turns every transition down to a hundredth of a ms.)
+      const instant = d => d.split(',').every(x => parseFloat(x) <= 0.001);
       t.check('on a phone the closed drawer backdrop takes no taps, and only fades when motion is on',
-        phone.closedPe === 'none' && phone.openPe !== 'none' && /^0s(, 0s)*$/.test(phone.stillDur) && !/^0s(, 0s)*$/.test(phone.movingDur), phone);
+        phone.closedPe === 'none' && phone.openPe !== 'none' && instant(phone.stillDur) && !instant(phone.movingDur), phone);
     },
   },
 ];
