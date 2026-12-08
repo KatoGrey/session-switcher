@@ -110,7 +110,10 @@ function dayWho(wt) {
 function dayRecords(d) {
   const t = d.today || {}, w = d.work, wt = w && w.today, b = w && w.before, out = [];
   if (wt && b && w.since && w.since !== t.day) {
-    if (b.ms && wt.ms > b.ms.ms) out.push({ k: 'ms', tile: 'Agent time', v: `${dayDur(wt.ms)} of agent time`, more: 'the most in a day' });
+    // (Agent time is only counted as it happens, from the first day of counting: a week of it first, or each of the first
+    // few days would be a record. Lines changed reaches back further, from the replies' kept changes.)
+    const counted = Math.round((Date.parse(t.day) - Date.parse(w.since)) / 864e5);
+    if (b.ms && counted >= 7 && wt.ms > b.ms.ms) out.push({ k: 'ms', tile: 'Agent time', v: `${dayDur(wt.ms)} of agent time`, more: 'the most in a day' });
     const n = (wt.add || 0) + (wt.del || 0);
     if (b.lines && n > b.lines.lines) out.push({ k: 'lines', tile: 'Lines changed', v: `${dayNum(n)} lines changed`, more: 'the most in a day' });
   }

@@ -320,6 +320,11 @@ module.exports = [
       t.check('a record beaten today is said: the most lines changed in a day', rec.said.length === 1 && rec.said[0] === 'A new personal record today: 1,550 lines changed, the most in a day.' && /personal record/.test(rec.shown), rec);
       t.check('its figure lights up and says your most yet; nothing else is a record', rec.rec && rec.lit && /\+1,240\s*−310/.test(rec.sub) && /your most yet/.test(rec.sub) && rec.agentRec === 1, rec);
       t.check('remembered for today', /"said":\["lines"\]/.test(rec.kept || ''), rec.kept);
+      // Agent time is counted from its first day only: no record of it in the first week (each day would be one).
+      const early = await b.eval(`const day = Day.data.today.day, ago = n => new Date(Date.parse(day) - n * 864e5).toISOString().slice(0, 10);
+        const d = since => ({ today: { day }, work: { since, today: { ms: 5 * 3600e3, add: 0, del: 0 }, before: { ms: { day: ago(1), ms: 1800e3 } } } });
+        return { two: dayRecords(d(ago(1))).map(r => r.k), week: dayRecords(d(ago(8))).map(r => r.k) }`);
+      t.check('agent time is a record only after a week of counting it', early.two.length === 0 && early.week.join() === 'ms', early);
       await b.eval(`go('work'); return 1`); await sleep(500);
       await b.eval(`go('hub'); loadDay(true); return 1`); await sleep(1200);
       const back = await b.eval(`return { said: window._said.filter(m => /record/.test(m)).length, fresh: Day.told === Day.data, vis: document.visibilityState, kept: localStorage.getItem('day-records') }`);
