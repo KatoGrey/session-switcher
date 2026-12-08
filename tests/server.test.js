@@ -319,6 +319,46 @@ cx.createCodex = ({account, chats, getConfig}) => {
   } finally { await s.stop(); }
 });
 
+test('tasks: one removed while its chat is still starting is never sent, and its chat is closed', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-task-cancel-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const home = path.join(dir, 'home'), cwd = path.join(dir, 'work'), projects = path.join(home, '.claude', 'projects', 'work');
+  fs.mkdirSync(projects, { recursive: true }); fs.mkdirSync(cwd);
+  fs.writeFileSync(path.join(projects, 'aaaaaaaa-1111-4222-8333-444444444447.jsonl'), JSON.stringify({ type: 'user', cwd, timestamp: new Date().toISOString(), message: { content: 'A cancel test project' } }) + '\n');
+  fs.writeFileSync(path.join(dir, 'accounts.json'), JSON.stringify({ claudeCommand: path.join(dir, 'no-claude-here') }));
+  // A pretend Codex whose chats take a second and a half to start, noting what they're sent and when they're stopped.
+  const calls = path.join(dir, 'calls.jsonl'), preload = path.join(dir, 'fake-codex.cjs');
+  fs.writeFileSync(preload, `
+const fs = require('fs'), cx = require(${JSON.stringify(path.join(APP, 'lib/codex.js'))});
+const { LiveChat } = require(${JSON.stringify(path.join(APP, 'lib/chat.js'))});
+require(${JSON.stringify(path.join(APP, 'lib/snapshots.js'))}).warm = () => {};
+const note = o => fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(o) + '\\n');
+class TestChat extends LiveChat {
+  start() { this.provider = 'codex'; this.sessionId = require('crypto').randomUUID(); setTimeout(() => { if (this.state !== 'ended') this.setState('ready'); }, 1500); }
+  async beforeTurn() {}
+  send(text) { note({ sent: text }); this.emit({kind:'result', ok:true}); }
+  stop() { note({ stopped: true }); this.end(0); return this.exited; }
+}
+cx.createCodex = ({account, chats, getConfig}) => {
+  const state = () => ({id:account.id, name:account.name, provider:'codex', enabled:true, checked:true, installed:true, signedIn:true});
+  return { ACCOUNT:account, publicState:state, refreshAccount:async()=>state(), refreshUsage:async()=>{},
+    list:async()=>[], cached:()=>[], known:()=>null, models:async()=>[], stop:()=>{}, config:getConfig,
+    open:opts=>chats.open({...opts, account, Chat:TestChat}) };
+};`);
+  const s = await startServer(dir, { home, preload });
+  const noted = () => (fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []);
+  try {
+    const add = await s.call('/api/tasks', { action: 'add', task: { cwd, provider: 'codex', prompt: 'Never send this', when: 'now' } });
+    assert.equal(add.status, 200, JSON.stringify(add.json));
+    await new Promise(r => setTimeout(r, 400));
+    assert.equal((await s.call('/api/tasks', { action: 'remove', id: add.json.task.id })).status, 200);
+    await new Promise(r => setTimeout(r, 2500));
+    assert.ok(!noted().some(x => x.sent), `not sent: ${JSON.stringify(noted())}`);
+    assert.ok(noted().some(x => x.stopped), 'its chat was closed');
+    assert.ok(!(await s.call('/api/tasks')).json.tasks.some(x => x.id === add.json.task.id), 'and it stays removed');
+  } finally { await s.stop(); }
+});
+
 test('chat window: a partner opened twice at once opens inside its lead both times', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-srv-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));

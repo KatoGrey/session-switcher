@@ -953,6 +953,8 @@ async function startTask(t, account) {
   await chat.beforeTurn();
   // From "Do this later": the chat it came from, as background (its latest messages).
   const background = t.from && t.from.id ? await otherChatBlock({ id: t.from.id }).catch(() => '') : '';
+  // Removed from the queue while its chat was starting: not sent, its chat closed, and no next run for it.
+  if (!taskList.includes(t)) { log(`Task removed before it started: ${t.prompt.split('\n')[0].slice(0, 80)}`); try { await chat.stop(); } catch { /* already stopped */ } return; }
   chat.send(background + t.prompt, []);
   Object.assign(t, { state: 'started', key: info.key, accountName: info.accountName || account.name || null, doneAt: new Date().toISOString(), error: null });
   // A routine: its next run waits in the queue.
@@ -979,7 +981,7 @@ async function runQueue(onlyId = null, force = false) {
       const ctx = queueContext();
       const r = tasksLib.readyAccount(force ? { ...t, when: 'now' } : t, ctx);
       if (!r.account) continue;
-      try { await startTask(t, r.account); } catch (err) { Object.assign(t, { state: 'failed', error: err.message, doneAt: new Date().toISOString() }); log(`Task failed to start: ${err.message}`); if (t.repeat && !taskList.some(x => x.state === 'queued' && x.repeat && x.prompt === t.prompt && x.cwd === t.cwd)) { const next = tasksLib.nextOf(t); if (next) taskList.push(next); } }
+      try { await startTask(t, r.account); } catch (err) { Object.assign(t, { state: 'failed', error: err.message, doneAt: new Date().toISOString() }); log(`Task failed to start: ${err.message}`); if (t.repeat && taskList.includes(t) && !taskList.some(x => x.state === 'queued' && x.repeat && x.prompt === t.prompt && x.cwd === t.cwd)) { const next = tasksLib.nextOf(t); if (next) taskList.push(next); } }
       saveTasks();
       changed = false;
     }
