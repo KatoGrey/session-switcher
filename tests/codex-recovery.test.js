@@ -247,3 +247,23 @@ test('codex: a kept app-server’s age carries over a restart of the app', () =>
   assert.ok(Date.now() - srv.startedAt > 24 * 3600e3);
   srv.listeners.clear(); srv.proc = null;
 });
+
+test('codex: a chat’s history whose answer breaks Codex’s connection asks for fewer turns on the fresh one, and that chat remembers', { timeout: 20000 }, async t => {
+  // Seen on Windows with chats full of pictures: writing twelve turns broke Codex's stdout every time that chat was opened.
+  const turns = [{ id: 'turn-1', status: 'completed', items: [{ id: 'u1', type: 'userMessage', content: [{ type: 'text', text: 'draw a ship' }] }, { id: 'a1', type: 'agentMessage', text: 'Here it is.' }] }];
+  const f = fakeCodex(t, (m, p) => {
+    if (m.method === 'thread/turns/list' && m.params.limit > 3) { breakPipe(p); return undefined; }
+    return usual(turns)(m, p);
+  });
+  const { createCodex } = require('../lib/codex');
+  const codex = createCodex({ getConfig: () => ({ prefs: { cleanEnv: false }, codex: { enabled: true } }), chats: {}, usage: {} });
+  t.after(() => { try { codex.dispose(); } catch { /* gone */ } });
+  const h = await codex.history('th-1');
+  assert.ok(h.items.some(it => it.kind === 'assistant' && it.blocks.some(b => /Here it is/.test(b.text || ''))), 'the history comes back');
+  const limits = () => f.procs.flatMap(p => p.sent.filter(m => m.method === 'thread/turns/list').map(m => m.params.limit));
+  assert.deepEqual(limits(), [12, 3], 'twelve broke it; three, on the fresh one, worked');
+  assert.equal(f.procs.length, 2, 'started afresh once');
+  await codex.history('th-1');
+  assert.deepEqual(limits(), [12, 3, 3], 'opening it again asks for three straight away');
+  assert.equal(f.procs.length, 2, 'and breaks nothing');
+});
