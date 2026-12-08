@@ -227,8 +227,10 @@ module.exports = [
       const row = await b.eval(`const r = document.querySelector('#cPick .mp-ctx'); return r && { text: r.textContent.replace(/\\s+/g, ' '), meter: r.querySelector('[role=meter]').getAttribute('aria-valuenow') }`);
       t.check('the model picker shows the context, and what fills it', row && row.meter === '66' && /Messages 96k/.test(row.text) && /Summarize now/.test(row.text), row);
       await t.shot(b, 'picker');
-      await b.clickOn('#cPick [data-c="compact"]'); await sleep(400);
-      t.check('Summarize now summarizes this chat', calls.some(([p, body]) => p === '/api/chat/compact' && body.key === 'k-bard'));
+      await b.clickOn('#cPick [data-c="compact"]');
+      const compacted = () => calls.some(([p, body]) => p === '/api/chat/compact' && body.key === 'k-bard');
+      for (let i = 0; i < 20 && !compacted(); i++) await sleep(100);   // (a busy machine can take a moment)
+      t.check('Summarize now summarizes this chat', compacted());
       t.check('and closes the picker', await b.eval(`return document.getElementById('cPick').hidden`));
 
       // It gets fuller: a one-time offer to summarize between tasks.
