@@ -3,7 +3,8 @@
 
 /* ---------- command palette ---------- */
 // stack: the pages you've gone into (an item with page: () => items opens a list of its own).
-const Pal = { items: [], sel: 0, stack: [] };
+// corpus: memoized candidate lists built once when the palette opens and cleared on close.
+const Pal = { items: [], sel: 0, stack: [], corpus: null };
 // Matching, in the spirit of cmdk: the whole title, then its start, a word's start, its initials ("nc"
 // is New chat, "phacc" Phone access), anywhere in it, every word of a longer search, the item's other
 // words (its alias), and last its letters in order. Each match says which letters of the title to mark.
@@ -203,9 +204,7 @@ function sayItems(q) {
   // Phrases are one-offs: they don't count toward what you use most.
   return out.map(x => ({ ...x, frec: false }));
 }
-function palItems(q) {
-  const out = [];
-  const add = (g, list) => { if (list.length) out.push({ g }, ...list); };
+function buildPalCorpus() {
   const workActs = typeof Work !== 'undefined' ? Work.commands() : [];
   const run = S.activity.filter(x => !x.parentKey && onLists(x)).map(x => ({ glyph: NEEDS.has(statusOf(x)) || statusOf(x) === 'reply' ? '✦' : '◉', t: x.title || 'New chat', s: `${{ approve: 'needs your OK', question: 'has a question', 'terminal-wait': 'waiting in its terminal', reply: 'your turn', working: 'at work', quiet: 'open', ended: 'stopped' }[statusOf(x)]}${x.folder ? ` · ${x.folder}` : ''}`, run: () => openActivity(x), text: `${x.title} ${x.folder}` }));
   const acts = [
@@ -300,6 +299,12 @@ function palItems(q) {
     glyph: it.glyph || '·', t: it.label, s: it.hint || it.keys || '', run: it.run,
     text: `${it.label} ${it.hint || ''} ${/done/i.test(it.label) ? 'done archive finish tidy' : /side question/i.test(it.label) ? 'btw aside quick question' : /Summarize/.test(it.label) ? 'compact summarize context' : /Stop/.test(it.label) ? 'stop end quit chat' : /Find/.test(it.label) ? 'find search' : ''}`,
   })) : [];
+  return { workActs, run, acts, claudeNew, pinItems, folders, boards, chats, cxNew, here, prompts, docs, models, modelPage, inChat, chatActs };
+}
+function palItems(q) {
+  const out = [];
+  const add = (g, list) => { if (list.length) out.push({ g }, ...list); };
+  const { workActs, run, acts, claudeNew, pinItems, folders, boards, chats, cxNew, here, prompts, docs, models, modelPage, inChat, chatActs } = Pal.corpus || buildPalCorpus();
   if (!q) {
     const destinations = new Set(['New chat', 'Go to the hub', 'Your work', 'Recent chats', 'Chats with drafts', 'Connections', 'Routines', 'Setup and health']);
     if (inChat) add('This chat', [
@@ -420,7 +425,7 @@ function renderPal() {
   // Something still loading: shown again when it's in.
   if (loading && !page && palDocsLoading() && Pal.waiting !== worldsLoading) {
     const w = (Pal.waiting = worldsLoading);
-    w.finally(() => { if (Pal.waiting === w) Pal.waiting = null; if (!$('palette').hidden && !palPage()) renderPal(); });
+    w.finally(() => { if (Pal.waiting === w) Pal.waiting = null; if (!$('palette').hidden && !palPage()) { Pal.corpus = buildPalCorpus(); renderPal(); } });
   }
 }
 // Moving the selection only: no new search, so nothing shifts under you.
@@ -436,6 +441,16 @@ function selectPal(n) {
   $('palQ').setAttribute('aria-activedescendant', el.id);
   el.scrollIntoView({ block: 'nearest' });
 }
+let palDirRaf = 0;
+function pulsePalDir(dir) {
+  const list = $('palList'); if (!list) return;
+  cancelAnimationFrame(palDirRaf);
+  const same = dir && list.dataset.palDir === dir;
+  delete list.dataset.palDir;
+  if (!dir) return;
+  if (same) palDirRaf = requestAnimationFrame(() => { if (!$('palette').hidden) list.dataset.palDir = dir; });
+  else list.dataset.palDir = dir;
+}
 function openPage(x) {
   const page = { title: x.pageTitle || String(x.t).replace(/…$/, ''), placeholder: x.placeholder, items: [], loading: false };
   Pal.stack.push(page);
@@ -446,12 +461,12 @@ function openPage(x) {
     got.then(list => { page.items = list || []; }, err => { page.error = (err && err.message) || 'Couldn’t load this list.'; })
       .finally(() => { page.loading = false; if (palPage() === page && !$('palette').hidden) { Pal.sel = 0; renderPal(); } });
   } else if (got) page.items = got;
-  $('palQ').value = ''; Pal.sel = 0; renderPal();
+  $('palQ').value = ''; Pal.sel = 0; renderPal(); pulsePalDir('in');
 }
 function palBack() {
   if (!Pal.stack.length) return false;
   Pal.stack.pop();
-  $('palQ').value = ''; Pal.sel = 0; renderPal();
+  $('palQ').value = ''; Pal.sel = 0; renderPal(); pulsePalDir('out');
   return true;
 }
 let palReturn = null;
@@ -459,12 +474,16 @@ function openPalette(prefill = '') {
   closeMenu();
   if ($('palette').hidden) palReturn = document.activeElement;
   Pal.stack = [];
+  Pal.corpus = buildPalCorpus();
+  pulsePalDir(null);
   $('palette').hidden = false; $('palQ').value = prefill; Pal.sel = 0; renderPal(); $('palQ').focus();
 }
 function closePalette() {
   if ($('palette').hidden) return;
   $('palette').hidden = true;
   Pal.stack = [];
+  Pal.corpus = null;
+  pulsePalDir(null);
   if (palReturn && document.contains(palReturn) && palReturn.focus && !palReturn.closest('[inert]')) palReturn.focus({ preventScroll: true });
   else (window.ChatUI?.isOpen() ? $('cText') : $('seek')).focus({ preventScroll: true });
   palReturn = null;
@@ -476,7 +495,8 @@ function pickPal(n) {
   if (x.page) { openPage(x); return; }
   closePalette(); wrap(x.run)();
 }
-$('palQ').addEventListener('input', () => { Pal.sel = 0; renderPal(); });
+$('palQ').addEventListener('input', () => { Pal.sel = 0; pulsePalDir(null); renderPal(); });
+$('palList').addEventListener('animationend', e => { if (e.target === $('palList')) delete e.target.dataset.palDir; });
 $('palQ').addEventListener('keydown', e => {
   // The input owns selection through aria-activedescendant; listbox options are not tab stops.
   if (e.key === 'Tab') { e.preventDefault(); return; }

@@ -357,4 +357,159 @@ module.exports = [
       await b.eval(`V6.set(false); return 1`);
     },
   },
+  {
+    name: 'nav motion phase 3',
+    async run(t) {
+      const { responder } = require('./work.ui');
+      const b = await t.open({ width: 1440, height: 900, respond: responder() });
+      await sleep(700);
+      await b.eval(`Look.set({ theme: 'studio-dark', mode: 'dark' }); V6.set(true); go('hub'); return 1`);
+      await sleep(800);
+
+      // 1. Native popover menu & desktop overlays use allow-discrete GPU transitions (no legacy .pop reflow).
+      const overlayCheck = await b.eval(`return (async () => {
+        const anchor = document.getElementById('setupBtn');
+        showMenu(anchor, [{ label: 'One', run: () => {} }, { label: 'Two', run: () => {} }]);
+        const m = document.getElementById('menu');
+        const ms = getComputedStyle(m);
+        const menuOpen = {
+          hasPop: m.classList.contains('pop'),
+          prop: ms.transitionProperty,
+          beh: ms.transitionBehavior || '',
+        };
+        closeMenu();
+        const menuClosedSync = m.hidden;
+        const pal = document.getElementById('palette');
+        const drw = document.getElementById('drawer');
+        const pop = document.getElementById('acctPop');
+        const props = {
+          pal: getComputedStyle(pal).transitionProperty,
+          drw: getComputedStyle(drw).transitionProperty,
+          pop: getComputedStyle(pop).transitionProperty,
+        };
+        return { menuOpen, menuClosedSync, props };
+      })()`);
+      t.check('menus drop forced-reflow .pop and overlays use allow-discrete opacity/transform transitions',
+        !overlayCheck.menuOpen.hasPop
+        && /opacity/.test(overlayCheck.menuOpen.prop) && /transform/.test(overlayCheck.menuOpen.prop)
+        && overlayCheck.menuClosedSync
+        && /opacity/.test(overlayCheck.props.pal)
+        && /transform/.test(overlayCheck.props.drw)
+        && /opacity/.test(overlayCheck.props.pop), overlayCheck);
+
+      // 2. Command Palette memoizes corpus while open + plays directional slide on sub-page open/back.
+      const palCheck = await b.eval(`return (async () => {
+        openPalette();
+        const c0 = Pal.corpus;
+        const input = document.getElementById('palQ');
+        input.value = 'ch'; input.dispatchEvent(new Event('input', { bubbles: true }));
+        const c1 = Pal.corpus;
+        input.value = 'change theme'; input.dispatchEvent(new Event('input', { bubbles: true }));
+        const c2 = Pal.corpus;
+        const themeItem = Pal.items.find(x => x.page && /theme/i.test(x.t));
+        let inDir = null, outDir = null;
+        if (themeItem) {
+          openPage(themeItem);
+          inDir = document.getElementById('palList').dataset.palDir || null;
+          palBack();
+          outDir = document.getElementById('palList').dataset.palDir || null;
+        }
+        closePalette();
+        const cleared = Pal.corpus === null;
+        return { reused: !!c0 && c0 === c1 && c1 === c2, inDir, outDir, cleared };
+      })()`);
+      t.check('command palette memoizes candidate corpus across keystrokes and sets directional sub-page state',
+        palCheck.reused && palCheck.inDir === 'in' && palCheck.outDir === 'out' && palCheck.cleared, palCheck);
+
+      // 3. Your work patches results & inspector in place without wiping header or search input.
+      await b.eval(`await go('work'); return 1`);
+      await sleep(900);
+      const workPatch = await b.eval(`return (async () => {
+        const hdr = document.querySelector('.wk-header');
+        const search = document.getElementById('wkSearch');
+        const prsBtn = document.querySelector('.wk-filters [data-value="prs"]');
+        if (prsBtn) prsBtn.click();
+        await new Promise(r => setTimeout(r, 80));
+        const sameAfterFilter = !!hdr && document.querySelector('.wk-header') === hdr && document.getElementById('wkSearch') === search;
+        const row = document.querySelector('.wk-row[data-key]');
+        if (row) row.click();
+        await new Promise(r => setTimeout(r, 120));
+        const sameAfterSelect = document.querySelector('.wk-header') === hdr && document.getElementById('wkSearch') === search && document.querySelector('.wk-content')?.classList.contains('has-selection');
+        const wasFocus = document.querySelector('.wk-content')?.classList.contains('detail-focus');
+        const exp = document.querySelector('[data-wk="expand-detail"]');
+        if (exp) exp.click();
+        await new Promise(r => setTimeout(r, 80));
+        const sameAfterExpand = !!exp && document.querySelector('.wk-header') === hdr && document.querySelector('.wk-content')?.classList.contains('detail-focus') === !wasFocus;
+        const cls = document.querySelector('[data-wk="close-detail"]');
+        if (cls) cls.click();
+        await new Promise(r => setTimeout(r, 80));
+        const sameAfterClose = document.querySelector('.wk-header') === hdr && !document.querySelector('.wk-content')?.classList.contains('has-selection');
+        return { hasRow: !!row, sameAfterFilter, sameAfterSelect, sameAfterExpand, sameAfterClose };
+      })()`);
+      t.check('Your work patches filters, selection, expand and close without rebuilding header/search DOM',
+        workPatch.hasRow && workPatch.sameAfterFilter && workPatch.sameAfterSelect && workPatch.sameAfterExpand && workPatch.sameAfterClose, workPatch);
+
+      // 4. Unified GPU transform-only sliding tab indicators on Skills and Project pages.
+      await b.eval(`await go('skills'); return 1`);
+      await sleep(700);
+      const skillsCheck = await b.eval(`return (async () => {
+        const hd = document.querySelector('.sk-hd');
+        const ind = document.querySelector('.sk-seg-ind');
+        const tp = ind ? getComputedStyle(ind).transitionProperty : '';
+        const disc = document.querySelector('[data-sk-tab="discover"]');
+        if (disc) disc.click();
+        await new Promise(r => setTimeout(r, 100));
+        return {
+          hasInd: !!ind,
+          tp,
+          transformOnly: !!tp && !/\\b(width|height|all)\\b/.test(tp),
+          sameHd: !!hd && document.querySelector('.sk-hd') === hd,
+          sameInd: !!ind && document.querySelector('.sk-seg-ind') === ind,
+          tabChanged: document.querySelector('.sk')?.dataset.tab === 'discover',
+        };
+      })()`);
+      t.check('Skills tab switch keeps header/indicator mounted and animates GPU transform only',
+        skillsCheck.hasInd && skillsCheck.transformOnly && skillsCheck.sameHd && skillsCheck.sameInd && skillsCheck.tabChanged, skillsCheck);
+
+      await b.eval(`await go('folder', S.projects[0].cwd); return 1`);
+      await sleep(700);
+      const projectTabCheck = await b.eval(`return (async () => {
+        const ind = document.querySelector('.wtabs .wt-ind');
+        const t0 = ind ? ind.style.transform : '';
+        const tp = ind ? getComputedStyle(ind).transitionProperty : '';
+        const docs = document.querySelector('.wtabs [data-wtab="docs"]');
+        if (docs) docs.click();
+        await new Promise(r => setTimeout(r, 80));
+        const t1 = ind ? ind.style.transform : '';
+        return {
+          hasInd: !!ind,
+          tp,
+          transformOnly: !!tp && /transform/.test(tp) && !/\\b(width|height|all)\\b/.test(tp),
+          moved: !!t0 && !!t1 && t0 !== t1,
+        };
+      })()`);
+      t.check('Project tabs use a GPU transform-only sliding ink indicator',
+        projectTabCheck.hasInd && projectTabCheck.transformOnly && projectTabCheck.moved, projectTabCheck);
+
+      // 5. V6 sidebar collapse transitions smoothly and mobile nav/rail avoid box-shadow transitions.
+      const shellAnim = await b.eval(`return {
+        pageTp: getComputedStyle(document.getElementById('page')).transitionProperty,
+        navTp: getComputedStyle(document.getElementById('nav')).transitionProperty,
+      }`);
+      t.check('V6 desktop shell animates sidebar collapse smoothly',
+        /margin-left/.test(shellAnim.pageTp) && /transform/.test(shellAnim.navTp), shellAnim);
+
+      const mobile = await t.open({ width: 412, height: 844, mobile: true });
+      await sleep(500);
+      const mobCheck = await mobile.eval(`return {
+        navTp: getComputedStyle(document.getElementById('nav')).transitionProperty,
+        railTp: getComputedStyle(document.getElementById('cRail')).transitionProperty,
+        backTp: getComputedStyle(document.getElementById('navBack')).transitionProperty,
+      }`);
+      t.check('mobile nav/rail avoid box-shadow transition and nav-back fades opacity',
+        !/box-shadow/.test(mobCheck.navTp) && !/box-shadow/.test(mobCheck.railTp) && /opacity/.test(mobCheck.backTp), mobCheck);
+
+      await b.eval(`V6.set(false); return 1`);
+    },
+  },
 ];

@@ -91,7 +91,6 @@ function showMenu(anchor, items, ifEmpty = null) {
   if (m.parentElement !== host) host.append($('menuBack'), m);
   try { $('menuBack').showPopover(); m.showPopover(); } catch { /* an older browser: it's above the page anyway */ }
   placeAt(m, anchor);
-  m.classList.remove('pop'); void m.offsetWidth; m.classList.add('pop');
   menuAnchor = anchor instanceof Element ? anchor : null;
   if (menuAnchor) menuAnchor.setAttribute('aria-expanded', 'true');
   m.onclick = e => { const b = e.target.closest('button[data-i]'); if (!b || b.disabled) return; const it = items[+b.dataset.i]; closeMenu(true); wrap(it.run)(); };

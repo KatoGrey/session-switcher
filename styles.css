@@ -406,8 +406,15 @@ body.nav-sizing,body.nav-sizing *{cursor:col-resize!important;user-select:none}
 
 /* ---------- drawer ---------- */
 .drawer{position:fixed;top:calc(var(--bar-h) + 10px);right:10px;bottom:10px;width:min(480px,calc(calc(100vw / var(--look-ui, 1)) - 20px));z-index:25;display:flex;flex-direction:column;
-  border:1px solid var(--seam-2);border-radius:9px;background:linear-gradient(180deg,rgb(var(--c-19151c)),rgb(var(--c-110f13)));box-shadow:-30px 0 60px -30px rgb(var(--c-000000)), 0 30px 70px -20px rgb(var(--c-000000));outline:none;
-  animation:slidein .22s cubic-bezier(.2,.7,.2,1)}
+  border:1px solid var(--seam-2);border-radius:9px;background:linear-gradient(180deg,rgb(var(--c-19151c)),rgb(var(--c-110f13)));box-shadow:-30px 0 60px -30px rgb(var(--c-000000)), 0 30px 70px -20px rgb(var(--c-000000));outline:none}
+@media (min-width:761px){
+  body.motion .drawer{transition-property:opacity,transform,display;transition-duration:.18s;transition-timing-function:cubic-bezier(.16,1,.3,1);transition-behavior:allow-discrete}
+  body.motion .drawer[hidden]{opacity:0;transform:translate3d(20px,0,0);pointer-events:none}
+  @starting-style{body.motion .drawer:not([hidden]){opacity:0;transform:translate3d(20px,0,0)}}
+}
+@media (max-width:760px){
+  body.motion .drawer:not([hidden]){animation:slidein .2s cubic-bezier(.16,1,.3,1)}
+}
 @keyframes slidein{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
 .d-top{padding:20px 20px 14px;border-bottom:1px solid var(--seam)}
 .d-head{display:flex;gap:10px;align-items:flex-start}
@@ -498,8 +505,15 @@ dialog.wide{width:min(780px,calc(calc(100vw / var(--look-ui, 1)) - 32px));paddin
 
 /* ---------- command palette ---------- */
 .palette{position:fixed;inset:0;z-index:70;background:rgb(var(--c-050406) / .66);backdrop-filter:blur(4px);display:flex;justify-content:center;align-items:flex-start;padding:calc(11vh / var(--look-ui, 1)) 16px 16px}
-.pal-box{width:min(640px,100%);border:1px solid var(--seam-2);border-radius:10px;background:linear-gradient(180deg,rgb(var(--c-1b171e)),rgb(var(--c-121014)));box-shadow:0 40px 100px -20px rgb(var(--c-000000)), 0 0 0 1px rgb(var(--c-a5463f) / .18);overflow:hidden;
-  animation:rise .18s cubic-bezier(.2,.7,.2,1)}
+.pal-box{width:min(640px,100%);border:1px solid var(--seam-2);border-radius:10px;background:linear-gradient(180deg,rgb(var(--c-1b171e)),rgb(var(--c-121014)));box-shadow:0 40px 100px -20px rgb(var(--c-000000)), 0 0 0 1px rgb(var(--c-a5463f) / .18);overflow:hidden}
+body.motion .palette{transition-property:opacity,display;transition-duration:.15s;transition-timing-function:cubic-bezier(.16,1,.3,1);transition-behavior:allow-discrete}
+body.motion .palette .pal-box{transition:opacity .15s cubic-bezier(.16,1,.3,1),transform .17s cubic-bezier(.16,1,.3,1)}
+body.motion .palette[hidden]{opacity:0;pointer-events:none}
+body.motion .palette[hidden] .pal-box{opacity:0;transform:translate3d(0,8px,0) scale(.985)}
+@starting-style{
+  body.motion .palette:not([hidden]){opacity:0}
+  body.motion .palette:not([hidden]) .pal-box{opacity:0;transform:translate3d(0,8px,0) scale(.985)}
+}
 @keyframes rise{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
 .pal-in{display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--seam)}
 .pal-in .glyph{color:var(--crimson);font-size:15px}
@@ -1106,13 +1120,17 @@ dialog.cxdlg{width:min(520px,calc(calc(100vw / var(--look-ui, 1)) - 32px))}
 .wp-where .f-path{margin-top:0}
 .wp-tools{display:flex;flex-wrap:wrap;gap:2px}
 .wp-bar{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 20px;margin-top:22px;border-bottom:1px solid var(--seam);position:relative}
-.wtabs{display:flex;gap:28px}
+.wtabs{position:relative;display:flex;gap:28px}
 .wt{position:relative;background:none;border:0;padding:12px 0 13px;display:inline-flex;align-items:baseline;gap:8px;font:700 19px/1 var(--f-display);color:var(--ash);transition:color .2s}
 .wt .count{font-size:11.5px}
 .wt:hover{color:var(--parch-2)}
 .wt[aria-selected="true"]{color:var(--parch)}
 .wt::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--crimson);transform:scaleX(0);transform-origin:left;transition:transform .35s cubic-bezier(.2,.7,.2,1)}
 .wt[aria-selected="true"]::after{transform:none}
+.wtabs.has-ind .wt::after{display:none}
+.wtabs .wt-ind{position:absolute;left:0;bottom:-1px;width:1px;height:2px;background:var(--crimson);transform-origin:0 0;pointer-events:none;will-change:transform;transition:transform .22s cubic-bezier(.16,1,.3,1)}
+.wtabs .wt-ind.still,body:not(.motion) .wtabs .wt-ind{transition:none}
+@media (prefers-reduced-motion:reduce){.wtabs .wt-ind{transition:none}}
 .wp-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-bottom:10px}
 .wp-act .glyph{color:var(--gilt);margin-right:-2px}
 .wp-body{margin-top:22px}
@@ -1310,6 +1328,9 @@ dialog.np-dlg{width:min(600px,calc(calc(100vw / var(--look-ui, 1)) - 32px));padd
 html.ui-narrow .chat{grid-template-columns:240px minmax(0,1fr)}
 html.ui-narrow .chat .ledger{position:fixed;top:var(--bar-h);right:0;bottom:0;width:320px;z-index:22;box-shadow:-30px 0 60px -20px rgb(var(--c-000000));display:none}
 html.ui-narrow .chat.show-ledger .ledger{display:block}
+body.motion html.ui-narrow .chat .ledger,html.ui-narrow body.motion .chat .ledger{transition-property:opacity,transform,display;transition-duration:.18s;transition-timing-function:cubic-bezier(.16,1,.3,1);transition-behavior:allow-discrete}
+html.ui-narrow body.motion .chat:not(.show-ledger) .ledger{opacity:0;transform:translate3d(18px,0,0)}
+@starting-style{html.ui-narrow body.motion .chat.show-ledger .ledger{opacity:0;transform:translate3d(18px,0,0)}}
 @media (max-width:1560px){
   .seek{width:auto}
   .seek .s-t{display:none}
@@ -1329,11 +1350,11 @@ html.ui-narrow .chat.show-ledger .ledger{display:block}
   .shell{grid-template-columns:minmax(0,1fr)}
   .navtoggle{display:inline-grid}
   /* the shadow only while it's open: closed, it would spill past the screen's left edge (a grey band in light mode) */
-  .nav{position:fixed;top:var(--bar-h);left:0;bottom:0;width:282px;height:auto;z-index:26;transform:translateX(-102%);transition:transform .22s cubic-bezier(.2,.7,.2,1),box-shadow .22s}
+  .nav{position:fixed;top:var(--bar-h);left:0;bottom:0;width:282px;height:auto;z-index:26;transform:translateX(-102%);transition:transform .2s cubic-bezier(.16,1,.3,1)}
   body.nav-open .nav{transform:none;box-shadow:30px 0 60px -20px rgb(var(--c-000000))}
   .wordmark small{display:none}
   .chat,.chat.no-ledger{grid-template-columns:minmax(0,1fr)}
-  .chat .rail{position:fixed;top:var(--bar-h);left:0;bottom:0;width:280px;z-index:22;transform:translateX(-102%);transition:transform .22s,box-shadow .22s}
+  .chat .rail{position:fixed;top:var(--bar-h);left:0;bottom:0;width:280px;z-index:22;transform:translateX(-102%);transition:transform .2s cubic-bezier(.16,1,.3,1)}
   .chat.show-rail .rail{transform:none;box-shadow:30px 0 60px -20px rgb(var(--c-000000))}
   .c-head .icon.c-backm{display:inline-grid}
   .toc{grid-template-columns:1fr}
@@ -1419,7 +1440,14 @@ html.ui-narrow .chat.show-ledger .ledger{display:block}
 
 .c-pick{position:absolute;left:28px;bottom:calc(100% - 6px);width:min(430px,calc(100% - 56px));z-index:6;max-height:min(480px,calc(62vh / var(--look-ui, 1)));overflow-y:auto;border:1px solid var(--seam-2);border-radius:12px;
   background:linear-gradient(180deg,rgb(var(--c-1b171e)),rgb(var(--c-121015)));box-shadow:0 28px 70px -24px rgb(var(--c-000000)), 0 0 0 1px rgb(var(--c-000000) / .4);padding:10px 10px 8px}
-.motion .c-pick:not([hidden]){animation:rise .16s cubic-bezier(.2,.7,.2,1)}
+@media (min-width:761px){
+  body.motion .c-pick{transition-property:opacity,transform,display;transition-duration:.15s;transition-timing-function:cubic-bezier(.16,1,.3,1);transition-behavior:allow-discrete}
+  body.motion .c-pick[hidden]{opacity:0;transform:translate3d(0,6px,0) scale(.985);pointer-events:none}
+  @starting-style{body.motion .c-pick:not([hidden]){opacity:0;transform:translate3d(0,6px,0) scale(.985)}}
+}
+@media (max-width:760px){
+  body.motion .c-pick:not([hidden]){animation:rise .16s cubic-bezier(.2,.7,.2,1)}
+}
 .c-pick.codex{border-color:rgb(var(--c-6f97d8) / .4)}
 .mp-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:6px 6px 8px;font:500 10.5px/1 var(--f-label);letter-spacing:.18em;text-transform:uppercase;color:var(--ember)}
 .c-pick.codex .mp-h{color:var(--codex-ink)}
@@ -1594,7 +1622,9 @@ body{zoom:var(--look-ui,1)}
 /* The account dropdown */
 .acctpop{position:fixed;z-index:60;width:min(440px,calc(calc(100vw / var(--look-ui, 1)) - 16px));max-height:min(620px,calc(calc(100vh / var(--look-ui, 1)) - 100px));overflow-y:auto;padding:10px;border:1px solid var(--seam-2);border-radius:12px;
   background:linear-gradient(180deg,var(--vellum-2),var(--vellum));box-shadow:0 30px 80px -24px rgb(var(--c-000000) / .9), 0 0 0 1px rgb(var(--c-000000) / .3)}
-.motion .acctpop:not([hidden]){animation:rise .16s cubic-bezier(.2,.7,.2,1)}
+body.motion .acctpop{transition-property:opacity,transform,display;transition-duration:.14s;transition-timing-function:cubic-bezier(.16,1,.3,1);transition-behavior:allow-discrete}
+body.motion .acctpop[hidden]{opacity:0;transform:translate3d(0,6px,0) scale(.98);pointer-events:none}
+@starting-style{body.motion .acctpop:not([hidden]){opacity:0;transform:translate3d(0,6px,0) scale(.98)}}
 .ap-h{margin:6px 8px 8px;font:500 10px/1.3 var(--f-label);letter-spacing:.16em;text-transform:uppercase;color:var(--ember)}
 .ap-list{display:flex;flex-direction:column;gap:3px}
 .ap-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;width:100%;text-align:left;padding:10px 12px;border-radius:9px;border:1px solid transparent;border-left:3px solid var(--ring,var(--seam-2));background:none;color:var(--parch);cursor:pointer}
@@ -1962,15 +1992,18 @@ button.nav-h.fold[aria-expanded="false"] .fold-c{transform:rotate(-90deg)}
    browser's own popover look is undone: they keep the app's. */
 .menu-back:popover-open{width:auto;height:auto;margin:0;padding:0;border:0;overflow:visible}
 .menu:popover-open{inset:auto;margin:0;color:inherit}
-.motion .menu.pop{animation:menu-in .13s cubic-bezier(.2,.8,.2,1)}
-@keyframes menu-in{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@media (min-width:761px){
+  body.motion .menu{transition-property:opacity,transform,overlay,display;transition-duration:.14s;transition-timing-function:cubic-bezier(.16,1,.3,1);transition-behavior:allow-discrete}
+  body.motion .menu:not(:popover-open),body.motion .menu[hidden]{opacity:0;transform:scale(.96);pointer-events:none}
+  @starting-style{body.motion .menu:popover-open:not([hidden]){opacity:0;transform:scale(.96)}}
+}
 .menu button:focus-visible,.menu button:focus{outline:none}
 .menu .m-g:empty{visibility:hidden}
 .pick-back{position:fixed;inset:0;z-index:69;background:rgb(var(--c-000000) / .55)}
 @media (max-width:760px){
   .menu-back{background:rgb(var(--c-000000) / .55)}
   .menu,.c-pick{box-shadow:0 -20px 60px -20px rgb(var(--c-000000))}
-  .motion .menu.pop{animation:sheet-up .2s cubic-bezier(.2,.8,.2,1)}
+  body.motion .menu:popover-open:not([hidden]){animation:sheet-up .18s cubic-bezier(.16,1,.3,1)}
 }
 
 /* ---------- later fixes: dialogs, menus, the live pill, toasts, phone chat, Setup links ---------- */
@@ -2041,7 +2074,11 @@ dialog:focus-visible,dialog:focus{outline:none}
 @keyframes escarm{0%,80%{opacity:1}100%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.c-escarm{animation:none}}
 .nav-back{display:none}
-@media (max-width:980px){ body.nav-open .nav-back{display:block} }
+@media (max-width:980px){
+  .nav-back{opacity:0;transition-property:opacity,display;transition-duration:.18s;transition-timing-function:cubic-bezier(.16,1,.3,1);transition-behavior:allow-discrete}
+  body.nav-open .nav-back{display:block;opacity:1}
+  @starting-style{body.nav-open .nav-back{opacity:0}}
+}
 dialog.confirm-dlg{width:min(480px,calc(calc(100vw / var(--look-ui, 1)) - 32px))}
 .confirm-dlg h3{font-size:22px;margin-bottom:8px}
 .confirm-dlg p{margin:0 0 18px;color:var(--parch-2);white-space:pre-line}

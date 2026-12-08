@@ -29,6 +29,31 @@ function transition(fn, dir = 'lateral') {
   });
   return t;
 }
+// Shared GPU transform-only sliding underline indicator for tab bars (e.g. project .wtabs).
+function slideUnderline(bar, activeSel = '[aria-selected="true"]', indCls = 'wt-ind', animate = true) {
+  if (!bar) return;
+  const on = bar.querySelector(activeSel);
+  let ind = bar.querySelector(`:scope > .${indCls}`);
+  if (!on) { if (ind) ind.remove(); bar.classList.remove('has-ind'); return; }
+  const created = !ind;
+  if (!ind) {
+    ind = document.createElement('span');
+    ind.className = `${indCls} still`;
+    ind.setAttribute('aria-hidden', 'true');
+    bar.appendChild(ind);
+  }
+  bar.classList.add('has-ind');
+  const instant = created || !animate || !motionOk();
+  if (instant) ind.classList.add('still');
+  else ind.classList.remove('still');
+  const x = on.offsetLeft, w = Math.max(1, on.offsetWidth);
+  ind.style.transform = `translate3d(${x}px, 0, 0) scaleX(${w})`;
+  if (instant) requestAnimationFrame(() => { if (ind.isConnected) ind.classList.remove('still'); });
+}
+window.addEventListener('resize', () => {
+  const wt = document.querySelector('#wpBar .wtabs');
+  if (wt) slideUnderline(wt, '[aria-selected="true"]', 'wt-ind', false);
+});
 function openWorld(cwd, el) {
   const art = el && (el.classList.contains('w-art') ? el : el.querySelector('.w-art'));
   S.worldTab = 'chats';
@@ -165,6 +190,7 @@ function renderFolder() {
   const put = (id, h) => { const el = $(id); if (el._h !== h) { el.innerHTML = h; el._h = h; } };
   put('wpHero', heroH); $('wpHero').classList.toggle('has-art', hasArt);
   put('wpSub', subH); put('wpBar', barH);
+  slideUnderline(document.querySelector('#wpBar .wtabs'), '[aria-selected="true"]', 'wt-ind', false);
   if (typeof renderProjectNow === 'function') renderProjectNow();
   renderWorldBody();
 }
@@ -173,8 +199,9 @@ function renderWorldBody() {
   const p = S.projects.find(x => x.cwd === S.folder); if (!p) return;
   const w = S.worlds[p.cwd];
   for (const b of document.querySelectorAll('.wtabs [data-wtab]')) { const on = b.dataset.wtab === S.worldTab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
-  box.setAttribute('aria-labelledby', `wt-${S.worldTab}`);
   const fresh = box.dataset.tab !== S.worldTab;
+  slideUnderline(document.querySelector('#wpBar .wtabs'), '[aria-selected="true"]', 'wt-ind', fresh);
+  box.setAttribute('aria-labelledby', `wt-${S.worldTab}`);
   box.dataset.tab = S.worldTab;
   const set = h => { if (fresh || box._h !== h) { box.innerHTML = h; box._h = h; } };
   if (S.worldTab === 'chats') {
