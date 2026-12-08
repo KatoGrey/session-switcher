@@ -4263,7 +4263,9 @@ setInterval(() => {
 // the chat does; it isn't work, so it doesn't hold a restart back.
 const realWorkInBackground = c => (c.background || []).some(t => !/^live updates for artifact\b/i.test(String(t.description || '')));
 // Chats the keeper holds carry on over a restart (see handOver), so they don't hold one back.
-const busyChats = () => Object.values(chats.live()).filter(c => { const ch = chats.chats.get(c.key); if (keeper && keeper.usable() && ch && ch.kept && ch.kept()) return false; return ['starting', 'busy', 'waiting'].includes(c.state) || (c.state === 'ready' && realWorkInBackground(c)); }).length;
+// (Every running chat, not only those with a conversation id yet: a new chat still starting, or a new Codex chat waiting
+// for its thread, would lose its start or first message.)
+const busyChats = () => [...chats.chats.values()].filter(ch => ch.state !== 'ended').map(ch => ch.info()).filter(c => { const ch = chats.chats.get(c.key); if (keeper && keeper.usable() && ch && ch.kept && ch.kept()) return false; return ['starting', 'busy', 'waiting'].includes(c.state) || (c.state === 'ready' && realWorkInBackground(c)); }).length;
 function restartState() { return restartWait ? { pending: true, waitingOn: busyChats(), since: restartWait.since } : { pending: false }; }
 async function restartNow(why) {
   if (shuttingDown || restartStarting) return false;

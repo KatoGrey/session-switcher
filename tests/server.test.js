@@ -359,6 +359,43 @@ cx.createCodex = ({account, chats, getConfig}) => {
   } finally { await s.stop(); }
 });
 
+test('restart when idle: a new chat still starting (no conversation id yet) counts as working', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-idle-new-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const home = path.join(dir, 'home'), cwd = path.join(dir, 'work'), projects = path.join(home, '.claude', 'projects', 'work');
+  fs.mkdirSync(projects, { recursive: true }); fs.mkdirSync(cwd);
+  fs.writeFileSync(path.join(projects, 'aaaaaaaa-1111-4222-8333-444444444448.jsonl'), JSON.stringify({ type: 'user', cwd, timestamp: new Date().toISOString(), message: { content: 'An idle test project' } }) + '\n');
+  fs.writeFileSync(path.join(dir, 'accounts.json'), JSON.stringify({ claudeCommand: path.join(dir, 'no-claude-here') }));
+  // A pretend Codex whose new chats stay starting, with no thread yet, until the test is over.
+  const preload = path.join(dir, 'fake-codex.cjs');
+  fs.writeFileSync(preload, `
+const cx = require(${JSON.stringify(path.join(APP, 'lib/codex.js'))});
+const { LiveChat } = require(${JSON.stringify(path.join(APP, 'lib/chat.js'))});
+require(${JSON.stringify(path.join(APP, 'lib/snapshots.js'))}).warm = () => {};
+class TestChat extends LiveChat {
+  start() { this.provider = 'codex'; }
+  async beforeTurn() {}
+  send() {}
+  stop() { this.end(0); return this.exited; }
+}
+cx.createCodex = ({account, chats, getConfig}) => {
+  const state = () => ({id:account.id, name:account.name, provider:'codex', enabled:true, checked:true, installed:true, signedIn:true});
+  return { ACCOUNT:account, publicState:state, refreshAccount:async()=>state(), refreshUsage:async()=>{},
+    list:async()=>[], cached:()=>[], known:()=>null, models:async()=>[], stop:()=>{}, config:getConfig,
+    open:opts=>chats.open({...opts, account, Chat:TestChat}) };
+};`);
+  const s = await startServer(dir, { home, preload });
+  try {
+    const opened = await s.call('/api/chat/open', { mode: 'new', provider: 'codex', cwd });
+    assert.equal(opened.status, 200, JSON.stringify(opened.json));
+    const r = await s.call('/api/restart', { when: 'idle' });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.pending, true, `it waits for the new chat: ${JSON.stringify(r.json)}`);
+    assert.equal(r.json.waitingOn, 1);
+    assert.equal((await s.call('/api/restart', { when: 'cancel' })).json.pending, false);
+  } finally { await s.stop(); }
+});
+
 test('chat window: a partner opened twice at once opens inside its lead both times', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-srv-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
