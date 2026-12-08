@@ -469,7 +469,7 @@ const somethingWorking = () => (S.activity || []).some(x => x && WORKING.has(x.p
 // The desktop app's window out of sight (in the tray, minimized): it rests as a hidden page does. (Electron
 // tells a page it's visible there, so document.hidden never says so; shell/preload.js does.)
 let outOfSight = false;
-setTimeout(() => { if (window.desktop && typeof desktop.onSeen === 'function') desktop.onSeen(v => { outOfSight = !v; restCheck(); }); }, 0);
+setTimeout(() => { if (window.desktop && typeof desktop.onSeen === 'function') desktop.onSeen(v => { outOfSight = !v; restCheck(); if (v && typeof liveCatchUp === 'function') liveCatchUp(); }); }, 0);
 const REST_AWAY_MS = 90 * 1000, REST_IDLE_MS = 2 * 60 * 1000, STILL_AWAY_MS = 15 * 1000;
 let restSeen = Date.now(), awaySince = document.hasFocus() ? 0 : Date.now();
 // Still: working in another app with this one beside it, the looping decoration (petals, the seal,

@@ -283,12 +283,21 @@ const idle = () => !document.hidden && !document.body.classList.contains('chat-o
 // While the window is hidden (minimized, in the tray, another tab), what's at work and what waits
 // still reach the title and the tray at once; the hub and the side list are drawn once it's back,
 // instead of on every update meanwhile.
-let liveDirty = false;
+let liveDirty = false, sessDirty = false, sessCatchUp = null;
+// Out of sight: a hidden page, or the desktop app's window in the tray or minimized (Electron says a page there is
+// visible, so document.hidden never does: ui/motion.js outOfSight). It draws and reads the chat list when it's back, not
+// every few seconds meanwhile (the title and the tray's count still keep up).
+const liveUnseen = () => document.hidden || (typeof outOfSight !== 'undefined' && outOfSight);
 function renderLiveSoon() {
-  if (document.hidden) { liveDirty = true; updateTitle(); return; }
+  if (liveUnseen()) { liveDirty = true; updateTitle(); return; }
   renderLive(); renderNav();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && liveDirty) { liveDirty = false; renderLive(); renderNav(); } });
+function liveCatchUp() {
+  if (liveUnseen()) return;
+  if (liveDirty) { liveDirty = false; renderLive(); renderNav(); }
+  if (sessDirty && sessCatchUp) { sessDirty = false; sessCatchUp(); }
+}
+document.addEventListener('visibilitychange', liveCatchUp);
 function connectLive() {
   try { es = new EventSource(`/api/events?token=${TOKEN}&stream=${Live.id}`); } catch { return; }
   liveAttach(es);
@@ -297,6 +306,7 @@ function connectLive() {
     refreshChatFocus(view);
   });
   const sessionsSoon = () => {
+    if (liveUnseen()) { sessDirty = true; return; }
     clearTimeout(sessTimer);
     sessTimer = setTimeout(wrap(async () => {
       await loadSessions(); renderNav();
@@ -309,6 +319,7 @@ function connectLive() {
       if (S.drawerId) openDrawer(S.drawerId, true);
     }), 300);
   };
+  sessCatchUp = sessionsSoon;
   let opened = 0;
   es.onopen = () => {
     S.connected = true; renderLivePill();

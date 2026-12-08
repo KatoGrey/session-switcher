@@ -83,6 +83,11 @@ module.exports = [{
     t.check('out of sight (the tray, minimized), it rests even with a chat at work', await rest());
     await b.eval(`window.__seen(true); return 1`);
     t.check('and moves again when it’s back', !(await rest()));
+    // Out of sight, an update isn't drawn (it was, every few seconds, all day in the tray); it is the moment it's back.
+    await b.eval(`window.__seen(false); applyActivity((S.activity || []).map(x => ({ ...x, title: 'Renamed in the tray' }))); renderLiveSoon(); return 1`);
+    t.check('out of sight, an update waits', !(await b.eval(`return document.getElementById('nav').textContent.includes('Renamed in the tray')`)));
+    await b.eval(`window.__seen(true); return 1`);
+    t.check('and is drawn as soon as it’s back', await b.eval(`return document.getElementById('nav').textContent.includes('Renamed in the tray')`));
   },
 }, {
   name: 'hub behind a chat',
