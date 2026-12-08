@@ -15,13 +15,23 @@ const AWAY_ROWS = 8;
 const AWAY_WHO = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor' };
 const AWAY_WORD = { approve: 'Needs your OK', question: 'Has a question', terminal: 'Waiting in its terminal', error: 'Stopped with an error', done: 'Finished', working: 'Still working' };
 const AWAY_NEEDS = new Set(['approve', 'question', 'terminal']);
-const Away = { win: null, data: null, at: 0, loading: false };
-try { const w = JSON.parse(store('away-win') || 'null'); if (w && w.since < w.until) Away.win = w; } catch { /* none */ }
+const Away = { win: null, data: null, at: 0, loading: false, shown: 0 };
+const awayKept = () => { try { const w = JSON.parse(store('away-win') || 'null'); return w && w.since < w.until ? w : null; } catch { return null; } };
+Away.win = awayKept();
+// Another window of the app (a chat popped out, say) may have started a newer time away, or put it away: this one follows.
+function awaySync() {
+  const w = awayKept();
+  if ((w && w.until) === (Away.win && Away.win.until)) return;
+  Away.win = w; Away.data = null; Away.at = 0;
+  if (w) loadAway(); else renderAway();
+}
+window.addEventListener('storage', e => { if (e.key === 'away-win') awaySync(); });
 
 // In front of you: shown, focused, and (in the desktop app) not tucked away in the tray.
 const awayLooking = () => document.visibilityState === 'visible' && document.hasFocus() && !(typeof outOfSight !== 'undefined' && outOfSight);
 // You're here. After a long enough gap since you were last seen, that time away is the card's (in place of any before).
 function awayBack() {
+  awaySync();
   const now = Date.now(), was = Number(store('away-seen')) || 0;
   if (was && now - was >= AWAY_GAP) {
     Away.win = { since: was, until: now }; Away.data = null; Away.at = 0;
@@ -46,10 +56,16 @@ setTimeout(() => { if (awayLooking()) awayBack(); else if (Away.win) loadAway();
 
 function loadAway(force = false) {
   const w = Away.win;
-  if (!w || !$('awaySlot') || Away.loading || (!force && Away.data && Date.now() - Away.at < 60e3)) return;
+  // (Asked again a minute on, so a chat answered meanwhile reads as it is; after a failure, a little sooner.)
+  if (!w || !$('awaySlot') || Away.loading || (!force && Date.now() - Away.at < (Away.data ? 60e3 : 15e3))) return;
   Away.loading = true;
   api(`/api/away/recap?since=${w.since}&until=${w.until}`)
-    .then(d => { if (Away.win === w) { Away.data = d; Away.at = Date.now(); renderAway(); } })
+    .then(d => {
+      if (Away.win !== w) return;
+      // Nothing happened: no card, and nothing to ask again.
+      if (d && d.empty) { Away.win = null; Away.data = null; store('away-win', ''); return; }
+      Away.data = d; Away.at = Date.now(); renderAway();
+    })
     .catch(() => { Away.at = Date.now(); })
     .finally(() => { Away.loading = false; });
 }
@@ -64,7 +80,7 @@ function awayTime(t, withDay) {
 // A chat that asked for you then may not any more (answered from the phone, say): it reads as it is now.
 function awayState(c) {
   if (!AWAY_NEEDS.has(c.state)) return c.state;
-  const x = (c.key && findActivity(c.key)) || (c.id && S.activity.find(y => y.sessionId && String(y.sessionId).toLowerCase() === String(c.id).toLowerCase()));
+  const x = (c.key && findActivity(c.key)) || (c.id && (S.activity || []).find(y => y.sessionId && String(y.sessionId).toLowerCase() === String(c.id).toLowerCase()));
   if (!x) return c.state;
   const now = ownStatus(x);
   return NEEDS.has(now) ? c.state : now === 'working' ? 'working' : 'done';
@@ -108,7 +124,9 @@ function renderAway() {
   const slot = $('awaySlot'); if (!slot) return;
   const h = awayHtml();
   if (slot._h === h) return;
-  const fresh = !slot._h && h;
+  // (The hub draws its slots afresh when you come back to it: the card rises in once per time away, not each visit.)
+  const fresh = !slot._h && h && Away.shown !== Away.win.until;
+  if (h) Away.shown = Away.win.until;
   slot.innerHTML = h; slot._h = h;
   // The welcome-back card steps aside while this one shows (ui/welcome.js), so they don't say it twice.
   if (typeof renderWelcome === 'function') renderWelcome();
@@ -133,7 +151,7 @@ document.addEventListener('click', wrap(async e => {
   // As the hub's other chat rows open it: a running one where it runs, a closed one opened here (one running in a
   // terminal, watched).
   const sid = b.dataset.sid, k = b.dataset.k;
-  const x = (k && findActivity(k)) || (sid && S.activity.find(y => y.sessionId && String(y.sessionId).toLowerCase() === sid.toLowerCase()));
+  const x = (k && findActivity(k)) || (sid && (S.activity || []).find(y => y.sessionId && String(y.sessionId).toLowerCase() === sid.toLowerCase()));
   if (x) return openActivity(x);
   if (!sid) return undefined;
   const [cs] = sessionById(sid);

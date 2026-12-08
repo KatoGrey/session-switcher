@@ -491,9 +491,14 @@ module.exports = [
       await b.send('Emulation.clearDeviceMetricsOverride'); await sleep(600);
       // Less motion: the card arrives without moving.
       await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-      const still = await b.eval(`const slot = document.getElementById('awaySlot'); slot.innerHTML = ''; slot._h = ''; renderAway(); return document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#awaySlot')).length`);
+      const redraw = `const slot = document.getElementById('awaySlot'); Away.shown = 0; slot.innerHTML = ''; slot._h = ''; renderAway(); return document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#awaySlot')).length`;
+      const still = await b.eval(redraw);
       t.check('with less motion asked for, it arrives without moving', still === 0, still);
       await b.send('Emulation.setEmulatedMedia', { features: [] });
+      t.check('otherwise it rises in', await b.eval(redraw) > 0);
+      await sleep(900);
+      await b.eval(`go('work'); return 1`); await sleep(700); await b.eval(`go('hub'); return 1`); await sleep(150);
+      t.check('once: coming back to Home later doesn’t replay it', await b.eval(`return !!document.getElementById('secAway') && document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#awaySlot')).length === 0`));
       // A row opens its chat as the hub's rows do: a running one where it runs, a closed one opened here.
       await b.eval(`window._opened = []; const o = ChatUI.open; ChatUI.open = async x => { window._opened.push(x); }; window._openKey = []; const k = ChatUI.openKey; ChatUI.openKey = async x => { window._openKey.push(x); }; return 1`);
       await b.clickOn(`#secAway .aw-row[data-sid="${demo.ID['s-notes']}"]`); await sleep(400);
@@ -516,6 +521,13 @@ module.exports = [
       await b.eval(`V6.set(true); Look.set({ theme: 'imperial' }); go('hub'); return 1`); await sleep(900);
       t.check('nor Imperial', await b.eval(`const s = document.getElementById('secAway'); return !s || getComputedStyle(s).display === 'none'`));
       await b.eval(`Look.set({ theme: 'sage', mode: 'dark' }); localStorage.removeItem('away-win'); return 1`);
+      // Nothing happened while you were away: no card, and nothing kept to ask about again.
+      let asked = 0;
+      const quiet = await t.open({ width: 1280, height: 800, seen: p => { if (p === '/api/away/recap') asked++; }, respond: p => (p === '/api/away/recap' ? { body: { empty: true, chats: [], total: 0, more: 0, counts: { needs: 0, error: 0, done: 0, working: 0 }, replies: 0, ms: 0, add: 0, del: 0, files: 0, prs: 0 } } : null) });
+      await quiet.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+      await quiet.eval(`Look.set({ theme: 'sage', mode: 'dark' }); V6.set(true); localStorage.setItem('away-seen', String(Date.now() - 5 * 3600e3)); localStorage.removeItem('away-win'); location.reload(); return 1`).catch(() => {}); await quiet.settled(3500);
+      const q = await quiet.eval(`return { slot: !!document.getElementById('awaySlot'), card: !!document.getElementById('secAway'), win: localStorage.getItem('away-win'), seen: Date.now() - Number(localStorage.getItem('away-seen')) }`);
+      t.check('nothing happened: no card, and nothing kept to ask again', asked >= 1 && q.slot && !q.card && !q.win && q.seen < 60000, { asked, q });
     },
   },
 ];
