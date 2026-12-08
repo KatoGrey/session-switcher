@@ -1,4 +1,65 @@
-# Your day in numbers, and a hub that fits your screen
+# Full access for every agent, Gemini that works live, and what happened while you were away
+
+**Full access for every agent.** One switch lets Claude, Codex, Gemini and Cursor all work without asking. It's at the bottom of the sidebar, above your account (in the top bar in the classic look), at the top of Setup → Assistants, and in Ctrl+K ("Give every agent full access").
+
+- On: every open chat that would ask first stops asking, and new chats start that way, as do partners, queued tasks, routines and subagents. Approvals already waiting are allowed.
+- Off: the chats it changed go back to how they were. If one can't, it tells you which.
+- Plan, Read only and Companion's chats aren't changed, and a question a chat asks you still waits for you.
+- The first time you turn it on, it explains what that means.
+
+**Gemini, live.** Gemini chats now run as a live session:
+
+- Gemini asks for your OK in the middle of a reply, instead of stopping with an empty answer. With Full access on, it just carries on.
+- It gets the app's built-in browser, with the browser pane beside its chat, and Playtest can use it.
+- Setup → Gemini → How Gemini runs switches back to one-off runs. A setup with an API key keeps those.
+- New Gemini chats start in the mode you choose (Setup → Assistants → New Gemini chats start in). By default they follow Claude's: Bypass or Don't ask means Full access.
+- In Plan and Edit files, Gemini may read any file or web page, so it doesn't get stuck on a file in another project.
+- Gemini and Codex subagents follow the same defaults, so the researcher works again.
+
+**While you were away.** Back after two hours or more, Home opens with a card showing:
+
+- how long you were away
+- the replies that finished, how long your assistants worked and the lines they changed
+- the chats that did something: the ones waiting for you first, then any that stopped with an error
+
+Click a chat to open it; **Got it** puts the card away. It's in the new design, and it starts counting from the first time you open this version.
+
+**Your day, by assistant.** Under Home's numbers, a slim bar splits today's agent time between Claude, Codex, Gemini and Cursor in their colours, with each one's time beside it. When today beats your most agent time, lines changed or tokens in a day, or your longest streak, a note says so once and the number lights up for a moment.
+
+**Smoother to move around.** In the new design:
+
+- A chat opens with its name at once, while it loads, and the page behind it sinks back a little.
+- Switching chats cross-fades from one to the next. Until the next one is open, the message box waits, so nothing you type goes to the chat you're leaving. If it can't open, everything goes back as it was and it tells you why.
+- Pages slide the way you're going. The highlight in Ctrl+K, Home's bar of sections, a project's tabs and the filters in Your work glide to what you pick.
+- A chat's header lifts as you scroll, and a thin ribbon runs under the message box while it works.
+- Imperial and Rebel open, switch and close chats exactly as in 6.20.0, with none of the new motion.
+
+**Faster.**
+
+- Home redraws 30–40% faster when your chats update.
+- With a chat open, the hub behind it waits until the chat closes instead of redrawing on every update.
+- Your PC only sends the windows activity that changed.
+- Long chats do about half the work while a reply streams.
+- In the tray or minimized, the window doesn't redraw or reload the chat list until it's back. It used to do both every few seconds, all day.
+
+## Fixed
+
+- Opening a Codex chat full of pictures could break Codex's connection every time, restarting every Codex chat on that account. That chat's history is now read a few turns at a time.
+- Turning Full access off quietly left a chat on full access if it couldn't change back. It now tries again, then names the chats it couldn't change.
+- Commander could start two Claudes on one conversation.
+- A stopped Codex (its account removed or set up again) could start again on its own.
+- Renaming a Codex account ended its running chats.
+- A queued task you removed while its chat was starting was still sent.
+- "Restart when idle" didn't count new chats that were still starting.
+- A chat set to carry on when usage came back stayed in memory for days after it closed.
+- A message that couldn't be sent could drop out of a very busy chat before you saw it.
+- Quitting just after opening or closing a chat could forget that change.
+- A late save of a draft could bring back text you'd already sent.
+- Copy terminal command for a Codex chat on another account used the main account.
+- A message sent while Codex was reconnecting could hide an older one that never went.
+- Your work: the details slid in again on every redraw (a file picked, a letter typed in the search), and a newly picked item kept the last one's scroll.
+
+## Earlier in 6.20 — Your day in numbers, and a hub that fits your screen
 
 **Your day in numbers.** Under the box that asks what to work on, Home now shows how much you and your assistants got done today:
 
@@ -22,7 +83,7 @@ Tokens and streaks come from the chats' own records, so they reach back months a
 - **Your day at a glance** has its hour marks back when there's room for them.
 - The bar of sections under the box is shorter. It shows what has something in it, plus Your projects, and **More** lists every other section. The classic look keeps the full bar.
 
-## Fixed
+### Fixed in 6.20
 
 - An account opened on Home could squeeze its dial and numbers side by side in a narrow column, so the numbers broke a word to a line and its buttons ran off the card. The dial now sits above its numbers when the card is narrow.
 
