@@ -246,7 +246,8 @@ const Work = (() => {
     const search = $('wkSearch'); if (search && search.value !== W.query) search.value = W.query;
     content.classList.toggle('has-selection', !!W.open);
     content.classList.toggle('detail-focus', !!(W.open && W.wide));
-    panel.dataset.key = W.open || '';
+    // (renderResults redraws the details too, which notes what they show: noted here first, they'd keep the last one's
+    // scroll and open sections, and wouldn't slide in.)
     renderResults();
     syncWorkInds(animateFilters, false);
     if (filterDir && typeof pulseTabDir === 'function') pulseTabDir($('wkResults'), filterDir);
@@ -255,8 +256,12 @@ const Work = (() => {
     const panel = $('wkInspector'); if (!panel) return;
     const focused = panel.contains(document.activeElement) ? document.activeElement : null;
     const target = focusSelector(focused), saved = rememberInspector();
+    // They slide in when they show another item, not each time they're drawn again (a file picked, details loaded):
+    // that made the whole panel jump and fade, and a click just then missed.
+    const another = !!W.open && (panel.dataset.key || '') !== W.open;
     panel.dataset.key = W.open || '';
     panel.innerHTML = inspectorHtml();
+    if (another) panel.querySelector('.wk-inspector-body')?.classList.add('wk-enter');
     restoreInspector(saved);
     syncWorkInds(false, animateTabs);
     if (tabDir && typeof pulseTabDir === 'function') pulseTabDir(panel.querySelector('.wk-inspector-body'), tabDir);
