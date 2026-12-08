@@ -2568,7 +2568,13 @@ async function handleApi(req, res, url, remote = false) {
     const rows = [];
     for (const p of sessionsWithCodex().projects) {
       if (aide.isHere(p.cwd)) continue;
-      for (const s of p.sessions) if (s.updated > since) rows.push({ id: s.id, title: s.title, folder: p.name, cwd: p.cwd, provider: s.provider || 'claude', updated: s.updated, headless: !!s.headless });
+      for (const s of p.sessions) if (s.updated > since) rows.push({ id: s.id, title: s.title, folder: p.name, cwd: p.cwd, provider: s.provider || 'claude', updated: Math.round(s.updated), headless: !!s.headless });
+    }
+    // A Claude Code record is written to after a reply too (who has it open, what was used): when its last reply was
+    // written is what counts (the activity list's cached read of its end).
+    for (const r of rows) {
+      if (r.provider !== 'claude' || !(r.updated <= until)) continue;
+      try { const t = tailOf(sessions.fileFor(r.id)); if (t.textAt) r.updated = Math.round(t.textAt); } catch { /* unreadable: as the list has it */ }
     }
     const going = [...chats.chats.values()].filter(c => c.activity && c.activity.workAt && c.activity.phase !== 'ended' && !(c.pending && c.pending.size)).map(c => ({ start: chatLib.turnSpan(c.activity, now).start }));
     const out = awayLib.buildAway({ since, until, spans: kept.spans, lines: kept.lines, keptFrom: kept.keptFrom, going, live: activityList(), rows });
