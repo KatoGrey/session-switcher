@@ -786,4 +786,112 @@ module.exports = [
       await b.eval(`V6.set(false); return 1`);
     },
   },
+  {
+    // Ryan's themes, Imperial and Rebel (data-family="saga"), look and move exactly as in 6.20.0: none of the newer
+    // motion above reaches them (no ghost or fade when switching chats, no close fade, no page dim, no gliding pills).
+    name: 'nav motion saga',
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 900 });
+      await sleep(700);
+      for (const theme of ['imperial', 'rebel']) {
+        await b.eval(`Look.set({ theme: '${theme}', mode: 'dark' }); Local.motion = true; applyMotion(); await go('hub'); return 1`);
+        await sleep(700);
+        const r = await b.eval(`return (async () => {
+          const wait = ms => new Promise(res => setTimeout(res, ms));
+          const anims = [];
+          const origAnim = Element.prototype.animate;
+          Element.prototype.animate = function(kf, opts) {
+            anims.push((this.id || String(this.className || this.tagName)) + ' ' + JSON.stringify(kf));
+            return origAnim.call(this, kf, opts);
+          };
+          const origApi = api;
+          const chat = document.getElementById('chat');
+          const out = { saga: sagaLook(), motion: document.body.classList.contains('motion') };
+          try {
+            // Opening a chat: only 6.20.0's grow (a clip-path), never a slide or scale, and nothing on the page behind.
+            await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+            await wait(300);
+            out.openAnims = anims.splice(0).filter(a => /^(chat|page|cScroll) |^c-head|^c-dock/.test(a) && !/clipPath/.test(a));
+            out.pageOpacity = getComputedStyle(document.getElementById('page')).opacity;
+            out.aura = getComputedStyle(chat.querySelector('.c-main'), '::before').content;
+            out.headZ = getComputedStyle(chat.querySelector('.c-head')).zIndex;
+            chat.classList.add('is-working');
+            out.ribbon = getComputedStyle(chat.querySelector('.c-dock'), '::before').animationName;
+            chat.classList.remove('is-working');
+
+            // Switching between two open chats: the header stays the old chat's until the new one is in, with no
+            // ghost, no fade class and no animation on the feed, title or crest.
+            S.navFold.delete('open'); renderNav();
+            const list = railOpen();
+            out.openCount = list.length;
+            if (list.length >= 2) {
+              await ChatUI.openKey(list[0].key);
+              await wait(300);
+              anims.splice(0);
+              const titleBefore = document.getElementById('cTitle').textContent;
+              let release; const gate = new Promise(res => { release = res; });
+              api = async (url, body) => { if (url === '/api/chat/attach') await gate; return origApi(url, body); };
+              const p = ChatUI.openKey(list[1].key);
+              await wait(60);
+              out.mid = {
+                ghost: !!document.querySelector('.c-ghost'),
+                swapping: chat.classList.contains('chat-swapping'),
+                feedSwitching: document.getElementById('cFeed').classList.contains('feed-switching'),
+                titleKept: document.getElementById('cTitle').textContent === titleBefore,
+              };
+              release(); await p; await wait(400);
+              api = origApi;
+              out.switchAnims = anims.splice(0).filter(a => /cScroll|c-ghost|c-tt|cCrest|page/.test(a));
+            }
+
+            // Closing: hidden at once, no fade class, and nothing animates.
+            ChatUI.close();
+            out.closed = { hidden: chat.hidden, closing: chat.classList.contains('closing') };
+            await wait(300);
+            out.closeAnims = anims.splice(0).filter(a => /chat|page/.test(a));
+
+            // Changing page: no cascade on the new page's rows; a project keeps its tabs' own underline.
+            await go('recent'); await wait(400);
+            out.pageAnims = anims.splice(0).filter(a => /row|world/.test(a));
+            const proj = S.projects.find(x => x.sessions.length) || S.projects[0];
+            await go('folder', proj.cwd); await wait(400);
+            out.wtInd = !!document.querySelector('#wpBar .wt-ind');
+            out.bannerName = document.querySelector('#wpHero .wp-art')?.style.viewTransitionName || '';
+            await go('hub'); await wait(300);
+
+            // Ctrl K: no gliding pill; the box rises in as before.
+            openPalette(); await wait(50);
+            out.palHl = !!document.querySelector('#palList .pal-hl');
+            out.palBox = getComputedStyle(document.querySelector('#palette .pal-box')).animationName;
+            closePalette();
+
+            // A menu grows in by its "pop" class, as before.
+            showMenu(document.getElementById('seek'), [{ label: 'One', run() {} }, { label: 'Two', run() {} }]);
+            await wait(30);
+            const m = document.getElementById('menu');
+            out.menu = { pop: m.classList.contains('pop'), anim: getComputedStyle(m).animationName };
+            closeMenu();
+            return out;
+          } finally {
+            api = origApi;
+            Element.prototype.animate = origAnim;
+            if (!chat.hidden) ChatUI.close(true);
+          }
+        })()`);
+        t.check(`${theme}: it's the saga look with animations on`, r.saga && r.motion, r);
+        t.check(`${theme}: opening a chat uses 6.20.0's grow only, with no page dim or chat-pane aura`,
+          !r.openAnims.length && r.pageOpacity === '1' && r.aura === 'none' && r.headZ === 'auto', r);
+        t.check(`${theme}: the working band is 6.20.0's full-width sweep`, r.ribbon === 'work-sweep', r);
+        t.check(`${theme}: switching chats keeps the header until the chat is in, with no ghost, fade or feed animation`,
+          r.openCount >= 2 && !r.mid.ghost && !r.mid.swapping && !r.mid.feedSwitching && r.mid.titleKept && !r.switchAnims.length, r);
+        t.check(`${theme}: closing a chat hides it at once, with no fade`,
+          r.closed.hidden && !r.closed.closing && !r.closeAnims.length, r);
+        t.check(`${theme}: changing page runs no row cascade, and a project keeps its tabs' underline and banner name`,
+          !r.pageAnims.length && !r.wtInd && r.bannerName === 'world-banner', r);
+        t.check(`${theme}: Ctrl K shows no gliding pill and the box rises in`, !r.palHl && r.palBox === 'rise', r);
+        t.check(`${theme}: menus grow in by the pop class`, r.menu.pop && r.menu.anim === 'menu-in', r);
+      }
+      await b.eval(`Look.set({ theme: 'crimson' }); return 1`);
+    },
+  },
 ];

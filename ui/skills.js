@@ -112,6 +112,8 @@ const Skills = (() => {
   function placeSegInd(anim = true) {
     const seg = document.querySelector('.sk-seg'), on = seg && seg.querySelector('[aria-selected="true"]'), ind = seg && seg.querySelector('.sk-seg-ind');
     if (!on || !ind) return;
+    // Imperial and Rebel: placed as in 6.20.0 (ui/skills.css eases it there).
+    if (sagaLook()) { if (!anim) ind.style.transition = 'none'; ind.style.width = `${on.offsetWidth}px`; ind.style.transform = `translateX(${on.offsetLeft}px)`; if (!anim) requestAnimationFrame(() => { ind.style.transition = ''; }); return; }
     const left = on.offsetLeft, width = on.offsetWidth;
     if (!anim && ind._placed && ind._left === left && ind._width === width) return;
     const prev = anim && ind._placed ? ind.getBoundingClientRect() : null;
@@ -131,6 +133,7 @@ const Skills = (() => {
     }
   }
   function drawBody(animInd = false) {
+    if (sagaLook()) { draw(); return; }   // Imperial and Rebel: the whole page redraws, as in 6.20.0
     const root = document.querySelector('#page > .sk'), body = root && root.querySelector(':scope > .sk-body');
     if (!root || !body) { draw(); return; }
     root.dataset.tab = st.tab;

@@ -417,7 +417,8 @@ function renderPal() {
   }
   if (empty && !shown) html += empty;
   const list = $('palList');
-  list.innerHTML = (html ? '<li class="pal-hl still" role="presentation" aria-hidden="true"></li>' + html : '<li class="pal-empty" role="presentation">Nothing here yet.</li>');
+  // (No gliding pill in Imperial and Rebel: their chosen row is marked as in 6.20.0.)
+  list.innerHTML = (html ? (sagaLook() ? '' : '<li class="pal-hl still" role="presentation" aria-hidden="true"></li>') + html :'<li class="pal-empty" role="presentation">Nothing here yet.</li>');
   if (picks.length) $('palQ').setAttribute('aria-activedescendant', `pal-${Pal.sel}`); else $('palQ').removeAttribute('aria-activedescendant');
   list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   placePalHl(false);
