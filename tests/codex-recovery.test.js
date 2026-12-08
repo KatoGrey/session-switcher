@@ -267,3 +267,33 @@ test('codex: a chat’s history whose answer breaks Codex’s connection asks fo
   assert.deepEqual(limits(), [12, 3, 3], 'opening it again asks for three straight away');
   assert.equal(f.procs.length, 2, 'and breaks nothing');
 });
+
+test('codex: an app-server stopped for good while the old one is still going away isn’t started again', { timeout: 10000 }, async t => {
+  // Its chat is waiting to open its conversation on the fresh one when the account is removed (or set up afresh).
+  const f = fakeCodex(t, usual(), { exitMs: 400 });
+  const srv = new CodexServer({});
+  const { chat } = chatOn(t, srv);
+  await openChat(chat);
+  breakPipe(f.procs[0]);
+  assert.ok(await until(() => chat.reopening && !srv.proc), 'the chat waits for the fresh one');
+  srv.stop(true);
+  await sleep(900);
+  assert.equal(f.procs.length, 1, 'no new app-server, untracked, after it was stopped');
+  assert.ok(await until(() => chat.state === 'ended'), 'its chat ends, as when it’s stopped while running');
+});
+
+test('codex: a review whose app-server is stopped for good doesn’t start another one to tidy up', { timeout: 10000 }, async t => {
+  const f = fakeCodex(t, usual());
+  const { createCodex } = require('../lib/codex');
+  const codex = createCodex({ getConfig: () => ({ prefs: { cleanEnv: false }, codex: { enabled: true } }), chats: {}, usage: {} });
+  t.after(() => { try { codex.dispose(); } catch { /* gone */ } });
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-cxr-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const review = codex.review({ cwd, target: { type: 'uncommittedChanges' } });
+  review.catch(() => {});
+  assert.ok(await until(() => f.procs[0] && f.procs[0].sent.some(m => m.method === 'review/start')), 'the review started');
+  codex.dispose();
+  await assert.rejects(review);
+  await sleep(300);
+  assert.equal(f.procs.length, 1, 'nothing started afresh for it');
+});
