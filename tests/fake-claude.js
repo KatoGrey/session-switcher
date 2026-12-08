@@ -25,6 +25,8 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   let m; try { m = JSON.parse(line); } catch { return; }
   if (m.type === 'control_request') {
     const r = m.request || {};
+    // A test can make mode changes fail, as Claude Code sometimes refuses one: a file named refuse-modes in its folder.
+    if (r.subtype === 'set_permission_mode' && fs.existsSync(path.join(os.homedir(), '.claude', 'refuse-modes'))) return out({ type: 'control_response', response: { subtype: 'error', request_id: m.request_id, error: 'Mode changes are refused.' } });
     const response = r.subtype === 'initialize' ? { commands: [{ name: 'compact', description: 'Compact', argumentHint: '' }], models: [{ value: 'default', displayName: 'Default', description: 'The default' }, { value: 'opus', displayName: 'Opus', description: 'Complex work' }, { value: 'sonnet', displayName: 'Sonnet', description: 'Everyday' }, { value: 'fable', displayName: 'Fable', description: 'Toughest' }, { value: 'haiku', displayName: 'Haiku', description: 'Fast' }], account: { email: 'tester@example.com' } } : {};
     return out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response } });
   }

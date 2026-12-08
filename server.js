@@ -417,11 +417,13 @@ function defaultModeOf(provider) {
   return chatLib.MODES.includes(p.claudeMode) ? p.claudeMode : 'default';
 }
 // On: every open chat that asks first goes to full access (its mode kept), and the approvals waiting on a card are
-// allowed. Off: the chats it changed go back. Says how many of each.
+// allowed. Off: the chats it changed go back. Says how many of each, and names the chats that couldn't change (turning
+// it off, those still have full access; each is tried twice first).
 async function applyFullAccess(on) {
   let switched = 0, back = 0, allowed = 0;
-  const jobs = [];
-  const change = (chat, mode, then) => jobs.push(Promise.resolve().then(() => chat.setMode(mode)).then(then, err => log(`Full access: couldn’t change ${chat.key} to ${mode} (${err.message})`)));
+  const jobs = [], failed = [];
+  const miss = (chat, mode, err) => { failed.push(chat); log(`Full access: couldn’t change ${chat.key} to ${mode} (${err.message})`); };
+  const change = (chat, mode, then) => jobs.push(Promise.resolve().then(() => chat.setMode(mode)).catch(err => { if (on || chat.state === 'ended') throw err; return chat.setMode(mode); }).then(then, err => miss(chat, mode, err)));
   const open = [...chats.chats.values()].filter(chat => chat.state !== 'ended' && !chat.aide && !aide.isHere(chat.cwd));
   for (const chat of open) {
     const provider = chat.provider || 'claude';
@@ -445,10 +447,10 @@ async function applyFullAccess(on) {
   if (!on) for (const lead of open.filter(c => !c.parentKey)) {
     for (const mate of pairs.crewOf(lead).filter(p => p.state !== 'ended' && p !== lead && p.fullWas === undefined)) {
       const m = followMode(lead.provider || 'claude', lead.permissionMode, mate.provider || 'claude');
-      if (m && m !== mate.permissionMode && mate.permissionMode === fullAccess.FULL[mate.provider || 'claude']) { try { await mate.setMode(m); back++; } catch (err) { log(`Full access: a partner couldn’t follow back (${err.message})`); } }
+      if (m && m !== mate.permissionMode && mate.permissionMode === fullAccess.FULL[mate.provider || 'claude']) { try { await mate.setMode(m); back++; } catch (err) { failed.push(mate); log(`Full access: a partner couldn’t follow back (${err.message})`); } }
     }
   }
-  return { switched, back, allowed };
+  return { switched, back, allowed, failed: failed.length, failedTitles: failed.map(chat => chat.title || 'Untitled chat') };
 }
 const chats = chatLib.createChatManager({
   envFor: opts => subagents.envFor({ work: !!opts.work }),
@@ -3653,7 +3655,7 @@ async function handleApi(req, res, url, remote = false) {
       c.prefs.fullAccess = body.on;
       save();
       const r = await applyFullAccess(body.on);
-      log(`Full access ${body.on ? 'on' : 'off'}: ${r.switched} chats switched, ${r.back} back, ${r.allowed} requests allowed.`);
+      log(`Full access ${body.on ? 'on' : 'off'}: ${r.switched} chats switched, ${r.back} back, ${r.allowed} requests allowed, ${r.failed} couldn’t change.`);
       broadcast('accounts', {});   // every window shows it (they reload their settings)
       return send(res, 200, { on: body.on, ...r, prefs: c.prefs });
     }
