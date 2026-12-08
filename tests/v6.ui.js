@@ -547,7 +547,9 @@ module.exports = [
       const redraw = `const slot = document.getElementById('awaySlot'); Away.shown = 0; slot.innerHTML = ''; slot._h = ''; renderAway(); return document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#awaySlot')).length`;
       const still = await b.eval(redraw);
       t.check('with less motion asked for, it arrives without moving', still === 0, still);
-      await b.send('Emulation.setEmulatedMedia', { features: [] });
+      // (Motion allowed outright, as tests/browser.js starts every page: clearing the emulation would hand it to the
+      // computer's own setting, and GitHub's Macs ask for less motion.)
+      await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
       t.check('otherwise it rises in', await b.eval(redraw) > 0);
       await sleep(900);
       await b.eval(`go('work'); return 1`); await sleep(700); await b.eval(`go('hub'); return 1`); await sleep(150);
