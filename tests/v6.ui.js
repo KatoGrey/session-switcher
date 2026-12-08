@@ -303,6 +303,51 @@ module.exports = [
     },
   },
   {
+    name: 'new design: who worked today and records',
+    // Your day's agent time split between the assistants that worked today (the stand-in: Claude 3h 20m, Codex 1h 50m,
+    // Gemini 1h 10m, no Cursor), and a personal record (its 1,550 lines changed beat every day before) said once a day.
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 900 });
+      await sleep(600);
+      await b.eval(`window._said = []; const t0 = toast; toast = (m, ...a) => { window._said.push(String(m)); return t0(m, ...a); }; Look.set({ theme: 'sage', mode: 'dark' }); V6.set(true); localStorage.removeItem('day-records'); Day.told = null; go('hub'); return 1`);   // (the page may have opened on Home and said it already: start today's notes afresh)
+      await sleep(1600);
+      await b.eval(`store('day-recap-seen', Day.data.week.from); Day.recap = false; renderDay(); return 1`);   // (Last week's card shows by itself on Mondays)
+      const who = await b.eval(`const w = document.querySelector('#secDay .dy-who'); return w ? { names: [...w.querySelectorAll('.dy-w')].map(x => x.textContent.replace(/\\s+/g, ' ').trim()), segs: [...w.querySelectorAll('.dy-split i')].map(x => ({ c: x.className, w: Math.round(x.getBoundingClientRect().width), bg: getComputedStyle(x).backgroundColor, tip: x.title })), under: w.getBoundingClientRect().top >= document.querySelector('#secDay .dy-tiles').getBoundingClientRect().bottom - 1, label: w.getAttribute('aria-label') } : null`);
+      t.check('who worked today: Claude, Codex and Gemini with their times, most first, no Cursor', who && JSON.stringify(who.names) === JSON.stringify(['Claude 3h 20m', 'Codex 1h 50m', 'Gemini 1h 10m']), who);
+      t.check('a slim bar in their colours, split by time, under the figures', who && who.segs.length === 3 && who.segs.map(s => s.c).join() === 'p-claude,p-codex,p-gemini' && who.segs[0].w > who.segs[1].w && who.segs[1].w > who.segs[2].w && new Set(who.segs.map(s => s.bg)).size === 3 && who.under, who);
+      t.check('hovering says the replies each one gave', who && /Claude: 3h 20m \(53%\), 20 replies/.test(who.segs[0].tip) && /Gemini: 1h 10m \(18%\), 6 replies/.test(who.label), who);
+      const rec = await b.eval(`const l = [...document.querySelectorAll('#secDay .dy-t')].find(x => x.querySelector('.dy-k').textContent === 'Lines changed'); return { said: window._said.filter(m => /record/.test(m)), shown: document.getElementById('toast').textContent, rec: l.classList.contains('rec'), lit: l.classList.contains('dy-new'), sub: l.querySelector('.dy-s').textContent, kept: localStorage.getItem('day-records'), agentRec: [...document.querySelectorAll('#secDay .dy-t.dy-new')].length }`);
+      t.check('a record beaten today is said: the most lines changed in a day', rec.said.length === 1 && rec.said[0] === 'A new personal record today: 1,550 lines changed, the most in a day.' && /personal record/.test(rec.shown), rec);
+      t.check('its figure lights up and says your most yet; nothing else is a record', rec.rec && rec.lit && /\+1,240\s*−310/.test(rec.sub) && /your most yet/.test(rec.sub) && rec.agentRec === 1, rec);
+      t.check('remembered for today', /"said":\["lines"\]/.test(rec.kept || ''), rec.kept);
+      await b.eval(`go('work'); return 1`); await sleep(500);
+      await b.eval(`go('hub'); loadDay(true); return 1`); await sleep(1200);
+      const back = await b.eval(`return { said: window._said.filter(m => /record/.test(m)).length, fresh: Day.told === Day.data, vis: document.visibilityState, kept: localStorage.getItem('day-records') }`);
+      t.check('back on Home with a fresh count: not said again', back.said === 1 && back.fresh, back);
+      await t.shot(b, '1440');
+      await b.eval(`location.reload(); return 1`).catch(() => {}); await b.settled(3000);
+      await b.eval(`window._said = []; const t0 = toast; toast = (m, ...a) => { window._said.push(String(m)); return t0(m, ...a); }; go('hub'); return 1`); await sleep(1600);
+      const again = await b.eval(`const l = [...document.querySelectorAll('#secDay .dy-t')].find(x => x.querySelector('.dy-k').textContent === 'Lines changed'); return l ? { said: window._said.filter(m => /record/.test(m)).length, shown: /personal record/.test(document.getElementById('toast')?.textContent || ''), rec: l.classList.contains('rec'), lit: !!document.querySelector('#secDay .dy-new') } : null`);
+      t.check('after a reload: still marked, but not said again or lit', again && again.said === 0 && !again.shown && again.rec && !again.lit, again);
+      // A new day starts the count again (the record is said once that day too).
+      await b.eval(`localStorage.setItem('day-records', JSON.stringify({ day: '2020-01-01', said: ['lines'] })); Day.told = null; renderDay(); return 1`); await sleep(300);
+      t.check('a stale day’s note doesn’t stop today’s', await b.eval(`return window._said.filter(m => /record/.test(m)).length === 1`));
+      // Widths: the row fits across an ultrawide page, a laptop and a phone.
+      try {
+        for (const [w, h, name] of [[2550, 1300, '2550'], [1440, 900, '1440b'], [390, 844, 'phone']]) {
+          await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(800);
+          const fit = await b.eval(`const s = document.getElementById('secDay'), w = s && s.querySelector('.dy-who'); if (!w) return null; const r = s.getBoundingClientRect(), q = w.getBoundingClientRect(), bar = w.querySelector('.dy-split').getBoundingClientRect(); return { inside: q.left >= r.left - 1 && q.right <= r.right + 1 && [...w.querySelectorAll('.dy-w')].every(x => x.getBoundingClientRect().right <= r.right + 1), bar: Math.round(bar.width), over: s.scrollWidth <= s.clientWidth + 1 }`);
+          t.check(`${name}: who worked today fits inside your day, its bar showing`, fit && fit.inside && fit.over && fit.bar >= 60, fit);
+          await b.eval(`document.getElementById('secDay').scrollIntoView({ block: 'start' }); return 1`); await sleep(300);
+          await t.shot(b, name);
+        }
+      } finally { await b.send('Emulation.clearDeviceMetricsOverride'); await sleep(300); }
+      // No agent time today: no row.
+      await b.eval(`Day.data = { ...Day.data, work: { ...Day.data.work, today: { ...Day.data.work.today, ms: 0, by: {} } } }; renderDay(); return 1`); await sleep(200);
+      t.check('no agent time today: no row', await b.eval(`return !!document.getElementById('secDay') && !document.querySelector('#secDay .dy-who')`));
+    },
+  },
+  {
     name: 'new design: Active now in the sidebar',
     // In the new design the sidebar stays beside a chat instead of the chat window's own list, so its Active now does
     // what that list does: drag a chat into a new place (the same order the list keeps), Esc to put it back, and

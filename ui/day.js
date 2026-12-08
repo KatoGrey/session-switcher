@@ -1,15 +1,16 @@
 'use strict';
 /* Your day, in numbers (the new design's hub, under the box to start something): chats today against a usual day, how
    long the assistants worked (and the most at once), tokens against a usual day, lines changed, the run of days in a
-   row you've worked, your best day; the last 14 days as bars and the last 26 weeks as squares, one a day, darker the
-   more was done. On Mondays (and whenever you press Last week) a card sums up the week before.
+   row you've worked, your best day; who did today's work (the agent time split between the assistants); a note the
+   first time a day beats a personal record; the last 14 days as bars and the last 26 weeks as squares, one a day,
+   darker the more was done. On Mondays (and whenever you press Last week) a card sums up the week before.
 
    From GET /api/lite/days: tokens and chats from the chats' own records (lib/lite-tokens.js: Claude's and Codex's,
    wherever they ran, counted in the background every 15 minutes, plus Gemini's from the app's own chats), and the day
    totals the app keeps itself (lib/daytotals.js: agent time, replies, the most at once, lines changed, for chats run
    here). A figure with nothing counted yet says so instead of showing a zero. */
 
-const Day = { data: null, at: 0, loading: false, recap: false };
+const Day = { data: null, at: 0, loading: false, recap: false, told: null };
 function loadDay(force = false) {
   if (!$('daySlot')) return;   // only where the band is: the new design's hub (so the classic look never starts a count)
   const d = Day.data, wait = d && d.counting ? 60e3 : 5 * 60e3;   // a count that failed waits like a finished one
@@ -90,6 +91,57 @@ function dayBars(days, usual) {
   return `<div class="dy-bars" role="img" aria-label="${esc(`The last 14 days of tokens; today ${dayTok(list[list.length - 1].total)}`)}">${cols}${line}</div>`;
 }
 
+// Who did the work today: today's agent time split between the assistants, as one slim bar in their colours with each
+// one's time beside it. Only the ones that worked today; nothing on a day with no agent time.
+const DAY_WHO = [['claude', 'Claude'], ['codex', 'Codex'], ['gemini', 'Gemini'], ['cursor', 'Cursor']];
+function dayWho(wt) {
+  const by = (wt && wt.by) || {};
+  const list = DAY_WHO.map(([k, name]) => ({ k, name, ms: (by[k] && by[k].ms) || 0, turns: (by[k] && by[k].turns) || 0 })).filter(x => x.ms > 0).sort((a, b) => b.ms - a.ms);
+  const total = list.reduce((n, x) => n + x.ms, 0);
+  if (!total) return '';
+  const tip = x => `${x.name}: ${dayDur(x.ms)} (${Math.round((x.ms / total) * 100)}%), ${plural(x.turns, 'reply', 'replies')}`;
+  const segs = list.map(x => `<i class="p-${x.k}" style="flex-grow:${Math.round((x.ms / total) * 1000)}" title="${esc(tip(x))}"></i>`).join('');
+  const names = list.map(x => `<span class="dy-w p-${x.k}" title="${esc(tip(x))}">${esc(x.name)} <b>${esc(dayDur(x.ms))}</b></span>`).join('');
+  return `<div class="dy-who" role="group" aria-label="${esc(`Who did the work today: ${list.map(tip).join('; ')}`)}"><span class="dy-k">Who worked today</span><span class="dy-split" aria-hidden="true">${segs}</span><span class="dy-ws">${names}</span></div>`;
+}
+
+// Personal records: today beating the most agent time, lines changed or tokens in a day, or the longest streak. Only
+// with days before to beat (never on the first day of counting).
+function dayRecords(d) {
+  const t = d.today || {}, w = d.work, wt = w && w.today, b = w && w.before, out = [];
+  if (wt && b && w.since && w.since !== t.day) {
+    if (b.ms && wt.ms > b.ms.ms) out.push({ k: 'ms', tile: 'Agent time', v: `${dayDur(wt.ms)} of agent time`, more: 'the most in a day' });
+    const n = (wt.add || 0) + (wt.del || 0);
+    if (b.lines && n > b.lines.lines) out.push({ k: 'lines', tile: 'Lines changed', v: `${dayNum(n)} lines changed`, more: 'the most in a day' });
+  }
+  if (d.todayCounts && d.longestBefore > 0 && d.streak > d.longestBefore && d.streak > 2) out.push({ k: 'streak', tile: 'Streak', v: `${d.streak} days in a row`, more: 'your longest streak yet' });
+  if (d.best && d.best.day === t.day && t.total > 0 && d.activeDays > 1 && d.since !== t.day) out.push({ k: 'tokens', tile: 'Best day', v: `${dayTok(t.total)} tokens`, more: 'the most in a day' });
+  return out;
+}
+// Each record is said once a day: a note, and its figure lights up for a moment. Kept in localStorage, so a reload or
+// coming back to Home doesn't say it again. (With the window hidden, it waits until it's seen.)
+function dayAnnounce(d) {
+  const recs = dayRecords(d);
+  if (!recs.length) return;
+  let seen = null;
+  try { seen = JSON.parse(store('day-records') || 'null'); } catch { /* none yet */ }
+  if (!seen || seen.day !== d.today.day || !Array.isArray(seen.said)) seen = { day: d.today.day, said: [] };
+  const fresh = recs.filter(r => !seen.said.includes(r.k));
+  if (!fresh.length) return;
+  if (document.visibilityState === 'hidden') {
+    if (!Day.waiting) { Day.waiting = true; document.addEventListener('visibilitychange', () => { Day.waiting = false; Day.told = null; renderDay(); }, { once: true }); }
+    return;
+  }
+  seen.said.push(...fresh.map(r => r.k));
+  store('day-records', JSON.stringify(seen));
+  // "A new personal record today: 1,550 lines changed, the most in a day." / "New personal records today: 6h 20m of agent
+  // time, 1,550 lines changed and 13 days in a row."
+  const vs = fresh.map(r => r.v);
+  toast(fresh.length === 1 ? `A new personal record today: ${vs[0]}, ${fresh[0].more}.` : `New personal records today: ${vs.slice(0, -1).join(', ')} and ${vs[vs.length - 1]}.`, 8000, null, { tone: 'success' });
+  const tiles = [...document.querySelectorAll('#secDay .dy-t')];
+  for (const r of fresh) tiles.find(x => x.querySelector('.dy-k')?.textContent === r.tile)?.classList.add('dy-new');
+}
+
 // The bars and the squares, drawn once per answer from the server (the band redraws more often than that).
 let dayDrawn = { d: null, h: '' };
 function dayCharts(d) {
@@ -141,7 +193,8 @@ function dayHtml() {
   const pct = u && u.total ? Math.round((t.total / u.total) * 100) : null;
   tiles.push(dayTile('Tokens today', t.total ? dayTok(t.total) : '—', pct === null ? (t.total ? '' : 'none counted yet') : `<i class="dy-bar" aria-hidden="true"><i style="width:${Math.min(100, pct)}%"></i></i>${pct}% of usual`, { tip: `Everything the models read and wrote today, most of it read back from their cache. New input and output: ${dayTok(t.fresh || 0)}. Claude and Codex wherever they ran; Gemini in the app’s chats${t.gemini ? ` (${dayTok(t.gemini)} today)` : ''}. Cursor doesn’t say. Counted every 15 minutes.` }));
   // Lines changed today: what replies added and removed.
-  if (wt) tiles.push(dayTile('Lines changed', wt.add + wt.del ? esc(dayTok(wt.add + wt.del)) : '—', wt.add + wt.del ? `+${dayNum(wt.add)} −${dayNum(wt.del)}` : 'none yet today', { tip: `What replies in the app’s chats added and removed today${wt.files ? `, in ${plural(wt.files, 'file')}` : ''} (each reply’s “Changed N files”). A reply that changed over 100 files (a branch switch, an install) isn’t counted, nor lock files and build output, and a file counts for 2,000 lines at most.` }));
+  const linesRec = dayRecords(d).some(r => r.k === 'lines');
+  if (wt) tiles.push(dayTile('Lines changed', wt.add + wt.del ? esc(dayTok(wt.add + wt.del)) : '—', wt.add + wt.del ? `<span>+${dayNum(wt.add)} −${dayNum(wt.del)}</span>${linesRec ? '<span>your most yet</span>' : ''}` : 'none yet today', { cls: linesRec ? 'rec' : '', tip: `What replies in the app’s chats added and removed today${wt.files ? `, in ${plural(wt.files, 'file')}` : ''} (each reply’s “Changed N files”). A reply that changed over 100 files (a branch switch, an install) isn’t counted, nor lock files and build output, and a file counts for 2,000 lines at most.` }));
   // The streak: days in a row. Today joins it once there's work today.
   const best = d.todayCounts && d.longest && d.streak >= d.longest && d.streak > 2;
   tiles.push(dayTile('Streak', `${d.streak}<small> day${d.streak === 1 ? '' : 's'}</small>`, !d.streak ? 'start one today' : !d.todayCounts ? 'keep it going today' : best ? 'your longest yet' : `longest ${d.longest}`, { cls: `streak${best ? ' rec' : ''}`, tip: 'Days in a row with work in any chat.' }));
@@ -149,7 +202,7 @@ function dayHtml() {
   const record = d.best && d.best.day === t.day && t.total > 0 && d.activeDays > 1;
   tiles.push(record ? dayTile('Best day', dayTok(t.total), 'today, a new record', { cls: 'rec' }) : d.best ? dayTile('Best day', dayTok(d.best.total), esc(dayDate(d.best.day, { month: 'short', day: 'numeric', year: 'numeric' })), { tip: `Your most tokens in a day since ${d.since ? dayDate(d.since, { month: 'short', day: 'numeric', year: 'numeric' }) : 'the records start'}.${d.bestChats ? ` Most chats in a day: ${d.bestChats.chats}, ${dayDate(d.bestChats.day)}.` : ''}` }) : '');
   return `${recapHtml(d)}<section class="sec v6-day" id="secDay" data-sec="day" aria-label="Your day in numbers">
-    <div class="dy-tiles">${tiles.filter(Boolean).join('')}</div>
+    <div class="dy-now"><div class="dy-tiles">${tiles.filter(Boolean).join('')}</div>${dayWho(wt)}</div>
     ${dayCharts(d)}
   </section>`;
 }
@@ -157,6 +210,7 @@ function renderDay() {
   const slot = $('daySlot'); if (!slot) return;
   const h = dayHtml();
   if (slot._h !== h) { slot.innerHTML = h; slot._h = h; }
+  if (Day.data && Day.data.ready && Day.told !== Day.data) { Day.told = Day.data; dayAnnounce(Day.data); }   // (once per answer from the server)
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-day]'); if (!b) return;
