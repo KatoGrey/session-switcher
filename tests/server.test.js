@@ -396,6 +396,39 @@ cx.createCodex = ({account, chats, getConfig}) => {
   } finally { await s.stop(); }
 });
 
+test('quit: a chat opened just before quitting is in the list the next start offers', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-quit-open-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const home = path.join(dir, 'home'), cwd = path.join(dir, 'work'), projects = path.join(home, '.claude', 'projects', 'work');
+  fs.mkdirSync(projects, { recursive: true }); fs.mkdirSync(cwd);
+  fs.writeFileSync(path.join(projects, 'aaaaaaaa-1111-4222-8333-444444444449.jsonl'), JSON.stringify({ type: 'user', cwd, timestamp: new Date().toISOString(), message: { content: 'A quit test project' } }) + '\n');
+  fs.writeFileSync(path.join(dir, 'accounts.json'), JSON.stringify({ claudeCommand: path.join(dir, 'no-claude-here') }));
+  const preload = path.join(dir, 'fake-codex.cjs');
+  fs.writeFileSync(preload, `
+const cx = require(${JSON.stringify(path.join(APP, 'lib/codex.js'))});
+const { LiveChat } = require(${JSON.stringify(path.join(APP, 'lib/chat.js'))});
+require(${JSON.stringify(path.join(APP, 'lib/snapshots.js'))}).warm = () => {};
+class TestChat extends LiveChat {
+  start() { this.provider = 'codex'; this.sessionId = 'bbbbbbbb-1111-4222-8333-000000000009'; this.setState('ready'); }
+  async beforeTurn() {}
+  send() {}
+  stop() { this.end(0); return this.exited; }
+}
+cx.createCodex = ({account, chats, getConfig}) => {
+  const state = () => ({id:account.id, name:account.name, provider:'codex', enabled:true, checked:true, installed:true, signedIn:true});
+  return { ACCOUNT:account, publicState:state, refreshAccount:async()=>state(), refreshUsage:async()=>{},
+    list:async()=>[], cached:()=>[], known:()=>null, models:async()=>[], stop:()=>{}, config:getConfig,
+    open:opts=>chats.open({...opts, account, Chat:TestChat}) };
+};`);
+  const s = await startServer(dir, { home, preload });
+  try {
+    const opened = await s.call('/api/chat/open', { mode: 'new', provider: 'codex', cwd });
+    assert.equal(opened.status, 200, JSON.stringify(opened.json));
+  } finally { await s.stop(); }
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'open-chats.json'), 'utf8'));
+  assert.deepEqual(saved.chats.map(c => c.sessionId), ['bbbbbbbb-1111-4222-8333-000000000009'], 'saved as it quit, not left to a timer it cancelled');
+});
+
 test('chat window: a partner opened twice at once opens inside its lead both times', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-srv-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));

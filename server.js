@@ -222,7 +222,7 @@ function writeOpenChats() {
 function saveOpenChats() {
   if (shuttingDown) return;
   clearTimeout(openTimer);
-  openTimer = setTimeout(() => { if (!shuttingDown) writeOpenChats(); }, 1500);
+  openTimer = setTimeout(() => { openTimer = null; if (!shuttingDown) writeOpenChats(); }, 1500);
 }
 const toReopen = () => { const j = store.loadOwnJson(REOPEN_FILE, null, () => {}); return (j && Array.isArray(j.chats) ? j.chats : []).filter(c => c && c.sessionId); };
 // Adds to what's on offer. Chats already offered stay, until you reopen them or say Not now.
@@ -270,6 +270,8 @@ function exitAfterStop(code = 0) {
   Promise.all([Promise.race([Promise.all([stoppedRuns, late]), wait(3500)]), wait(300)]).then(() => process.exit(code), () => process.exit(code));
 }
 function stopForQuit() {
+  // A change to the open chats still waiting to be saved is saved now, before they stop: quitting keeps the list as it is.
+  if (openTimer && !shuttingDown) writeOpenChats();
   shuttingDown = true; clearTimeout(openTimer);
   const going = [];
   // A self-check under way stops too, with everything it started (on a Mac it would carry on, alone):
