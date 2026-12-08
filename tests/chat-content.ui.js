@@ -32,7 +32,11 @@ module.exports = [{
     const inspect = () => b.eval(`
       const f = document.getElementById('cFeed'), fr = f.getBoundingClientRect();
       const pictures = [...f.querySelectorAll('.imgs .thumb,.pic-b,.md-pic,.gen-img')].map(e => {
-        const img = e.querySelector('img'), a = e.getBoundingClientRect(), r = img.getBoundingClientRect();
+        // (Without its hover zoom: under the pointer the picture grows a little inside its frame, which clips it.)
+        const img = e.querySelector('img'), a = e.getBoundingClientRect();
+        img.style.transition = 'none'; img.style.transform = 'none';
+        const r = img.getBoundingClientRect();
+        img.style.transition = ''; img.style.transform = '';
         const scale = r.width / img.naturalWidth, fit = getComputedStyle(img).objectFit;
         return { frame: [a.width, a.height], image: [r.width, r.height],
           hugs: Math.abs(a.width - r.width) <= 4 && Math.abs(a.height - r.height) <= 4,

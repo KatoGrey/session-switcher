@@ -677,6 +677,13 @@ html.hub2[data-mode="light"] .ta.rv:not([data-by="claude"]){color:var(--codex-in
 .fullpill.on .fp-sw{background:var(--ember)}
 .fullpill.on .fp-sw i{transform:translateX(10px);background:var(--parch)}
 .hub2:not([data-family]) .bar>.fullpill{order:4;height:34px}
+/* In the classic look's top bar it's the bolt and the switch (its tooltip says the rest): the words didn't fit at larger
+   interface sizes. On a phone it's in Ctrl+K and Setup → Assistants instead. */
+:root:not(.v6) .bar>.fullpill{padding:0 9px;gap:6px}
+:root:not(.v6) .bar>.fullpill :is(.fp-t,.fp-s){display:none}
+/* (The new design keeps it in the sidebar's foot on a desktop; narrower, it's in the top bar too.) */
+@media (max-width:980px){:root.v6 .bar>.fullpill{padding:0 9px;gap:6px}:root.v6 .bar>.fullpill :is(.fp-t,.fp-s){display:none}}
+@media (max-width:760px){.bar>.fullpill{display:none}}
 [data-family="saga"] .fullpill{display:none}
 @media (prefers-reduced-motion:reduce){.fullpill .fp-sw,.fullpill .fp-sw i{transition:none}}
 .st-full{margin-bottom:12px}
