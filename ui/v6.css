@@ -1087,7 +1087,7 @@
   --v6-vignette: transparent;
 }
 /* In Dark the assistants' lights rest; only a faint warm light says when something needs you. */
-:root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas i:nth-child(-n+4) { opacity: 0 !important; }
+:root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas i:nth-child(-n+4) { opacity: 0 !important; animation: none; will-change: auto; }
 :root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas[data-claude] i:nth-child(1), :root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas[data-codex] i:nth-child(2),
 :root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas[data-gemini] i:nth-child(3), :root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas[data-cursor] i:nth-child(4) { opacity: 0; }
 :root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas[data-need] .v6-need { opacity: .3; }
