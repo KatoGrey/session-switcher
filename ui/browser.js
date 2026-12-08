@@ -20,7 +20,7 @@ const brOwnerNow = () => {
   const s = ChatUI.sessionId();
   return s ? String(s).toLowerCase() : ChatUI.key() ? `key:${ChatUI.key()}` : null;
 };
-const brWho = () => (typeof C !== 'undefined' && C.provider === 'codex' ? 'Codex' : 'Claude');
+const brWho = () => ({ codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor' }[typeof C !== 'undefined' && C.provider] || 'Claude');
 const brMine = () => Browser.tabs.filter(t => t.owner === Browser.owner);
 const brTab = () => Browser.tabs.find(t => t.id === Browser.tabId) || null;
 const brCall = (op, args = {}) => BR.call(op, args).catch(err => { toast(String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 6000, null, { tone: 'error' }); throw err; });
@@ -343,7 +343,8 @@ function brMoreMenu(anchor) {
 function brSyncButton(active = false) {
   const btn = document.getElementById('cBrowserBtn'); if (!btn) return;
   const owner = brOwnerNow();
-  btn.hidden = !brCan() || !owner || (typeof C !== 'undefined' && (C.watch || C.provider === 'gemini'));
+  // (Gemini has the browser as a live session, not in headless runs: Setup → Gemini → How Gemini runs.)
+  btn.hidden = !brCan() || !owner || (typeof C !== 'undefined' && (C.watch || (C.provider === 'gemini' && !(S.gemini && S.gemini.transport === 'acp'))));
   const n = owner ? Browser.tabs.filter(t => t.owner === owner).length : 0;
   btn.classList.toggle('has', n > 0);
   btn.setAttribute('aria-pressed', String(brIsOpen()));

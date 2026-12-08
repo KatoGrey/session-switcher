@@ -1660,8 +1660,10 @@ async function playtestView(cwd, fresh = false) {
 function playtestBrief(p, spec, provider, at = new Date()) {
   const browser = browserPref();
   if (browser === 'off') throw fail(409, 'Chats don’t get a browser now (Setup → Browser is set to Off). Turn it on, then start the playtest.');
-  // Who can use which browser: Gemini has none here; the Chrome extension is Claude's own.
-  if (provider === 'gemini') throw fail(400, 'Gemini can’t use a browser here. Choose Claude or Codex to playtest.');
+  // Who can use which browser: Gemini has the built-in one as a live session (lib/gemini-acp.js), not in headless runs;
+  // the Chrome extension is Claude's own.
+  if (provider === 'gemini' && gemini.transport() !== 'acp') throw fail(409, 'Gemini has the browser only as a live session: set Setup → Gemini → How Gemini runs to the live session, then start the playtest.');
+  if (provider === 'gemini' && browser === 'chrome') throw fail(409, 'Choose the built-in browser in Setup to playtest with Gemini (your Chrome’s extension is Claude’s).');
   if (provider === 'cursor' && browser === 'chrome') throw fail(409, 'Choose the built-in browser in Setup to playtest with Cursor.');
   if (provider === 'codex' && browser === 'chrome') throw fail(409, 'Codex can’t use your Chrome (the extension is Claude’s). Choose Claude, or set Setup → The browser chats use to the built-in one.');
   const reportPath = playtestLib.reportPathFor(p.cwd, spec, at, playtests.reportPaths(p.cwd));
