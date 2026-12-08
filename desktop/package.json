@@ -115,7 +115,10 @@
       ],
       "icon": "../macos/icon.icns",
       "category": "public.app-category.developer-tools",
-      "identity": "-"
+      "identity": "-",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Session Switcher uses your microphone for 100%-local on-device voice control. Audio never leaves your Mac."
+      }
     },
     "generateUpdatesFilesForAllChannels": true
   }

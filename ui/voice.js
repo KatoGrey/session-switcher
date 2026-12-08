@@ -349,7 +349,8 @@ const VoiceUI = (() => {
     } catch (err) {
       st.mode = 'error';
       st.title = 'Microphone unavailable';
-      st.sub = err.message || 'Check microphone permissions.';
+      const macDenied = S && S.platform === 'darwin' && (err.name === 'NotAllowedError' || /denied|permission/i.test(err.message || ''));
+      st.sub = macDenied ? 'Allow Microphone in System Settings → Privacy & Security → Microphone.' : (err.message || 'Check microphone permissions.');
       renderHud();
       if (cfg().chimes !== false) VoiceAudio.cue('err');
       scheduleHide(3500);
@@ -665,6 +666,14 @@ const VoiceUI = (() => {
         if (!ev || !ev.type) return;
         if (ev.type === 'ptt-start') beginListening('ptt').catch(() => {});
         else if (ev.type === 'ptt-end') finishListening().catch(() => {});
+        else if (ev.type === 'ptt-fallback') {
+          if (st.mode === 'listening' && st.source === 'ptt') {
+            st.source = 'toggle';
+            st.title = 'Listening…';
+            st.sub = 'Press key again or click Done to transcribe';
+            renderHud();
+          }
+        }
         else if (ev.type === 'toggle') toggleListening('toggle').catch(() => {});
         else if (ev.type === 'mute-wake-toggle') toggleWakeMute().catch(() => {});
       });

@@ -1,7 +1,7 @@
 'use strict';
 // Session Switcher as a desktop app: its own window and tray icon, the app's server running inside
 // it, your data in the app's data folder, and updates from GitHub Releases.
-const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage, Notification, ipcMain, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage, Notification, ipcMain, session, systemPreferences } = require('electron');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -64,8 +64,8 @@ const desk = createDesk({
   onAide: look => { if (aide) aide.toggle(look).catch(err => log(`Companion: ${err.message}`)); },
   onVoicePtt: acc => {
     if (voicePtt.isHolding()) return;
-    if (voicePtt.beginHold(acc, () => sendVoice({ type: 'ptt-end' }))) sendVoice({ type: 'ptt-start' });
-    else sendVoice({ type: 'toggle' });   // macOS or helper warming up: clean tap-to-toggle fallback
+    if (voicePtt.beginHold(acc, () => sendVoice({ type: 'ptt-end' }), () => sendVoice({ type: 'ptt-fallback' }))) sendVoice({ type: 'ptt-start' });
+    else sendVoice({ type: 'toggle' });   // Linux or helper warming up: clean tap-to-toggle fallback
   },
   onVoiceToggle: () => sendVoice({ type: 'toggle' }),
 });
@@ -326,11 +326,18 @@ app.whenReady().then(async () => {
   log(`Starting ${app.getVersion()} (${app.isPackaged ? 'installed' : 'from source'}), data in ${DATA_DIR}`);
   // Allow microphone capture only for Session Switcher's own local pages (needed for local Voice Control).
   session.defaultSession.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
-    if (permission === 'media' && ours(requestingOrigin || (wc && wc.getURL()) || '')) return true;
+    if (permission === 'media' && ours(requestingOrigin || (wc && wc.getURL()) || '')) {
+      if (IS_MAC && systemPreferences.getMediaAccessStatus('microphone') === 'denied') return false;
+      return true;
+    }
     return false;
   });
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
-    if (permission === 'media' && ours((wc && wc.getURL()) || '')) return callback(true);
+    if (permission !== 'media' || !ours((wc && wc.getURL()) || '')) return callback(false);
+    if (!IS_MAC) return callback(true);
+    const st = systemPreferences.getMediaAccessStatus('microphone');
+    if (st === 'granted') return callback(true);
+    if (st === 'not-determined') return systemPreferences.askForMediaAccess('microphone').then(ok => callback(!!ok), () => callback(false));
     return callback(false);
   });
   macMenu();
