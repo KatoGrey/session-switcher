@@ -894,4 +894,423 @@ module.exports = [
       await b.eval(`Look.set({ theme: 'crimson' }); return 1`);
     },
   },
+  {
+    // Switching chats shows the next chat's header at once, before it has opened. These checks keep that safe: nothing
+    // can be sent while the switch is waiting, and a switch that fails or is overtaken puts everything back.
+    // (No look is forced here: it runs in whichever look the run starts in.)
+    name: 'nav motion switch safety',
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 900 });
+      await sleep(700);
+      await b.eval(`Look.set({ theme: 'studio-dark', mode: 'dark' }); go('hub'); return 1`);
+      await sleep(800);
+      // The stand-in server answers every reattach with the same chat: here each open chat reattaches as itself.
+      await b.eval(`const raw = api;
+        api = async (url, body) => {
+          const r = await raw(url, body);
+          const act = url === '/api/chat/attach' && body && r && r.key !== body.key ? findActivity(body.key) : null;
+          return act ? { ...r, key: act.key, sessionId: act.sessionId, provider: act.provider || 'claude', title: act.title, folder: act.folder, cwd: act.cwd, accountId: act.accountId, accountName: act.accountName, companionKey: null, companionThread: null, crew: null, mate: null, parentKey: null } : r;
+        };
+        return 1`);
+      const helpers = `
+        const chat = $c('chat');
+        const marks = () => [...document.querySelectorAll('#nav .nav-chat[aria-current="true"]')].map(x => x.dataset.navopen || x.dataset.navchat);
+        const snap = () => ({ key: C.key, title: $c('cTitle').textContent, folder: $c('cFolder').textContent, crest: $c('cCrest').innerHTML, acct: $c('cAcct').innerHTML, acctHidden: $c('cAcct').hidden,
+          codex: chat.classList.contains('codex'), cursor: chat.classList.contains('cursor'), gemini: chat.classList.contains('gemini'), marks: marks() });
+        const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const gate = () => { let open; const p = new Promise(r => { open = r; }); return { p, open }; };
+        const locked = () => !!chat.querySelector('.c-dock').inert;
+      `;
+
+      // 1. A switch to a chat that can't open (a signed-out Codex chat) puts back the header, the provider colours, the
+      //    account and the sidebar mark exactly, and nothing could be sent while it was waiting.
+      const failed = await b.eval(`return (async () => {
+        ${helpers}
+        S.navFold.delete('open'); S.navFold.delete('focus');
+        const list = railOpen();
+        if (list.length < 2) return { count: list.length };
+        const A = list[0], B = list[1];
+        S.focused.set(String(A.sessionId).toLowerCase(), A.sessionId); renderNav();   // A is in "In focus", B in "Active now"
+        await ChatUI.openKey(A.key);
+        await wait(450);
+        // (The sidebar drawn afresh from what is open, so the mark compared is the real one.)
+        for (const sec of document.querySelectorAll('#nav .nav-sec')) sec._h = null; $('nav')._focusH = null; renderNav();
+        const before = snap();
+        const was = { provider: B.provider, accountId: B.accountId, accountName: B.accountName, title: B.title };
+        Object.assign(B, { provider: 'codex', accountId: 'codex', accountName: 'Codex', title: 'Signed-out Codex chat' });
+        const origApi = api, g = gate();
+        let sent = 0;
+        api = async (url, body) => {
+          if (url === '/api/chat/send') { sent++; return {}; }
+          if (url === '/api/chat/attach' && body && body.key === B.key) { await g.p; const e = new Error('Codex is signed out'); e.reason = 'codex-signin'; throw e; }
+          return origApi(url, body);
+        };
+        try {
+          const p = ChatUI.openKey(B.key).catch(e => e);
+          await wait(40);
+          const mid = { ...snap(), locked: locked() };
+          const typed = $c('cText').value;
+          $c('cText').value = 'Not for this chat';
+          await sendMessage();
+          $c('cText').value = typed;
+          g.open(); await p; await wait(80);
+          const after = { ...snap(), locked: locked(), ghost: !!document.querySelector('.c-main > .c-ghost'), swapping: chat.classList.contains('chat-swapping'), dim: $c('cFeed').classList.contains('feed-switching') };
+          const diffs = Object.keys(before).filter(k => !same(before[k], after[k])).map(k => ({ k, before: before[k], after: after[k] }));
+          return { diffs, count: list.length, mid: { title: mid.title, codex: mid.codex, locked: mid.locked, marks: mid.marks }, sent, after: { key: after.key, locked: after.locked, ghost: after.ghost, swapping: after.swapping, dim: after.dim }, aKey: A.key, bKey: B.key };
+        } finally {
+          api = origApi; Object.assign(B, was);
+          S.focused.delete(String(A.sessionId).toLowerCase()); renderNav();
+        }
+      })()`);
+      t.check('while a switch waits, the header shows the next chat, only its row is marked, and the message box is locked',
+        failed.count >= 2 && failed.mid.title === 'Signed-out Codex chat' && failed.mid.codex && failed.mid.locked
+        && failed.mid.marks.length === 1 && failed.mid.marks[0] === failed.bKey, failed);
+      t.check('nothing can be sent while a switch waits',
+        failed.sent === 0, failed);
+      t.check('a switch that fails puts back the header, provider colours, account and sidebar mark exactly, and unlocks the message box',
+        failed.after && failed.after.key === failed.aKey && failed.diffs.length === 0
+        && !failed.after.locked && !failed.after.ghost && !failed.after.swapping && !failed.after.dim, failed);
+
+      // 2. A → B → A fast: B's open is already loading its history when A is clicked again. B must stop there (it is never
+      //    connected or shown under A's header), and A is what ends up open.
+      const rapid = await b.eval(`return (async () => {
+        ${helpers}
+        const list = railOpen();
+        if (list.length < 2) return { count: list.length };
+        const A = list[0], B = list[1];
+        await ChatUI.openKey(A.key);
+        await wait(450);
+        HistAhead.clear();
+        const origApi = api, h = gate(), at = gate();
+        let holdA = false;
+        api = async (url, body) => {
+          if (typeof url === 'string' && url.startsWith('/api/chat/history') && B.sessionId && url.includes(encodeURIComponent(B.sessionId))) await h.p;
+          if (url === '/api/chat/attach' && holdA && body && body.key === A.key) await at.p;
+          return origApi(url, body);
+        };
+        try {
+          const pB = ChatUI.openKey(B.key);
+          await wait(150);
+          const started = C.key === B.key;   // B's open got as far as loading its history
+          holdA = true;
+          const pA = ChatUI.openKey(A.key);
+          await wait(30);
+          h.open();
+          await wait(250);
+          const mid = { title: $c('cTitle').textContent, connected: !!C.es, locked: locked(), revealed: !chat.classList.contains('chat-swapping') && !$c('cFeed').classList.contains('feed-switching') };
+          at.open();
+          await Promise.all([pA, pB]);
+          await wait(450);
+          const end = { key: C.key, title: $c('cTitle').textContent, connected: !!C.es, locked: locked(), marks: marks() };
+          return { count: list.length, started, aTitle: A.title, aKey: A.key, mid, end };
+        } finally { api = origApi; }
+      })()`);
+      t.check('a newer switch stops an older one that is still loading: it is never connected or shown under the newer header',
+        rapid.count >= 2 && rapid.started && rapid.mid.title === rapid.aTitle && !rapid.mid.connected && rapid.mid.locked && !rapid.mid.revealed, rapid);
+      t.check('after A → B → A, A is open, connected, unlocked and marked',
+        rapid.end && rapid.end.key === rapid.aKey && rapid.end.title === rapid.aTitle && rapid.end.connected && !rapid.end.locked
+        && rapid.end.marks.length === 1 && rapid.end.marks[0] === rapid.aKey, rapid);
+
+      // 3. An older open that fails late doesn't take down the ghost of the newer one.
+      const late = await b.eval(`return (async () => {
+        ${helpers}
+        const list = railOpen();
+        if (list.length < 2) return { count: list.length };
+        const A = list[0], B = list[1];
+        await ChatUI.openKey(A.key);
+        await wait(450);
+        const origApi = api, gb = gate(), ga = gate();
+        let holdA = false;
+        api = async (url, body) => {
+          if (url === '/api/chat/attach' && body && body.key === B.key) { await gb.p; throw new Error('gone'); }
+          if (url === '/api/chat/attach' && holdA && body && body.key === A.key) await ga.p;
+          return origApi(url, body);
+        };
+        try {
+          const pB = ChatUI.openKey(B.key).catch(e => e);
+          await wait(40);
+          holdA = true;
+          const pA = ChatUI.openKey(A.key);
+          await wait(40);
+          const hadGhost = !!document.querySelector('.c-main > .c-ghost');
+          gb.open(); const bResult = await pB;
+          const mid = { ghost: !!document.querySelector('.c-main > .c-ghost'), swapping: chat.classList.contains('chat-swapping'), locked: locked() };
+          ga.open(); await pA; await wait(450);
+          return { count: list.length, hadGhost, bThrew: bResult instanceof Error, mid, end: { key: C.key, locked: locked(), ghost: !!document.querySelector('.c-main > .c-ghost') }, aKey: A.key };
+        } finally { api = origApi; }
+      })()`);
+      t.check('an older open that fails after a newer one started leaves the newer one’s ghost and lock alone',
+        late.count >= 2 && late.hadGhost && late.mid.ghost && late.mid.swapping && late.mid.locked
+        && late.end.key === late.aKey && !late.end.locked && !late.end.ghost, late);
+
+      // 3b. A slow open: past the ghost's moment, the last chat isn't shown again under the next one's header; the ghost
+      //     becomes the loading skeleton until the next chat is in.
+      const slow = await b.eval(`return (async () => {
+        ${helpers}
+        const list = railOpen();
+        if (list.length < 2) return { count: list.length };
+        const A = list[0], B = list[1];
+        await ChatUI.openKey(A.key);
+        await wait(450);
+        const origApi = api, g = gate();
+        api = async (url, body) => { if (url === '/api/chat/attach' && body && body.key === B.key) await g.p; return origApi(url, body); };
+        try {
+          const pB = ChatUI.openKey(B.key);
+          await wait(1700);
+          const ghost = document.querySelector('.c-main > .c-ghost');
+          const mid = { ghost: !!ghost, skeleton: !!(ghost && ghost.querySelector('.c-skel')), copies: ghost ? ghost.querySelectorAll('.c-ghost-feed > :not(.c-skel)').length : -1,
+            hidden: getComputedStyle($c('cScroll')).opacity === '0', title: $c('cTitle').textContent, locked: locked() };
+          g.open(); await pB; await wait(450);
+          return { count: list.length, bTitle: B.title, mid, end: { key: C.key, ghost: !!document.querySelector('.c-main > .c-ghost'), opacity: getComputedStyle($c('cScroll')).opacity }, bKey: B.key };
+        } finally { api = origApi; }
+      })()`);
+      t.check('a slow switch shows the loading skeleton, never the last chat, under the next chat’s header until it opens',
+        slow.count >= 2 && slow.mid.ghost && slow.mid.skeleton && slow.mid.copies === 0 && slow.mid.hidden && slow.mid.title === slow.bTitle && slow.mid.locked
+        && slow.end.key === slow.bKey && !slow.end.ghost && slow.end.opacity === '1', slow);
+
+      // 4. Watching a chat that runs elsewhere, from the middle of a switch, leaves no ghost, lock or direction behind.
+      const watched = await b.eval(`return (async () => {
+        ${helpers}
+        const list = railOpen();
+        if (list.length < 2) return { count: list.length };
+        const A = list[0], B = list[1];
+        await ChatUI.openKey(A.key);
+        await wait(450);
+        const origApi = api, g = gate();
+        api = async (url, body) => { if (url === '/api/chat/attach' && body && body.key === B.key) await g.p; return origApi(url, body); };
+        try {
+          const pB = ChatUI.openKey(B.key);
+          await wait(40);
+          const other = S.projects.flatMap(p => p.sessions).find(s => !list.some(x => x.sessionId === s.id) && (s.provider || 'claude') === 'claude');
+          const pW = ChatUI.watch({ sessionId: other.id, source: 'terminal' });
+          const right = { ghost: !!document.querySelector('.c-main > .c-ghost'), swapping: chat.classList.contains('chat-swapping'), locked: locked(), dir: pendingChatDir };
+          await pW;
+          g.open(); await pB; await wait(200);
+          const end = { watching: !!C.watch, title: $c('cTitle').textContent, otherTitle: other.title, ghost: !!document.querySelector('.c-main > .c-ghost'), scrollOpacity: getComputedStyle($c('cScroll')).opacity };
+          ChatUI.close(true);
+          return { count: list.length, right, end };
+        } finally { api = origApi; }
+      })()`);
+      t.check('watching a chat from the middle of a switch clears the ghost, the lock and the switch direction',
+        watched.count >= 2 && !watched.right.ghost && !watched.right.swapping && !watched.right.locked && watched.right.dir === null
+        && watched.end.watching && watched.end.title === watched.end.otherTitle && !watched.end.ghost && watched.end.scrollOpacity === '1', watched);
+
+      // 5. The ghost lines up with the chat it copies at a bigger text size, can't be reached with Tab, and the hidden
+      //    chat under it takes no input meanwhile.
+      const ghostFit = await b.eval(`return (async () => {
+        ${helpers}
+        const list = railOpen();
+        if (list.length < 2) return { count: list.length };
+        const A = list[0], B = list[1];
+        const root = document.documentElement, oldText = root.style.getPropertyValue('--look-text');
+        root.style.setProperty('--look-text', '1.25'); root.style.setProperty('--look-ui', '1.1');
+        await ChatUI.openKey(A.key);
+        await wait(450);
+        const sc = $c('cScroll'), feed = $c('cFeed'), scr = sc.getBoundingClientRect();
+        const real = [...feed.children].filter(x => !x.hidden && x.id !== 'cEarlier' && x.getBoundingClientRect().height && x.getBoundingClientRect().bottom > scr.top && x.getBoundingClientRect().top < scr.bottom).pop();
+        const rr = real ? real.getBoundingClientRect() : null;
+        const origApi = api, g = gate();
+        api = async (url, body) => { if (url === '/api/chat/attach' && body && body.key === B.key) await g.p; return origApi(url, body); };
+        try {
+          const pB = ChatUI.openKey(B.key);
+          await wait(40);
+          const ghost = document.querySelector('.c-main > .c-ghost');
+          const clones = ghost ? [...ghost.querySelectorAll('.c-ghost-feed > *')] : [];
+          const gr = clones.length ? clones[clones.length - 1].getBoundingClientRect() : null;
+          const mid = { ghost: !!ghost, ghostInert: !!(ghost && ghost.inert), scrollInert: sc.inert,
+            dTop: rr && gr ? Math.round(gr.top - rr.top) : null, dLeft: rr && gr ? Math.round(gr.left - rr.left) : null, dWidth: rr && gr ? Math.round(gr.width - rr.width) : null };
+          g.open(); await pB; await wait(450);
+          return { count: list.length, mid, after: { scrollInert: sc.inert } };
+        } finally { api = origApi; root.style.removeProperty('--look-ui'); if (oldText) root.style.setProperty('--look-text', oldText); else root.style.removeProperty('--look-text'); }
+      })()`);
+      t.check('at a bigger text size the switch ghost sits exactly over what it copies',
+        ghostFit.count >= 2 && ghostFit.mid.ghost && Math.abs(ghostFit.mid.dTop) <= 2 && Math.abs(ghostFit.mid.dLeft) <= 2 && Math.abs(ghostFit.mid.dWidth) <= 2, ghostFit);
+      t.check('the switch ghost is inert, and so is the hidden chat under it until the next one shows',
+        ghostFit.mid.ghostInert && ghostFit.mid.scrollInert && !ghostFit.after.scrollInert, ghostFit);
+
+      // 6. Closing a chat and opening another within the close animation: closing that one still returns focus to the page.
+      const focusBack = await b.eval(`return (async () => {
+        ${helpers}
+        const list = railOpen();
+        if (list.length < 2) return { count: list.length };
+        await ChatUI.openKey(list[0].key);
+        await wait(450);
+        ChatUI.close();
+        await wait(40);
+        await ChatUI.openKey(list[1].key);
+        await wait(450);
+        ChatUI.close();
+        await wait(450);
+        const el = document.activeElement;
+        return { count: list.length, onBody: el === document.body || !el, active: el ? (el.id || el.className || el.tagName) : null };
+      })()`);
+      t.check('a chat reopened during the close animation still returns focus to the page when it closes',
+        focusBack.count >= 2 && !focusBack.onBody, focusBack);
+
+      // 7. Closing a chat redraws the parts of the hub the in-place patch used to skip.
+      const hubBack = await b.eval(`return (async () => {
+        ${helpers}
+        await go('hub'); await wait(300);
+        const calls = [];
+        const keep = { renderJump: window.renderJump, renderAideHub: window.renderAideHub, mount: typeof V6Home === 'object' ? V6Home.mount : null };
+        window.renderJump = function () { calls.push('jump'); return keep.renderJump.apply(this, arguments); };
+        window.renderAideHub = function () { calls.push('aide'); return keep.renderAideHub.apply(this, arguments); };
+        if (keep.mount) V6Home.mount = function () { calls.push('launch'); return keep.mount.apply(this, arguments); };
+        try {
+          await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+          await wait(400);
+          ChatUI.close();
+          await wait(900);
+          return { calls, v6: typeof V6 === 'object' && V6.active(), view: S.view };
+        } finally {
+          window.renderJump = keep.renderJump; window.renderAideHub = keep.renderAideHub;
+          if (keep.mount) V6Home.mount = keep.mount;
+        }
+      })()`);
+      t.check('closing a chat over the hub redraws the jump bar, the Companion section and (new design) the launch box',
+        hubBack.view === 'hub' && hubBack.calls.includes('jump') && hubBack.calls.includes('aide') && (!hubBack.v6 || hubBack.calls.includes('launch')), hubBack);
+
+      // 8. On a phone: the chat keeps its full-screen layout while it fades out, and the closed drawer's backdrop
+      //    doesn't catch taps (and doesn't fade when motion is off).
+      const p = await t.open({ width: 700, height: 900 });
+      await sleep(700);
+      const phone = await p.eval(`return (async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+        await wait(450);
+        const openTop = getComputedStyle($c('chat')).top;
+        ChatUI.close();
+        await wait(60);
+        const fading = { closing: $c('chat').classList.contains('closing'), top: getComputedStyle($c('chat')).top, bar: getComputedStyle(document.querySelector('.bar')).display };
+        await wait(450);
+        const done = { hidden: $c('chat').hidden, bar: getComputedStyle(document.querySelector('.bar')).display };
+        const nb = $('navBack');
+        const closedPe = getComputedStyle(nb).pointerEvents;
+        setNavOpen(true); await wait(250);
+        const openPe = getComputedStyle(nb).pointerEvents;
+        setNavOpen(false); await wait(250);
+        Local.motion = false; applyMotion();
+        const stillDur = getComputedStyle(nb).transitionDuration;
+        Local.motion = true; applyMotion();
+        const movingDur = getComputedStyle(nb).transitionDuration;
+        return { openTop, fading, done, closedPe, openPe, stillDur, movingDur };
+      })()`);
+      t.check('on a phone the chat keeps its full-screen layout while it fades out',
+        phone.fading.closing && phone.fading.top === phone.openTop && phone.fading.bar === 'none' && phone.done.hidden && phone.done.bar !== 'none', phone);
+      // (Motion off: no fade, or one too short to see; the new design turns every transition down to a hundredth of a ms.)
+      const instant = d => d.split(',').every(x => parseFloat(x) <= 0.001);
+      t.check('on a phone the closed drawer backdrop takes no taps, and only fades when motion is on',
+        phone.closedPe === 'none' && phone.openPe !== 'none' && instant(phone.stillDur) && !instant(phone.movingDur), phone);
+    },
+  },
+  {
+    name: 'nav motion switch failures',
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 900 });
+      await sleep(700);
+      await b.eval(`Look.set({ theme: 'studio-dark', mode: 'dark' }); go('hub'); return 1`);
+      await sleep(800);
+      // (As in the suite above: each open chat reattaches as itself.)
+      await b.eval(`const raw = api;
+        api = async (url, body) => {
+          const r = await raw(url, body);
+          const act = url === '/api/chat/attach' && body && r && r.key !== body.key ? findActivity(body.key) : null;
+          return act ? { ...r, key: act.key, sessionId: act.sessionId, provider: act.provider || 'claude', title: act.title, folder: act.folder, cwd: act.cwd, accountId: act.accountId, accountName: act.accountName, companionKey: null, companionThread: null, crew: null, mate: null, parentKey: null } : r;
+        };
+        return 1`);
+      const helpers = `
+        const chat = $c('chat');
+        const marks = () => [...document.querySelectorAll('#nav .nav-chat[aria-current="true"]')].map(x => x.dataset.navopen || x.dataset.navchat);
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const gate = () => { let open; const p = new Promise(r => { open = r; }); return { p, open }; };
+        const locked = () => !!chat.querySelector('.c-dock').inert;
+      `;
+
+      // 1. From the hub, an open that fails still says why, and a chat that's gone still reaches its caller's fallback.
+      const fromHub = await b.eval(`return (async () => {
+        ${helpers}
+        if (ChatUI.isOpen()) ChatUI.close(true);
+        await wait(300);
+        const list = railOpen();
+        const origApi = api, origToast = toast, said = [];
+        toast = (msg, ...rest) => { said.push(String(msg)); return origToast(msg, ...rest); };
+        api = async (url, body) => {
+          if (url === '/api/chat/open') { const e = new Error('Codex is signed out on this PC'); e.reason = 'codex-signin'; throw e; }
+          if (url === '/api/chat/attach') { const e = new Error('That chat has ended'); e.status = 404; throw e; }
+          return origApi(url, body);
+        };
+        try {
+          await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+          await wait(80);
+          const opened = { hidden: chat.hidden, said: said.slice(), locked: locked() };
+          let threw = null;
+          if (list.length) { try { await ChatUI.openKey(list[0].key); } catch (e) { threw = e.message; } }
+          await wait(80);
+          return { opened, threw, count: list.length, hidden: chat.hidden, marks: marks() };
+        } finally { api = origApi; toast = origToast; }
+      })()`);
+      t.check('from the hub, an open that fails still says why, and the chat closes again',
+        fromHub.opened.hidden && fromHub.opened.said.some(x => /signed out/.test(x)) && !fromHub.opened.locked, fromHub);
+      t.check('from the hub, a chat that has gone still reaches its caller’s fallback, and no row stays marked',
+        fromHub.count >= 1 && fromHub.threw === 'That chat has ended' && fromHub.hidden && fromHub.marks.length === 0, fromHub);
+
+      // 2. B still loading, C clicked, C fails and B can't be reached either: B is tried again once (not over and
+      //    over), and then the hub shows rather than half a chat.
+      const once = await b.eval(`return (async () => {
+        ${helpers}
+        const list = railOpen();
+        if (list.length < 3) return { count: list.length };
+        const A = list[0], B = list[1], Cc = list[2];
+        await ChatUI.openKey(A.key);
+        await wait(450);
+        HistAhead.clear();
+        const origApi = api, h = gate();
+        let bTries = 0, down = false;
+        api = async (url, body) => {
+          if (typeof url === 'string' && url.startsWith('/api/chat/history') && B.sessionId && url.includes(encodeURIComponent(B.sessionId))) await h.p;
+          if (url === '/api/chat/attach' && body && body.key === B.key) { bTries++; if (down) { const e = new Error('Can’t reach this PC'); throw e; } }
+          if (url === '/api/chat/attach' && body && body.key === Cc.key) { await wait(60); const e = new Error('Can’t reach this PC'); throw e; }
+          return origApi(url, body);
+        };
+        try {
+          const pB = ChatUI.openKey(B.key);
+          await wait(150);
+          const started = C.key === B.key && !C.ready;
+          down = true;
+          const pC = ChatUI.openKey(Cc.key).catch(e => e);
+          h.open();
+          const cResult = await pC; await pB;
+          await wait(900);
+          return { count: list.length, started, bTries, cThrew: cResult instanceof Error, end: { hidden: chat.hidden, key: C.key, locked: locked(), ghost: !!document.querySelector('.c-main > .c-ghost'), marks: marks() } };
+        } finally { api = origApi; }
+      })()`);
+      t.check('a chat underneath that was still opening is tried again once, then the hub shows rather than half a chat',
+        once.count >= 3 && once.started && once.cThrew && once.bTries === 2 && once.end.hidden && once.end.key === null && !once.end.locked && !once.end.ghost && once.end.marks.length === 0, once);
+
+      // 3. From the hub, a chat clicked and closed again before it opens leaves no row marked.
+      const backOut = await b.eval(`return (async () => {
+        ${helpers}
+        if (ChatUI.isOpen()) ChatUI.close(true);
+        await wait(300);
+        const list = railOpen();
+        if (!list.length) return { count: 0 };
+        const A = list[0];
+        const origApi = api, g = gate();
+        api = async (url, body) => { if (url === '/api/chat/attach' && body && body.key === A.key) await g.p; return origApi(url, body); };
+        try {
+          const p = ChatUI.openKey(A.key);
+          await wait(60);
+          const mid = marks();
+          ChatUI.close();
+          await wait(80);
+          const closed = marks();
+          g.open(); await p; await wait(600);
+          return { count: list.length, aKey: A.key, mid, closed, end: marks(), hidden: chat.hidden };
+        } finally { api = origApi; }
+      })()`);
+      t.check('a chat clicked on the hub and closed before it opens leaves no row marked',
+        backOut.count >= 1 && backOut.mid.length === 1 && backOut.mid[0] === backOut.aKey && backOut.closed.length === 0 && backOut.end.length === 0 && backOut.hidden, backOut);
+    },
+  },
 ];

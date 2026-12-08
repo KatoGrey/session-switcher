@@ -473,6 +473,8 @@ function restoreDraft() {
 function clearDraft() { clearTimeout(draftTimer); draftTimer = null; const k = draftKey(); syncDraft(C.sessionId, ''); try { if (k) { localStorage.removeItem(k); localStorage.removeItem(`${k}:at`); } if (C.info && C.info.cwd) localStorage.removeItem(`draft:new:${C.provider}:${C.info.cwd}`); } catch { /* fine */ } }
 
 async function sendMessage() {
+  // A switch to another chat is waiting: the header already shows that one, but this box still belongs to the last.
+  if (C.switching) return;
   // An OpenClaw session: the message becomes a follow-up turn in that session (through
   // the agent's own CLI; it carries on in OpenClaw). One at a time.
   if (C.provider === 'openclaw' && C.watch && C.watch.sessionId) {
