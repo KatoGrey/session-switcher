@@ -45,6 +45,8 @@ if (args[0] === 'mcp' && args[1] === 'add') {
   console.log(`Added MCP server "${name}" (${spec.serverUrl ? 'http' : 'stdio'})`);
   process.exit(0);
 }
+// (Real agy 1.5.26's acp takes no --settings: it stops with this, so a test notices if the app passes one.)
+if (args[0] === 'acp' && args.includes('--settings')) { process.stderr.write('Error: flags provided but not defined: -settings\n'); process.exit(1); }
 if (args[0] === 'acp') acp(); else streamJson();
 
 // Its streaming mode (`agy --input-format stream-json --output-format stream-json -p=`): the headless runs.

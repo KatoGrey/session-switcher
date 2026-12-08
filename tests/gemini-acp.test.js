@@ -54,7 +54,7 @@ test('gemini acp: a reply streams in, the conversation’s id is kept, and its t
   assert.equal(started.length, 0);
   chat.send('hello');
   await until(chat, e => e.kind === 'result');
-  assert.deepEqual(started[0], ['acp', '--settings', JSON.stringify({ permissions: { allow: ['read_file(*)', 'read_url(*)'] } })], 'reading never asks');
+  assert.deepEqual(started[0], ['acp'], 'agy acp takes no --settings (real agy 1.5.26 refuses the flag)');
   assert.equal(chat.sessionId, 'conv-1234-5678');
   assert.ok(chat.buffer.some(e => e.kind === 'init' && e.sessionId === 'conv-1234-5678'));
   assert.deepEqual(sessions, ['conv-1234-5678'], 'the app is told of the new conversation (its list, its name)');
