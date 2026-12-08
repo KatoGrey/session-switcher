@@ -3485,7 +3485,8 @@ async function handleApi(req, res, url, remote = false) {
       if (body.provider === 'codex' || isCodexId(body.sessionId)) {
         const cx = codexFind(body.sessionId);
         if (!cx) throw fail(404, 'That Codex chat isn’t in the list any more.');
-        return send(res, 200, { command: sys.codexManualCommand(c, cx.cwd, `${body.mode === 'fork' ? 'fork' : 'resume'} ${cx.thread.id}`) });
+        // As the account it'd open as (its own Codex home), as /api/open does, not the main one.
+        return send(res, 200, { command: sys.codexManualCommand(codexForThread(cx.thread.id, body.account).config(), cx.cwd, `${body.mode === 'fork' ? 'fork' : 'resume'} ${cx.thread.id}`) });
       }
       const a = acc.findAccount(c, body.account);
       let cwd, args = '';

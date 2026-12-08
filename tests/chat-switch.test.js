@@ -102,6 +102,10 @@ test('switching accounts: a Codex chat carries on as another Codex account, the 
     const after = await attach(again.json.key);
     assert.equal(after.state, 'ready', 'still running after the rename');
     assert.equal(after.accountName, 'Office');
+    // Copy terminal command: as the account it names (its own Codex home), not the main one.
+    const copied = await call('/api/command', { provider: 'codex', sessionId: thread, account: work.id });
+    assert.equal(copied.status, 200, JSON.stringify(copied.json));
+    assert.ok(copied.json.command.includes(`.${work.id}`) && !/Remove-Item Env:CODEX_HOME/.test(copied.json.command), copied.json.command);
     // The page's own way in for an ordinary reopen (a Claude account id) still finds the thread's account.
     assert.equal((await call('/api/chat/stop', { key: again.json.key })).status, 200);
     const plain = await call('/api/chat/open', { account: claudeId, sessionId: thread, mode: 'resume', provider: 'codex' });
