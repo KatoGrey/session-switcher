@@ -137,3 +137,11 @@ test('the day totals keep each reply’s conversation and whether it failed, and
     d.flush();
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a chat that finished a reply and is at work again is still working, not finished', () => {
+  const live = [{ source: 'app', key: 'k8', sessionId: 'bbb', provider: 'codex', title: 'Rain shader', folder: 'Neon Courier', phase: 'tool', turnStartedAt: at(6), lastEventAt: at(7.2), finishedAt: null }];
+  const r = buildAway({ since, until, rows, live, spans: [[at(4), at(5), 'bbb', 0]], limit: 20 });
+  const shader = r.chats.find(c => c.id === 'bbb');
+  assert.equal(shader.state, 'working', 'its newer reply is still going');
+  assert.equal(r.replies, 1, 'the reply that finished still counts');
+});

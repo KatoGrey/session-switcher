@@ -309,7 +309,9 @@ function connectLive() {
     if (liveUnseen()) { sessDirty = true; return; }
     clearTimeout(sessTimer);
     sessTimer = setTimeout(wrap(async () => {
-      await loadSessions(); renderNav();
+      // (A read that fails is tried again when the window is next back in sight.)
+      try { await loadSessions(); } catch (err) { sessDirty = true; throw err; }
+      renderNav();
       if (window.ChatUI && ChatUI.sessionsChanged) ChatUI.sessionsChanged();
       if (aideOn()) loadAide().then(aideRefresh).catch(() => {});   // a chat there may have just been named
       if (S.view === 'search') return;

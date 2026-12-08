@@ -3665,9 +3665,11 @@ async function handleApi(req, res, url, remote = false) {
       const text = typeof body.text === 'string' ? body.text.slice(0, 100000) : '';
       const at = Number(body.at) || Date.now();
       // Sent or emptied: kept as an empty draft with its time, so a save from before it that arrives late doesn't bring the words back.
-      if (!drafts[id] || drafts[id].at <= at) drafts[id] = { text: text.trim() ? text : '', at };
+      if (!drafts[id] || drafts[id].at <= at) drafts[id] = text.trim() ? { text, at } : { text: '', at, gone: Date.now() };
+      // (An empty one only turns away a late save: a day is plenty. Over the limit, empty ones go first, never words still unsent.)
+      for (const [k, d] of Object.entries(drafts)) if (!d.text && Date.now() - (d.gone || d.at) > 864e5) delete drafts[k];
       const ids = Object.keys(drafts);
-      if (ids.length > 300) ids.sort((a, b) => drafts[a].at - drafts[b].at).slice(0, ids.length - 300).forEach(k => delete drafts[k]);
+      if (ids.length > 300) ids.sort((a, b) => (!!drafts[a].text - !!drafts[b].text) || drafts[a].at - drafts[b].at).slice(0, ids.length - 300).forEach(k => delete drafts[k]);
       saveDrafts();
       return send(res, 200, { ok: true });
     }
@@ -4949,6 +4951,8 @@ async function handleRequest(req, res, { remote = false } = {}) {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
       res.write('retry: 3000\n\n');
       clients.add(res);
+      // (Activity is only sent when it changed: one that connects gets it as it is now, even if its own read of it fails.)
+      activitySaid = ''; scheduleActivity();
       boundedWrite(res, `event: chat-focus\ndata: ${JSON.stringify(liteStore.focusView())}\n\n`);
       const ping = setInterval(() => boundedWrite(res, ': ping\n\n'), 25000);
       // A window that names itself takes its chats over this one connection too (lib/streams.js).
