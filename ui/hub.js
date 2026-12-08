@@ -1418,7 +1418,7 @@ function worldArt(p, w, cls = '', lazy = true) {
   const h = hash(p.name), a = TINTS[h % TINTS.length], b = TINTS[(h >>> 5) % TINTS.length === h % TINTS.length ? (h + 1) % TINTS.length : (h >>> 5) % TINTS.length];
   const glyph = `<span class="w-glyph ${cls}" style="--a:${a};--b:${b};--x:${18 + (h >>> 9) % 50}%;--y:${10 + (h >>> 13) % 50}%" aria-hidden="true"><b>${esc(initial(p.name))}</b></span>`;
   // The banner sits over the drawn tile; if it can't load (moved or deleted), it steps aside for it.
-  if (banner) return `${glyph}<img class="${cls}" src="${esc(imageSrc(banner, p.cwd))}" alt="" ${lazy ? 'loading="lazy" ' : ''}decoding="async" onerror="this.remove()">`;
+  if (banner) return `${glyph}<img class="${cls}" src="${esc(imageSrc(banner, p.cwd))}" alt="" ${lazy ? 'loading="lazy" ' : ''}decoding="async" onerror="this.closest('.wp-hero')?.classList.remove('has-art'); this.remove()">`;
   return glyph;
 }
 // A project's crest, the same wherever the project appears: a picture of its own named crest, emblem,

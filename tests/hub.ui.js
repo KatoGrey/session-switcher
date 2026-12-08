@@ -1723,6 +1723,8 @@ module.exports = [
           names: ['newchat', 'newcodex'].map(a => q('[data-act="' + a + '"]').getAttribute('aria-label')), shown: q('[data-act="newchat"]').textContent.trim(), crest: !!q('.wp-tools [data-project-crest]'), browse: !!q('.wp-tools [data-act="browse"]'), reveal: !!q('.wp-tools [data-act="reveal"]') }`);
       t.check('the tabs and the new-chat buttons share a row', head.sameRow, head);
       t.check('the chats start high on the page', head.firstRow < 430, head.firstRow);
+      // (Its banner here is a picture that won't load: the drawn tile shows, at the plain header's height.)
+      t.check('a banner that can’t load leaves the plain header', await b.eval(`const h = document.getElementById('wpHero'); return !h.querySelector('.wp-art img') && !h.classList.contains('has-art')`));
       t.check('a button says what it does to a screen reader', head.names[0] === 'New Claude chat' && head.names[1] === 'New Codex chat' && head.shown === 'Claude', head);
       t.check('browse and open stay out; the crest moves to the menu', head.browse && head.reveal && !head.crest, head);
       await b.eval(`document.querySelector('[data-act="world-more"]').click(); return 1`); await sleep(200);

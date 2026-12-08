@@ -222,7 +222,9 @@ function renderFolder() {
       <section class="wp-body" id="wpBody" role="tabpanel"></section>`;
   } else if ($('guardSlot')) { const g = prov === 'codex' ? '' : guardHtml(); if ($('guardSlot')._h !== g) { $('guardSlot').innerHTML = g; $('guardSlot')._h = g; } }
   const put = (id, h) => { const el = $(id); if (el._h !== h) { el.innerHTML = h; el._h = h; } };
-  put('wpHero', heroH); $('wpHero').classList.toggle('has-art', hasArt);
+  put('wpHero', heroH);
+  // (A banner that couldn't load has stepped aside for the drawn tile: the hero is the plain one's height then.)
+  $('wpHero').classList.toggle('has-art', hasArt && !!$('wpHero').querySelector('.wp-art img'));
   put('wpSub', subH); put('wpBar', barH);
   slideUnderline(document.querySelector('#wpBar .wtabs'), '[aria-selected="true"]', 'wt-ind', false);
   if (typeof renderProjectNow === 'function') renderProjectNow();
