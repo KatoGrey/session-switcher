@@ -619,9 +619,14 @@ function createChatGhost(dir) {
     }
   }
   if (!visible.length) return null;
+  // The copies sit in a zoomed conversation column (text size, interface size), but were measured on screen: their
+  // places are given in that column's own units, or they'd be zoomed twice.
+  const z = feed.currentCSSZoom || 1;
+  for (const v of visible) { v.top /= z; v.left /= z; v.width /= z; }
   const ghost = document.createElement('div');
   ghost.className = 'c-ghost';
   ghost.setAttribute('aria-hidden', 'true');
+  ghost.inert = true;   // (copies of buttons and links, which mustn't be reached with Tab)
   ghost.style.top = `${sc.offsetTop}px`;
   ghost.style.left = `${sc.offsetLeft}px`;
   ghost.style.width = `${sc.clientWidth}px`;

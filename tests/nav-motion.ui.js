@@ -987,6 +987,39 @@ module.exports = [
       t.check('watching a chat from the middle of a switch clears the ghost, the lock and the switch direction',
         watched.count >= 2 && !watched.right.ghost && !watched.right.swapping && !watched.right.locked && watched.right.dir === null
         && watched.end.watching && watched.end.title === watched.end.otherTitle && !watched.end.ghost && watched.end.scrollOpacity === '1', watched);
+
+      // 5. The ghost lines up with the chat it copies at a bigger text size, can't be reached with Tab, and the hidden
+      //    chat under it takes no input meanwhile.
+      const ghostFit = await b.eval(`return (async () => {
+        ${helpers}
+        const list = railOpen();
+        if (list.length < 2) return { count: list.length };
+        const A = list[0], B = list[1];
+        const root = document.documentElement, oldText = root.style.getPropertyValue('--look-text');
+        root.style.setProperty('--look-text', '1.25'); root.style.setProperty('--look-ui', '1.1');
+        await ChatUI.openKey(A.key);
+        await wait(450);
+        const sc = $c('cScroll'), feed = $c('cFeed'), scr = sc.getBoundingClientRect();
+        const real = [...feed.children].filter(x => !x.hidden && x.id !== 'cEarlier' && x.getBoundingClientRect().height && x.getBoundingClientRect().bottom > scr.top && x.getBoundingClientRect().top < scr.bottom).pop();
+        const rr = real ? real.getBoundingClientRect() : null;
+        const origApi = api, g = gate();
+        api = async (url, body) => { if (url === '/api/chat/attach' && body && body.key === B.key) await g.p; return origApi(url, body); };
+        try {
+          const pB = ChatUI.openKey(B.key);
+          await wait(40);
+          const ghost = document.querySelector('.c-main > .c-ghost');
+          const clones = ghost ? [...ghost.querySelectorAll('.c-ghost-feed > *')] : [];
+          const gr = clones.length ? clones[clones.length - 1].getBoundingClientRect() : null;
+          const mid = { ghost: !!ghost, ghostInert: !!(ghost && ghost.inert), scrollInert: sc.inert,
+            dTop: rr && gr ? Math.round(gr.top - rr.top) : null, dLeft: rr && gr ? Math.round(gr.left - rr.left) : null, dWidth: rr && gr ? Math.round(gr.width - rr.width) : null };
+          g.open(); await pB; await wait(450);
+          return { count: list.length, mid, after: { scrollInert: sc.inert } };
+        } finally { api = origApi; root.style.removeProperty('--look-ui'); if (oldText) root.style.setProperty('--look-text', oldText); else root.style.removeProperty('--look-text'); }
+      })()`);
+      t.check('at a bigger text size the switch ghost sits exactly over what it copies',
+        ghostFit.count >= 2 && ghostFit.mid.ghost && Math.abs(ghostFit.mid.dTop) <= 2 && Math.abs(ghostFit.mid.dLeft) <= 2 && Math.abs(ghostFit.mid.dWidth) <= 2, ghostFit);
+      t.check('the switch ghost is inert, and so is the hidden chat under it until the next one shows',
+        ghostFit.mid.ghostInert && ghostFit.mid.scrollInert && !ghostFit.after.scrollInert, ghostFit);
     },
   },
 ];
