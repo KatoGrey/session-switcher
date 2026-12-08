@@ -50,8 +50,8 @@ function renderSetup(j) {
         </select></div>
       ${S.gemini?.enabled ? `<div class="field"><label for="prefGeminiMode">New Gemini chats start in</label>
         <select id="prefGeminiMode" data-pref="geminiMode">
-          ${[['full', 'Full access: never asks'], ['accept-edits', 'Edit files: can’t read or run outside the project'], ['plan', 'Plan only']].map(([v, l]) => `<option value="${v}" ${geminiDefault() === v ? 'selected' : ''}>${l}</option>`).join('')}
-        </select><small>Until you choose, it’s Full access when Claude’s is Skip all checks. Gemini can’t stop and ask mid-reply, so in Edit files what it isn’t allowed ends its reply with a card.</small></div>` : ''}
+          ${[['full', 'Full access: never asks'], ['accept-edits', 'Edit files: reads anywhere; a command waits for your OK'], ['plan', 'Plan only']].map(([v, l]) => `<option value="${v}" ${geminiDefault() === v ? 'selected' : ''}>${l}</option>`).join('')}
+        </select><small>Until you choose, it’s Full access when Claude’s is Skip all checks. Gemini can’t stop and ask mid-reply, so in Edit files a command it wasn’t allowed comes as a card after its reply.</small></div>` : ''}
       ${S.cursor?.enabled ? `<div class="field"><label for="prefCursorMode">New Cursor chats start in</label>
         <select id="prefCursorMode" data-pref="cursorMode">
           ${[['full', 'Full access: never asks'], ['agent', 'Agent: edits freely, asks before deletes and commands'], ['plan', 'Plan only'], ['ask', 'Ask: read only']].map(([v, l]) => `<option value="${v}" ${cursorDefault() === v ? 'selected' : ''}>${l}</option>`).join('')}
@@ -697,7 +697,7 @@ $('setupBody').addEventListener('change', wrap(async e => {
   const loc = e.target.closest('[data-local]');
   if (loc) return setLocal(loc.dataset.local, loc.checked);
   const fa = e.target.closest('[data-fullaccess]');
-  if (fa) { const ok = await FullAccess.set(fa.checked); if (!ok) fa.checked = !fa.checked; return undefined; }
+  if (fa) { let ok = false; try { ok = await FullAccess.set(fa.checked); } finally { if (!ok) fa.checked = !fa.checked; } return undefined; }
   const cxp = e.target.closest('[data-codex]');
   if (cxp) { await api('/api/codex/settings', { enabled: cxp.checked }); toast(cxp.checked ? 'Codex is on.' : 'Codex is off.', 2000); await reload(); return loadHealth(true); }
   const el = e.target.closest('[data-pref]'); if (!el) return;

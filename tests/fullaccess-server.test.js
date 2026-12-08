@@ -27,6 +27,8 @@ test('full access: open chats switch and come back; new ones start in it; Plan a
   assert.equal(await mode(claude), 'auto', 'Claude: the app’s default');
   assert.equal(await mode(gemini), 'accept-edits', 'Gemini: like Claude’s (not Skip all checks), so Edit files');
 
+  // (Accept edits: a Gemini partner follows it as Edit files.)
+  await call('/api/chat/mode', { key: claude, mode: 'acceptEdits' });
   // On: the open chats that ask first switch; Plan stays.
   const on = await call('/api/full-access', { on: true });
   assert.equal(on.status, 200);
@@ -42,12 +44,19 @@ test('full access: open chats switch and come back; new ones start in it; Plan a
   assert.equal(await mode(codex), 'full');
   // A mode picked by hand is yours: off leaves it.
   await call('/api/chat/mode', { key: later, mode: 'plan' });
+  // A partner brought in while it's on (Gemini in the Claude chat): full access, and back with its chat when it's off.
+  const sent = await call('/api/chat/send', { key: claude, text: 'Say hello', to: 'partner', kind: 'gemini' });
+  assert.equal(sent.status, 200, JSON.stringify(sent.json));
+  const mate = { key: sent.json.key };
+  assert.ok(mate.key && mate.key !== claude, 'the Gemini partner started');
+  assert.equal(await mode(mate.key), 'full');
 
   // Off: back to how they were.
   const off = await call('/api/full-access', { on: false });
   assert.equal(off.json.on, false);
-  assert.equal(await mode(claude), 'auto');
+  assert.equal(await mode(claude), 'acceptEdits');
   assert.equal(await mode(gemini), 'accept-edits');
+  assert.equal(await mode(mate.key), 'accept-edits', 'the partner follows its chat back (Claude’s Accept edits: Gemini’s Edit files)');
   assert.equal(await mode(later), 'plan', 'picked by hand: stays');
   assert.equal(await mode(planned), 'plan');
   assert.equal((await call('/api/state')).json.prefs.fullAccess, false);

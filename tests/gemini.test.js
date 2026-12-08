@@ -55,6 +55,8 @@ test('gemini: modes decide what it may do: edits in Edit files, commands only wi
   chat.send('write a note and run a command');
   await until(chat, e => e.kind === 'result');
   assert.ok(started[0].includes('--mode') && started[0].includes('accept-edits'));
+  const settings = started[0][started[0].indexOf('--settings') + 1];
+  assert.deepEqual(JSON.parse(settings).permissions.allow, ['read_file(*)', 'read_url(*)'], 'it may read anywhere (it can’t ask, and agy’s own default reads anywhere too)');
   const tools = chat.buffer.filter(e => e.kind === 'assistant').flatMap(e => e.blocks).filter(b => b.type === 'tool');
   assert.deepEqual(tools.map(b => b.name), ['Write', 'Bash']);
   assert.equal(tools[0].meta.path, path.join(dir, 'note.txt'), 'its edit is known, for the changes and Undo');

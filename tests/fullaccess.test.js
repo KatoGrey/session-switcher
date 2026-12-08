@@ -58,3 +58,14 @@ test('under full access a tool’s request is allowed as soon as it’s shown; a
   await new Promise(r => setImmediate(r));
   assert.equal(answered.length, 1, 'off: it waits for you');
 });
+
+test('full access answers only for chats in a mode it covers: Plan, Read only and Ask keep asking', () => {
+  const { answersFor } = require('../lib/fullaccess');
+  assert.equal(answersFor('claude', 'bypassPermissions'), true);
+  assert.equal(answersFor('claude', 'acceptEdits'), true);
+  assert.equal(answersFor('claude', 'plan'), false);
+  assert.equal(answersFor('codex', 'read-only'), false);
+  assert.equal(answersFor('gemini', 'plan'), false);
+  assert.equal(answersFor('cursor', 'ask'), false);
+  assert.equal(answersFor('cursor', 'full'), true);
+});
