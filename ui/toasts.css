@@ -58,4 +58,4 @@ body.motion .toast-x{transition:opacity .15s ease}
 }
 /* The companion panel, and above the picture viewer. */
 body.aide-panel #toaster{bottom:16px;width:calc(100vw - 60px)}
-body:has(.lightbox:not([hidden])) #toaster{z-index:95}
+body.lightbox-open #toaster{z-index:95}

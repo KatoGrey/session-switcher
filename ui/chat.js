@@ -404,6 +404,7 @@ function reset() {
   closeAside(); closeLightbox(); closeTogether(); resetRun();
   Recent.main = []; Recent.comp = [];
   PARTS.clear();
+  BLOCKS.clear();
   C.planCard = null;
   Preview.comments = [];
   if (C.es) { C.es.close(); C.es = null; }
@@ -656,6 +657,8 @@ async function refreshWatch() {
     C.watchSig = sigOf(h); C.watchPending = false;
     const open = new Set([...$c('cFeed').querySelectorAll('details[open][data-tool-id]')].map(d => d.dataset.toolId));
     ledgerReset();
+    PARTS.clear();
+    BLOCKS.clear();
     $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>';
     for (const it of h.items) renderItem($c('cFeed'), it, false);
     for (const d of $c('cFeed').querySelectorAll('details[data-tool-id]')) if (open.has(d.dataset.toolId)) d.open = true;

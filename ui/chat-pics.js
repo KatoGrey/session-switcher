@@ -131,6 +131,7 @@ function openGallery(src, from, list = null, review = null) {
   Gallery.i = i;
   const lb = $c('cLight');
   lb.hidden = false;
+  document.body.classList.add('lightbox-open');
   galleryShow();
   lb.focus();
 }
@@ -218,6 +219,7 @@ function gallerySave(x) {
 function galleryClose() {
   const review = Gallery.review, last = Gallery.list[Gallery.i];
   $c('cLight').hidden = true;
+  document.body.classList.remove('lightbox-open');
   if (review) { Gallery.review = null; review.closed(last && last.item); }
   Gallery.list = [];
   const back = Gallery.back; Gallery.back = null;

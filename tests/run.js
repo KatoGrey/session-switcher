@@ -49,7 +49,7 @@ if (process.env.SS_EXIT_WITH_INPUT) {
 
 const { launch, sleep } = require('./browser');
 const demo = require('./demo');
-const suites = [...require('./ui'), ...require('./hub.ui'), ...require('./project-art.ui'), ...require('./theme-studio.ui'), ...require('./work.ui'), ...require('./shell.ui'), ...require('./live.ui'), ...require('./palette.ui'), ...require('./chat-return.ui'), ...require('./chat-content.ui'), ...require('./decision.ui'), ...require('./headless.ui'), ...require('./playtest.ui'),...require('./audit.ui'), ...require('./v6.ui'), ...require('./skills.ui')];
+const suites = [...require('./ui'), ...require('./hub.ui'), ...require('./project-art.ui'), ...require('./theme-studio.ui'), ...require('./work.ui'), ...require('./shell.ui'), ...require('./live.ui'), ...require('./palette.ui'), ...require('./chat-return.ui'), ...require('./chat-content.ui'), ...require('./decision.ui'), ...require('./headless.ui'), ...require('./playtest.ui'),...require('./audit.ui'), ...require('./v6.ui'), ...require('./skills.ui'), ...require('./nav-motion.ui')];
 
 const APP = path.join(__dirname, '..');
 const only = process.argv.slice(2);

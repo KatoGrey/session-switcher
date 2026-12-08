@@ -218,7 +218,11 @@ function handle(ev, src = 'main') {
 // Is what's being replayed already in the feed, whole? Its deltas come one after another, so it's looked for once.
 function itemDone(id) {
   if (!id) return false;
-  if (C.lastItem !== id) { C.lastItem = id; C.lastItemDone = !!$c('cFeed').querySelector(`[data-bid="${CSS.escape(id)}"]`); }
+  if (C.lastItem !== id) {
+    C.lastItem = id;
+    const hit = BLOCKS.get(`bid:${id}`);
+    C.lastItemDone = !!(hit && $c('cFeed').contains(hit));
+  }
   return C.lastItemDone;
 }
 function handleEvent(ev, src) {
@@ -265,7 +269,8 @@ function handleEvent(ev, src) {
     case 'undone': renderUndone(ev, src); break;
     case 'unsent': if (!comp) restoreUnsent(ev); break;
     case 'user':
-      feed.querySelector('.c-welcome')?.remove();
+      if (feed.firstElementChild?.classList.contains('c-welcome')) feed.firstElementChild.remove();
+      else if (feed.firstElementChild?.nextElementSibling?.classList.contains('c-welcome')) feed.firstElementChild.nextElementSibling.remove();
       if (window.ChatReading?.holding()) withStick(() => renderItem(feed, ev, true));
       else { renderItem(feed, ev, true); toBottomSoon(); }
       break;
@@ -300,7 +305,8 @@ function handleEvent(ev, src) {
       delete C.liveText[ev.mid];
       withStick(() => {
         renderItem(feed, ev, true);
-        const lv = feed.querySelector(`.part[data-mid="${CSS.escape(ev.mid)}"] .live`);
+        const p = ev.mid ? PARTS.get(ev.mid) : null;
+        const lv = (p && feed.contains(p) ? p : feed.querySelector(`.part[data-mid="${CSS.escape(ev.mid)}"]`))?.querySelector('.live');
         if (lv) lv.innerHTML = '';
       });
       break;

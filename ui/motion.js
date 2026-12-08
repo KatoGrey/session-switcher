@@ -22,6 +22,7 @@ function openWorld(cwd, el) {
 // The parts of the hub that change while chats run. Patched in place.
 function renderLive(force) {
   renderBar(); updateTitle();
+  if (typeof V6 === 'object' && V6.ambient) V6.ambient();
   if (window.ChatUI && ChatUI.renderRail) ChatUI.renderRail();
   if (typeof renderClash === 'function') renderClash();
   if (typeof renderKeep === 'function') renderKeep();
@@ -249,6 +250,7 @@ function renderSearch() {
     ${rows ? `<ul class="rows sec-gap">${rows}</ul>` : h ? emptyArt('search', 'Nothing matches. Search reads the text of every chat, Claude’s, Codex’s and Gemini’s, plus their names and folders. In a very long chat, that’s its beginning and its latest messages.') : ''}`;
 }
 function renderPage() {
+  document.body.classList.toggle('view-work', S.view === 'work');
   if (S.view === 'hub') renderHub();
   else if (S.view === 'recent') renderRecent();
   else if (S.view === 'headless') renderHeadless();
@@ -312,10 +314,12 @@ function tick() {
   if (document.hidden || outOfSight) return;
   const now = Date.now();
   const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
-  for (const el of document.querySelectorAll('[data-since]')) { const t = +el.dataset.since; set(el, t ? dur(now - t, true) : ''); }
-  for (const el of document.querySelectorAll('[data-ago]')) { const t = +el.dataset.ago; if (t) set(el, agoL(t)); }
-  for (const el of document.querySelectorAll('[data-until]')) { const t = +el.dataset.until; set(el, t > now ? `in ${dur(t - now)}` : 'any moment'); }
-  for (const el of document.querySelectorAll('[data-clock]')) set(el, clock(now));
+  for (const el of document.querySelectorAll('[data-since],[data-ago],[data-until],[data-clock]')) {
+    if (el.dataset.since !== undefined) { const t = +el.dataset.since; set(el, t ? dur(now - t, true) : ''); }
+    else if (el.dataset.ago !== undefined) { const t = +el.dataset.ago; if (t) set(el, agoL(t)); }
+    else if (el.dataset.until !== undefined) { const t = +el.dataset.until; set(el, t > now ? `in ${dur(t - now)}` : 'any moment'); }
+    else if (el.dataset.clock !== undefined) set(el, clock(now));
+  }
 }
 setInterval(tick, 1000);
 

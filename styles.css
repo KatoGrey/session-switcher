@@ -621,7 +621,7 @@ button.c-acct:hover .ca-n,button.c-acct[aria-expanded="true"] .ca-n{color:var(--
 .c-state.watching{color:var(--violet)}.c-state.watching::before{background:var(--violet)}
 .c-mode{background:var(--vellum);border:1px solid var(--seam);border-radius:6px;padding:7px 9px;font:14px var(--f-body);color:var(--parch-2);max-width:170px}
 .c-scroll{flex:1;overflow-y:auto;min-height:0;scroll-behavior:auto}
-.c-feed{max-width:860px;margin:0 auto;padding:26px 28px 40px;display:flex;flex-direction:column;gap:18px}
+.c-feed{position:relative;max-width:860px;margin:0 auto;padding:26px 28px 40px;display:flex;flex-direction:column;gap:18px}
 .chat.drop::after{content:"Drop files to attach them";position:absolute;inset:14px;border:1.5px dashed var(--gilt);border-radius:12px;display:grid;place-items:center;font:700 26px var(--f-display);color:var(--gilt);background:rgb(var(--c-0a090c) / .85);pointer-events:none;z-index:5}
 .c-earlier{align-self:center;background:none;border:1px solid var(--seam-2);border-radius:999px;padding:7px 16px;color:var(--ash);font:italic 14px var(--f-body)}
 .c-earlier:hover{color:var(--parch);border-color:var(--ash-2)}

@@ -5,8 +5,21 @@
    to jump to that point; drag it like a scroll bar, or use the wheel over it. While it shows, it is the chat's
    scroll bar (the browser's own is hidden). It shows only when the chat is long enough to need it, and not on a phone. */
 
-const ChatMap = { timer: 0, marks: [] };
-const firstLine = el => (el.innerText || '').trim().split('\n').find(Boolean) || '';
+const ChatMap = { timer: 0, marks: [], view: null, raf: 0, last: null };
+// Use RAW / textContent instead of innerText so offscreen content-visibility:auto messages stay readable without forcing layout.
+const firstLine = el => {
+  const raw = typeof RAW !== 'undefined' && RAW.get(el);
+  const src = raw !== undefined ? raw : (el.querySelector?.('.utext')?.textContent || el.textContent || '');
+  return String(src).trim().split('\n').find(Boolean) || '';
+};
+function relOffsetY(el, feed, zoom) {
+  let y = 0, cur = el;
+  while (cur && cur !== feed) {
+    y += cur.offsetTop;
+    cur = cur.offsetParent;
+  }
+  return cur === feed ? y * zoom : null;
+}
 function mapMarks() {
   const out = [];
   for (const el of $c('cFeed').children) {
@@ -26,24 +39,37 @@ function drawMap() {
   const show = !$c('chat').hidden && H > h * 1.6 && sc.clientWidth > 620;
   map.hidden = !show;
   sc.classList.toggle('mapped', show);
-  if (!show) { ChatMap.marks = []; return; }
-  const len = h - 24, top = sc.offsetTop + 12, base = sc.getBoundingClientRect().top - sc.scrollTop;
+  if (!show) { ChatMap.marks = []; ChatMap.view = null; ChatMap.last = null; return; }
+  const feed = $c('cFeed'), len = h - 24, top = sc.offsetTop + 12;
+  const zoom = parseFloat(getComputedStyle(feed).zoom) || 1;
+  let base = null;
+  const topOf = el => {
+    const y = relOffsetY(el, feed, zoom);
+    if (y !== null) return y;
+    if (base === null) base = sc.getBoundingClientRect().top - sc.scrollTop;
+    return el.getBoundingClientRect().top - base;
+  };
   map.style.top = `${top}px`; map.style.height = `${len}px`;
   const marks = mapMarks();
   ChatMap.marks = marks;
-  map.innerHTML = `<span class="cm-view"></span>${marks.map((m, i) => `<i class="cm ${m.kind}" data-i="${i}" style="top:${(((m.el.getBoundingClientRect().top - base) / H) * len).toFixed(1)}px"${m.tip ? ` title="${esc(m.tip)}"` : ''}></i>`).join('')}`;
+  ChatMap.last = null;
+  map.innerHTML = `<span class="cm-view"></span>${marks.map((m, i) => `<i class="cm ${m.kind}" data-i="${i}" style="top:${((topOf(m.el) / H) * len).toFixed(1)}px"${m.tip ? ` title="${esc(m.tip)}"` : ''}></i>`).join('')}`;
+  ChatMap.view = map.firstElementChild;
   viewMap();
 }
 function viewMap() {
-  const map = $c('cMap'), sc = $c('cScroll'), v = map && !map.hidden && map.querySelector('.cm-view'); if (!v) return;
+  const map = $c('cMap'), sc = $c('cScroll'), v = ChatMap.view || (map && !map.hidden && map.querySelector('.cm-view')); if (!v || map.hidden) return;
   const len = sc.clientHeight - 24, H = sc.scrollHeight, max = Math.max(0, H - sc.clientHeight);
   const thumb = Math.min(len, Math.max(16, (sc.clientHeight / H) * len));
   const fraction = max ? Math.max(0, Math.min(1, sc.scrollTop / max)) : 0;
-  v.style.transform = `translateY(${(fraction * (len - thumb)).toFixed(1)}px)`;
-  v.style.height = `${thumb.toFixed(1)}px`;
-  map.setAttribute('aria-valuemax', String(max));
-  map.setAttribute('aria-valuenow', String(Math.round(sc.scrollTop)));
-  map.setAttribute('aria-valuetext', `${Math.round(fraction * 100)}% through the conversation`);
+  const ty = (fraction * (len - thumb)).toFixed(1), th = thumb.toFixed(1), val = Math.round(sc.scrollTop), pct = Math.round(fraction * 100);
+  const prev = ChatMap.last;
+  if (!prev || prev.ty !== ty) v.style.transform = `translate3d(0, ${ty}px, 0)`;
+  if (!prev || prev.th !== th) v.style.height = `${th}px`;
+  if (!prev || prev.max !== max) map.setAttribute('aria-valuemax', String(max));
+  if (!prev || prev.val !== val) map.setAttribute('aria-valuenow', String(val));
+  if (!prev || prev.pct !== pct) map.setAttribute('aria-valuetext', `${pct}% through the conversation`);
+  ChatMap.last = { ty, th, max, val, pct };
 }
 // Redrawn a moment after the chat changes (not on every streamed word).
 // While a reply streams in, less often still: it only nudges the marks.
@@ -56,7 +82,10 @@ function mapSoon() { if (ChatMap.timer) return; ChatMap.timer = setTimeout(() =>
   resized.observe(sc);
   // Images and fonts can change message heights without a DOM mutation or resizing the scroller.
   resized.observe($c('cFeed'));
-  sc.addEventListener('scroll', () => requestAnimationFrame(viewMap), { passive: true });
+  sc.addEventListener('scroll', () => {
+    if (ChatMap.raf) return;
+    ChatMap.raf = requestAnimationFrame(() => { ChatMap.raf = 0; viewMap(); });
+  }, { passive: true });
   $c('cMap').addEventListener('keydown', e => {
     const steps = { ArrowUp: -48, ArrowDown: 48, PageUp: -sc.clientHeight * .8, PageDown: sc.clientHeight * .8 };
     if (e.key !== 'Home' && e.key !== 'End' && !(e.key in steps)) return;

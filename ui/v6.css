@@ -353,7 +353,7 @@
 @media (min-width:981px) {
   /* ── Header ── */
   :root.v6:not([data-family]) .chat .c-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "back titles icons" "back meta meta"; align-items: center; column-gap: 10px; row-gap: 8px; min-height: 58px; padding: 12px 14px 10px 20px; border-bottom: 1px solid var(--v6-line);
-    background: color-mix(in srgb, var(--v6-sheet) 88%, transparent); backdrop-filter: blur(12px); box-shadow: none; }
+    background: var(--v6-sheet); box-shadow: none; }
   :root.v6:not([data-family]) .chat .c-backm { grid-area: back; }
   :root.v6:not([data-family]) .chat .c-titles { grid-area: titles; min-width: 0; display: flex; align-items: center; gap: 10px; }
   :root.v6:not([data-family]) .chat .c-crest { width: 22px; height: 22px; flex: none; }
@@ -381,7 +381,6 @@
   :root.v6:not([data-family]) .chat .c-icons .icon.c-output { width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; font: 560 12px/1 var(--f-ui); white-space: nowrap; }
 
   /* ── The conversation ── */
-  :root.v6:not([data-family]) .chat .c-scroll { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 16px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 16px, #000 calc(100% - 22px), transparent); }
   :root.v6:not([data-family]) .chat .umsg .ububble { border: 0; border-radius: var(--v6-r-xl) var(--v6-r-xl) var(--v6-r-xs) var(--v6-r-xl);
     background: linear-gradient(180deg, var(--v6-lift-2), var(--vellum-2)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow); }
   :root.v6:not([data-family])[data-mode="light"] .chat .umsg .ububble { background: linear-gradient(180deg, #fff, var(--vellum-3)); }
@@ -435,8 +434,10 @@
   :root.v6:not([data-family]) .wp-hero { margin: -14px calc(-1 * var(--pad, 24px)) 0; height: 212px; border: 0; border-radius: var(--v6-r-xl) var(--v6-r-xl) 0 0; box-shadow: none; overflow: hidden; animation: v6-rise .5s var(--v6-ease-out) both; }
   :root.v6:not([data-family]) .wp-hero .wp-shade { background: linear-gradient(180deg, transparent 15%, color-mix(in srgb, var(--v6-sheet) 55%, transparent) 55%, var(--v6-sheet)); }
   :root.v6:not([data-family]) .wp-hero .wp-art { transform-origin: 60% 40%; animation: v6-kb 34s ease-in-out infinite alternate; }
+  /* Classic's wp-drift must not double-animate on top of v6-kb. */
+  :root.v6:not([data-family]) .wp-hero.has-art .wp-art img { animation: none; }
   /* No picture: the monogram's colour field glows softly behind the title instead of leaving a blank band. */
-  :root.v6:not([data-family]) .wp-hero:not(:has(.wp-art img)) { height: 172px; }
+  :root.v6:not([data-family]) .wp-hero:not(.has-art) { height: 172px; }
   :root.v6:not([data-family]) .wp-hero .w-glyph { background: var(--v6-sheet); }
   :root.v6:not([data-family]) .wp-hero .w-glyph::before { inset: -40% -10% -10%; opacity: .62; filter: blur(42px); }
   :root.v6:not([data-family]) .wp-hero .w-glyph::after { opacity: .35; }
@@ -639,8 +640,8 @@
 /* The sidebar's highlight, sliding from page to page (ui/v6.js places it). */
 @media (min-width:981px) {
   :root.v6:not([data-family]) .nav .nav-destinations { position: relative; }
-  :root.v6:not([data-family]) .nav .v6-nav-ind { position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--v6-r); background: var(--v6-press); box-shadow: inset 0 1px 0 var(--v6-edge-hi); pointer-events: none;
-    transition: transform .55s var(--v6-spring), width .3s var(--v6-ease-out), height .3s var(--v6-ease-out); }
+  :root.v6:not([data-family]) .nav .v6-nav-ind { position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--v6-r); background: var(--v6-press); box-shadow: inset 0 1px 0 var(--v6-edge-hi); pointer-events: none; will-change: transform;
+    transition: transform .24s var(--v6-spring); }
   :root.v6:not([data-family]) .nav .v6-nav-ind::before { content: ''; position: absolute; left: -8px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--focus); box-shadow: 0 0 12px var(--focus), 0 0 2px var(--focus); }
   :root.v6:not([data-family]) .nav .v6-nav-ind.still { transition: none; }
   :root.v6:not([data-family]) .nav .has-ind > .nav-i { position: relative; z-index: 1; }
@@ -662,6 +663,8 @@
 :root.v6:not([data-family]) :is(.chat .c-box, .v6-l-box)::before { animation: none; }
 :root.v6:not([data-family]) body.motion :is(.chat .c-box, .v6-l-box):focus-within::before { animation: v6-orbit 1.4s var(--v6-ease-out) 1 both; }
 :root.v6:not([data-family]) body.chat-open .v6-canvas i { animation-play-state: paused; }
+:root.v6:not([data-family]) body.chat-open .v6-canvas::after,
+:root.v6[data-theme="studio-dark"]:not([data-family]) .v6-canvas::after { display: none; }
 /* The last labels in capitals, in sentence case: a step's name in a chat ("Edited"), the chat panel's details, table
    headings in replies, a race's heading, Queue and Race's fields, Ctrl+K's groups and a menu's headings. */
 :root.v6:not([data-family]) .t-name { font: 620 12px/1 var(--f-ui); letter-spacing: 0; text-transform: none; }
@@ -751,7 +754,7 @@
 :root.v6:not([data-family]) .hero .hero-say:not(.warn) { display: none; }
 :root.v6:not([data-family]) .hero { padding-top: 24px; }
 :root.v6:not([data-family]) .hub-jump { top: 10px; width: max-content; max-width: 100%; margin: -16px 0 22px; padding: 4px; gap: 2px; border: 0; border-radius: var(--v6-r-pill);
-  background: color-mix(in srgb, var(--v6-sheet) 80%, transparent); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  background: color-mix(in srgb, var(--v6-sheet) 96%, var(--vellum)); backdrop-filter: none; -webkit-backdrop-filter: none;
   box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), 0 10px 26px -14px rgb(0 0 0 / .55); }
 :root.v6:not([data-family]) .hj { border-radius: var(--v6-r-pill); padding: 6px 12px; font: 560 12.5px/1.2 var(--f-ui); color: var(--ash); transition: background-color var(--v6-dur-s), color var(--v6-dur-s); }
 :root.v6:not([data-family]) .hj:hover { background: var(--v6-hover); color: var(--parch); }
@@ -1151,7 +1154,7 @@
 /* ── Your day, in numbers (ui/day.js): a row of figures and the last 26 weeks as squares, under the box to start
    something. Hairlines between the figures, not boxes; the squares in the theme's focus colour, darker the busier. ── */
 :root.v6:not([data-family]) .v6-day { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px 36px; align-items: center; margin: 2px 0 20px; padding: 12px 20px 10px 4px;
-  border-radius: var(--v6-r-lg); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2); animation: v6-rise .5s var(--v6-ease-out) both; }
+  border-radius: var(--v6-r-lg); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2); }
 :root.v6:not([data-family]) .dy-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); min-width: 0; }
 :root.v6:not([data-family]) .dy-t { display: grid; align-content: start; gap: 3px; min-width: 0; padding: 4px 16px; border-left: 1px solid var(--v6-line); }
 :root.v6:not([data-family]) .dy-t:first-child { border-left-color: transparent; }
@@ -1184,7 +1187,7 @@
 /* Last week, summed up (on Mondays, or from Last week): above the band, the same surface, a sentence, figures, the
    week's days as bars and the projects that used most. */
 :root.v6:not([data-family]) .v6-recap { display: grid; gap: 8px; margin: 2px 0 12px; padding: 14px 20px 14px 20px; border-radius: var(--v6-r-lg); background: var(--vellum);
-  box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2); animation: v6-rise .5s var(--v6-ease-out) both; }
+  box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2); }
 :root.v6:not([data-family]) .rc-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 :root.v6:not([data-family]) .rc-k { margin: 0; font: 600 12px/1.2 var(--f-body); letter-spacing: .02em; color: var(--ash); }
 :root.v6:not([data-family]) .rc-say { margin: 0; font: 450 17px/1.4 var(--f-body); color: var(--parch-2); }
@@ -1226,3 +1229,7 @@
   :root.v6:not([data-family]) .v6-rail .td-ticks span:not(:first-child):not(:last-child) { display: none; }
   :root.v6:not([data-family]) .v6-rail .td-ticks span:last-child { left: auto !important; right: 0; }
 }
+/* Skip offscreen paint/layout on long non-chat lists (Recent, Project chats/docs/gallery, Work). */
+:root.v6:not([data-family]) #page ul.rows > .row,
+:root.v6:not([data-family]) #page .docs > li,
+:root.v6:not([data-family]) #page .gallery > .gi { content-visibility: auto; contain-intrinsic-size: auto 56px; }

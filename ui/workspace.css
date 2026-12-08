@@ -51,7 +51,7 @@
 .hub2:not([data-family]) .seek .s-t{font-family:var(--f-ui);font-size:12px}
 .hub2:not([data-family]) .rail{background:var(--vellum)}
 .hub2:not([data-family]) .ri{border-radius:var(--st-r-xs,2px);font-size:12px}
-.hub2:not([data-family]) body:has(#page[data-page="work"]) #petals{display:none}
+.hub2:not([data-family]) body.view-work #petals{display:none}
 @media(max-width:980px){.hub2:not([data-family]) .livepill{border-radius:var(--st-r,3px);font:500 11px/1.4 var(--f-ui);letter-spacing:0;text-transform:none}}
 
 /* Work page */
