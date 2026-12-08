@@ -102,34 +102,70 @@ const V6 = (() => {
   document.addEventListener('designchange', () => requestAnimationFrame(ambient));
   setTimeout(ambient, 600);
 
-  // The sidebar's highlight slides to the page you go to using GPU transform only. renderNav() patches .nav-destinations
-  // in place so the indicator stays mounted without sync reflows or self-retriggering MutationObserver loops.
-  let lastInd = null, indQueued = false, placingInd = false;
+  // The sidebar's highlight slides to the page or Active Now chat you go to using GPU transform only.
+  // renderNav() patches regions in place so indicators stay mounted without sync reflows or MutationObserver loops.
+  let lastInd = null, lastSecInd = null, indQueued = false, placingInd = false;
   function placeInd() {
     indQueued = false;
     if (placingInd) return;
-    const box = document.querySelector('#nav .nav-destinations'); if (!box) return;
-    let ind = box.querySelector(':scope > .v6-nav-ind');
-    const cur = active() && innerWidth >= 981 ? box.querySelector('.nav-i[aria-current="true"]') : null;
-    if (!cur) {
-      placingInd = true;
-      try { if (ind) ind.remove(); box.classList.remove('has-ind'); lastInd = null; } finally { placingInd = false; }
-      return;
-    }
-    const at = { x: cur.offsetLeft, y: cur.offsetTop, w: cur.offsetWidth, h: cur.offsetHeight };
-    const created = !ind;
     placingInd = true;
     try {
-      if (!ind) {
-        ind = document.createElement('span'); ind.className = 'v6-nav-ind still'; ind.setAttribute('aria-hidden', 'true');
-        box.prepend(ind);
+      // 1. Workspace destinations pill (.nav-destinations > .v6-nav-ind)
+      const box = document.querySelector('#nav .nav-destinations');
+      if (box) {
+        let ind = box.querySelector(':scope > .v6-nav-ind');
+        const cur = active() && innerWidth >= 981 ? box.querySelector('.nav-i[aria-current="true"]') : null;
+        if (!cur) {
+          if (ind) ind.remove();
+          box.classList.remove('has-ind');
+          lastInd = null;
+        } else {
+          const at = { x: cur.offsetLeft, y: cur.offsetTop, w: cur.offsetWidth, h: cur.offsetHeight };
+          const created = !ind;
+          if (!ind) {
+            ind = document.createElement('span'); ind.className = 'v6-nav-ind still'; ind.setAttribute('aria-hidden', 'true');
+            box.prepend(ind);
+          }
+          box.classList.add('has-ind');
+          if (created || !lastInd || lastInd.w !== at.w) ind.style.width = `${at.w}px`;
+          if (created || !lastInd || lastInd.h !== at.h) ind.style.height = `${at.h}px`;
+          if (created || !lastInd || lastInd.x !== at.x || lastInd.y !== at.y) ind.style.transform = `translate3d(${at.x}px, ${at.y}px, 0)`;
+          if (created) requestAnimationFrame(() => { if (ind.isConnected) ind.classList.remove('still'); });
+          lastInd = at;
+        }
       }
-      box.classList.add('has-ind');
-      if (created || !lastInd || lastInd.w !== at.w) ind.style.width = `${at.w}px`;
-      if (created || !lastInd || lastInd.h !== at.h) ind.style.height = `${at.h}px`;
-      if (created || !lastInd || lastInd.x !== at.x || lastInd.y !== at.y) ind.style.transform = `translate3d(${at.x}px, ${at.y}px, 0)`;
-      if (created) requestAnimationFrame(() => { if (ind.isConnected) ind.classList.remove('still'); });
-      lastInd = at;
+      // 2. Scrollable sidebar lists pill (.nav-scroll > .v6-sec-ind: Active Now chats, Pinned, Projects, Recent)
+      const scroll = document.querySelector('#nav .nav-scroll');
+      if (scroll && !(typeof navDragHolds === 'function' && navDragHolds())) {
+        let sind = scroll.querySelector(':scope > .v6-sec-ind');
+        const scur = active() && innerWidth >= 981 ? scroll.querySelector('.nav-i[aria-current="true"]') : null;
+        if (!scur) {
+          if (sind) sind.remove();
+          scroll.classList.remove('has-ind');
+          lastSecInd = null;
+        } else {
+          const sr = scroll.getBoundingClientRect(), cr = scur.getBoundingClientRect();
+          const at = {
+            x: Math.round(cr.left - sr.left + scroll.scrollLeft),
+            y: Math.round(cr.top - sr.top + scroll.scrollTop),
+            w: Math.round(cr.width),
+            h: Math.round(cr.height),
+          };
+          if (at.w > 0 && at.h > 0) {
+            const created = !sind;
+            if (!sind) {
+              sind = document.createElement('span'); sind.className = 'v6-sec-ind still'; sind.setAttribute('aria-hidden', 'true');
+              scroll.appendChild(sind);
+            }
+            scroll.classList.add('has-ind');
+            if (created || !lastSecInd || lastSecInd.w !== at.w) sind.style.width = `${at.w}px`;
+            if (created || !lastSecInd || lastSecInd.h !== at.h) sind.style.height = `${at.h}px`;
+            if (created || !lastSecInd || lastSecInd.x !== at.x || lastSecInd.y !== at.y) sind.style.transform = `translate3d(${at.x}px, ${at.y}px, 0)`;
+            if (created) requestAnimationFrame(() => { if (sind.isConnected) sind.classList.remove('still'); });
+            lastSecInd = at;
+          }
+        }
+      }
     } finally { placingInd = false; }
   }
   const queueInd = () => { if (!indQueued) { indQueued = true; requestAnimationFrame(placeInd); } };
@@ -138,7 +174,7 @@ const V6 = (() => {
     new MutationObserver(muts => {
       if (placingInd) return;
       for (const m of muts) {
-        if (m.type === 'attributes' || (m.target === nav || m.target.classList?.contains('nav-destinations'))) { placeInd(); return; }
+        if (m.type === 'attributes' || m.target === nav || m.target.classList?.contains('nav-destinations') || m.target.classList?.contains('nav-sec') || m.target.classList?.contains('nav-scroll')) { queueInd(); return; }
       }
     }).observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current'] });
     queueInd();

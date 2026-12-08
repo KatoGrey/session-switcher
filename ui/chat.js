@@ -477,29 +477,141 @@ function growFrom(chat) {
   if (!motionOk() || document.hidden) return;
   const r = chat.getBoundingClientRect();
   if (!r.width || !r.height) return;
-  let dx = 0, dy = 10, scale = 0.988, ox = '50%', oy = '50%';
+  let dx = 0, dy = 18, scale = 0.975, ox = '50%', oy = '50%';
   if (p && Date.now() - p.at <= 1500) {
     const s = p.rect;
     const cx = s.left + s.width / 2, cy = s.top + s.height / 2;
     const rx = r.left + r.width / 2, ry = r.top + r.height / 2;
-    dx = Math.max(-24, Math.min(24, Math.round((cx - rx) * 0.08)));
-    dy = Math.max(-20, Math.min(20, Math.round((cy - ry) * 0.08)));
-    scale = 0.978;
-    ox = `${Math.max(10, Math.min(90, Math.round(((cx - r.left) / r.width) * 100)))}%`;
-    oy = `${Math.max(10, Math.min(90, Math.round(((cy - r.top) / r.height) * 100)))}%`;
+    dx = Math.max(-42, Math.min(42, Math.round((cx - rx) * 0.16)));
+    dy = Math.max(-38, Math.min(38, Math.round((cy - ry) * 0.16)));
+    scale = 0.972;
+    ox = `${Math.max(8, Math.min(92, Math.round(((cx - r.left) / r.width) * 100)))}%`;
+    oy = `${Math.max(8, Math.min(92, Math.round(((cy - r.top) / r.height) * 100)))}%`;
   }
   chat.style.transformOrigin = `${ox} ${oy}`;
   const anim = chat.animate(
     [{ opacity: 0, transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})` }, { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }],
-    { duration: 210, easing: 'cubic-bezier(.16, 1, .3, 1)' },
+    { duration: 200, easing: 'cubic-bezier(.16, 1, .3, 1)' },
   );
   anim.finished.catch(() => {}).finally(() => { if (chat.style.transformOrigin) chat.style.transformOrigin = ''; });
-  // Subtle inner settle cascade for header + composer so opening feels layered and physical.
-  const head = chat.querySelector('.c-head'), dock = chat.querySelector('.c-dock');
-  if (head && head.animate) head.animate([{ opacity: 0.65, transform: 'translate3d(0, -4px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 190, easing: 'cubic-bezier(.16, 1, .3, 1)' });
-  if (dock && dock.animate) dock.animate([{ opacity: 0.65, transform: 'translate3d(0, 6px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 210, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  // Layered settle cascade for header + composer + background #page Z-depth recede.
+  const head = chat.querySelector('.c-head'), dock = chat.querySelector('.c-dock'), pg = $('page');
+  if (head && head.animate) head.animate([{ opacity: 0.35, transform: 'translate3d(0, -8px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  if (dock && dock.animate) dock.animate([{ opacity: 0.35, transform: 'translate3d(0, 12px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 210, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  if (pg && pg.animate && !PANE && !SOLO) {
+    pg.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.972)', opacity: 0.55 }], { duration: 220, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  }
 }
-let pendingChatDir = null;
+let pendingChatDir = null, pendingGhost = null, ghostTimer = 0;
+function clearChatGhost() {
+  clearTimeout(ghostTimer); ghostTimer = 0;
+  pendingGhost = null;
+  const chat = $c('chat');
+  if (chat) chat.classList.remove('chat-swapping');
+  const main = $c('cScroll')?.parentElement;
+  if (main) main.querySelectorAll(':scope > .c-ghost').forEach(x => x.remove());
+}
+function createChatGhost(dir) {
+  const sc = $c('cScroll'), feed = $c('cFeed'), main = sc?.parentElement;
+  if (!main || !sc || !feed || !motionOk() || document.hidden) return null;
+  clearChatGhost();
+  const scRect = sc.getBoundingClientRect();
+  if (!scRect.width || !scRect.height) return null;
+  const kids = feed.children;
+  if (!kids.length) return null;
+  const visible = [];
+  const fromEnd = sc.scrollTop > Math.max(0, sc.scrollHeight - sc.clientHeight) / 2;
+  if (fromEnd) {
+    for (let i = kids.length - 1; i >= 0; i--) {
+      const child = kids[i];
+      if (child.hidden || child.id === 'cEarlier') continue;
+      const r = child.getBoundingClientRect();
+      if (!r.height) continue;
+      if (r.bottom < scRect.top - 40) break;
+      if (r.top > scRect.bottom + 40) continue;
+      visible.push({ child, top: r.top - scRect.top, left: r.left - scRect.left, width: r.width });
+      if (visible.length >= 14) break;
+    }
+    visible.reverse();
+  } else {
+    for (let i = 0; i < kids.length; i++) {
+      const child = kids[i];
+      if (child.hidden || child.id === 'cEarlier') continue;
+      const r = child.getBoundingClientRect();
+      if (!r.height) continue;
+      if (r.top > scRect.bottom + 40) break;
+      if (r.bottom < scRect.top - 40) continue;
+      visible.push({ child, top: r.top - scRect.top, left: r.left - scRect.left, width: r.width });
+      if (visible.length >= 14) break;
+    }
+  }
+  if (!visible.length) return null;
+  const ghost = document.createElement('div');
+  ghost.className = 'c-ghost';
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.style.top = `${sc.offsetTop}px`;
+  ghost.style.left = `${sc.offsetLeft}px`;
+  ghost.style.width = `${sc.clientWidth}px`;
+  ghost.style.height = `${sc.clientHeight}px`;
+  const inner = document.createElement('div');
+  inner.className = 'c-feed c-ghost-feed';
+  for (const v of visible) {
+    const clone = v.child.cloneNode(true);
+    for (const n of [clone, ...clone.querySelectorAll('[id],[data-mid],[data-item]')]) {
+      n.removeAttribute('id'); n.removeAttribute('data-mid'); n.removeAttribute('data-item');
+    }
+    clone.style.position = 'absolute';
+    clone.style.top = `${v.top}px`;
+    clone.style.left = `${v.left}px`;
+    clone.style.width = `${v.width}px`;
+    clone.style.margin = '0';
+    clone.style.contentVisibility = 'visible';
+    inner.appendChild(clone);
+  }
+  ghost.appendChild(inner);
+  main.appendChild(ghost);
+  ghostTimer = setTimeout(clearChatGhost, 1400);
+  return { el: ghost, dir };
+}
+function playChatSwap(ghost, dir) {
+  clearTimeout(ghostTimer); ghostTimer = 0;
+  const chat = $c('chat'), sc = $c('cScroll'), feed = $c('cFeed');
+  if (chat) chat.classList.remove('chat-swapping');
+  if (feed) feed.classList.remove('feed-switching');
+  const d = dir || (ghost && ghost.dir) || 'down';
+  if (!motionOk() || document.hidden) {
+    if (ghost && ghost.el) ghost.el.remove();
+    return;
+  }
+  const dy = d === 'up' ? -28 : 28;
+  if (ghost && ghost.el && ghost.el.isConnected) {
+    const gEl = ghost.el;
+    const outAnim = gEl.animate
+      ? gEl.animate(
+        [{ opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', filter: 'blur(0px)' }, { opacity: 0, transform: `translate3d(0, ${-dy}px, 0) scale(.985)`, filter: 'blur(2px)' }],
+        { duration: 230, easing: 'cubic-bezier(.32, 0, .67, 0)', fill: 'forwards' },
+      )
+      : null;
+    const drop = () => { if (gEl.isConnected) gEl.remove(); };
+    if (outAnim) { outAnim.finished.catch(() => {}).finally(drop); setTimeout(drop, 320); }
+    else drop();
+  }
+  // Animate #cScroll (pure translate3d + opacity, no scale) so el.top - sc.top stays exact for ChatReading mid-flight.
+  if (feed) feed.dataset.chatDir = d;
+  if (sc && sc.animate) {
+    const inAnim = sc.animate(
+      [{ opacity: 0, transform: `translate3d(0, ${dy}px, 0)` }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
+      { duration: 260, easing: 'cubic-bezier(.16, 1, .3, 1)' },
+    );
+    inAnim.finished.catch(() => {}).finally(() => { if (feed && feed.dataset.chatDir === d) delete feed.dataset.chatDir; });
+  } else if (feed) {
+    pulseChatDir(d);
+  }
+  const tt = chat?.querySelector('.c-tt'), crest = $c('cCrest');
+  const hdy = d === 'up' ? -10 : 10;
+  if (tt && tt.animate) tt.animate([{ opacity: 0, transform: `translate3d(0, ${hdy}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: 230, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  if (crest && crest.animate) crest.animate([{ opacity: 0.35, transform: 'scale(.88)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 230, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+}
 function computeSwitchDir(targetKey, targetSid) {
   const list = railOpen();
   const curIdx = list.findIndex(isViewing);
@@ -516,11 +628,28 @@ function pulseChatDir(dir) {
     feed.addEventListener('animationend', e => { if (e.target === feed) delete feed.dataset.chatDir; });
   }
 }
+function markNavTargetOptimistic(key, sessionId) {
+  const nav = $('nav'); if (!nav) return;
+  const target = (key && nav.querySelector(`.nav-chat[data-navopen="${CSS.escape(key)}"]`))
+    || (sessionId && nav.querySelector(`.nav-chat[data-navchat="${CSS.escape(sessionId)}"]`));
+  if (!target) return;
+  for (const el of nav.querySelectorAll('.nav-scroll .nav-i[aria-current="true"]')) el.setAttribute('aria-current', 'false');
+  target.setAttribute('aria-current', 'true');
+  if (typeof V6 === 'object' && V6.placeInd) V6.placeInd();
+}
 function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 'resume', provider = 'claude', title = null, folder = null, accountId = null, accountName = '' } = {}) {
   const chat = $c('chat');
   const wasClosed = chat.hidden || chat.classList.contains('closing');
+  // Capture the current conversation's exact reading place BEFORE mutating header/classes for the next chat.
+  if (!wasClosed) window.ChatReading?.leave();
   cancelCloseAnim();
   pendingChatDir = wasClosed ? null : computeSwitchDir(key, sessionId);
+  if (!wasClosed) {
+    pendingGhost = createChatGhost(pendingChatDir);
+  } else {
+    clearChatGhost();
+  }
+  markNavTargetOptimistic(key, sessionId);
   const [s, p] = sessionId ? findSession(sessionId) : [null, null];
   const prov = provider || (s && s.provider) || 'claude';
   chat.classList.toggle('codex', prov === 'codex');
@@ -536,6 +665,8 @@ function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 're
   if (wasClosed) {
     $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>' + (mode !== 'new' && sessionId ? '<div class="c-skel" aria-hidden="true"><i class="u"></i><i></i><i class="s"></i><i class="u"></i><i></i></div>' : '');
     show();
+  } else if (pendingGhost) {
+    chat.classList.add('chat-swapping');
   } else {
     $c('cFeed').classList.add('feed-switching');
   }
@@ -559,7 +690,8 @@ function show() {
 }
 
 async function begin(info, { mode = 'resume', sessionId = null, cwd = null, parent = null } = {}) {
-  const switchDir = pendingChatDir; pendingChatDir = null;
+  const switchDir = pendingChatDir, ghost = pendingGhost;
+  pendingChatDir = null; pendingGhost = null;
   reset();
   const gen = C.gen;
   C.key = info.key; C.info = info; C.sessionId = info.sessionId || sessionId;
@@ -606,8 +738,8 @@ async function begin(info, { mode = 'resume', sessionId = null, cwd = null, pare
   setState(info.state || 'starting');
   show();
   if (mode !== 'new' && C.sessionId) {
-    // A quiet placeholder while the conversation loads, instead of an empty window.
-    $c('cFeed').insertAdjacentHTML('beforeend', '<div class="c-skel" aria-hidden="true"><i class="u"></i><i></i><i class="s"></i><i class="u"></i><i></i></div>');
+    // Show skeleton only when there's no ghost snapshot holding the previous chat smoothly in view.
+    if (!ghost) $c('cFeed').insertAdjacentHTML('beforeend', '<div class="c-skel" aria-hidden="true"><i class="u"></i><i></i><i class="s"></i><i class="u"></i><i></i></div>');
     try { await loadHistory(); } catch (err) {
       // A chat that's running but hasn't saved any history yet (a new one) simply has nothing earlier.
       if (!(err.status === 404 && C.key && C.state !== 'ended')) toast(`Couldn’t load earlier messages: ${err.message}`, 8000, null, { tone: 'error' });
@@ -621,9 +753,12 @@ async function begin(info, { mode = 'resume', sessionId = null, cwd = null, pare
   if (window.ChatReading) await ChatReading.restore();
   else { toBottom(); settle().then(() => { if (gen === C.gen && !unseen) toBottom(); }); }
   if (gen !== C.gen) return;
-  if (switchDir) pulseChatDir(switchDir);
+  if (ghost || switchDir) playChatSwap(ghost, switchDir);
+  else if (motionOk() && !document.hidden && mode !== 'new' && $c('cScroll').animate) {
+    $c('cScroll').animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 180, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  }
   markSeen(findActivity(info.key) || { key: info.key, sessionId: C.sessionId, finishedAt: Date.now() });
-  renderRail(); renderLedgerSoon(); syncFav();
+  renderRail(); if (typeof renderSide === 'function') renderSide(); renderLedgerSoon(); syncFav();
   $c('cText').focus();
 }
 
@@ -665,6 +800,7 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
   }
   const preview = previewChatShell({ sessionId, cwd, mode, provider: prov, accountId: a ? a.id : null, accountName: a ? a.name : '' });
   const rollback = () => {
+    clearChatGhost();
     $c('cFeed').classList.remove('feed-switching');
     if (seq === openSeq && preview.wasClosed) closeChatView(true);
   };
@@ -702,6 +838,7 @@ async function openKey(key, { initialText = '' } = {}) {
   try {
     info = await api('/api/chat/attach', { key });
   } catch (err) {
+    clearChatGhost();
     $c('cFeed').classList.remove('feed-switching');
     if (seq === openSeq && preview.wasClosed) closeChatView(true);
     throw err;
@@ -806,6 +943,7 @@ function closeChatView(silent) {
   closeAside(); closeLightbox(); closeTogether(); resetRun();
   clearInterval(C.watchTimer);
   const chat = $c('chat');
+  clearChatGhost();
   $c('cFeed').classList.remove('feed-switching');
   const animateOut = !silent && !chat.hidden && !chat.classList.contains('closing') && motionOk() && !document.hidden;
   cancelCloseAnim();
@@ -820,11 +958,15 @@ function closeChatView(silent) {
       chat.hidden = true;
     };
     C.closeAnim = chat.animate(
-      [{ opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }, { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(.988)' }],
-      { duration: 150, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' },
+      [{ opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }, { opacity: 0, transform: 'translate3d(0, 22px, 0) scale(.955)' }],
+      { duration: 210, easing: 'cubic-bezier(.32, 0, .67, 0)', fill: 'forwards' },
     );
+    const pg = $('page');
+    if (pg && pg.animate && !PANE && !SOLO) {
+      pg.animate([{ transform: 'scale(.972)', opacity: 0.55 }, { transform: 'scale(1)', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+    }
     C.closeAnim.finished.then(finish, finish);
-    C.closeTimer = setTimeout(finish, 200);
+    C.closeTimer = setTimeout(finish, 260);
   } else {
     chat.hidden = true;
   }

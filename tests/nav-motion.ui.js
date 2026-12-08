@@ -668,4 +668,122 @@ module.exports = [
       await b.eval(`V6.set(false); return 1`);
     },
   },
+  {
+    name: 'nav motion phase 5',
+    async run(t) {
+      const { responder } = require('./work.ui');
+      const b = await t.open({ width: 1440, height: 900, respond: responder() });
+      await sleep(700);
+      await b.eval(`Look.set({ theme: 'studio-dark', mode: 'dark' }); V6.set(true); go('hub'); return 1`);
+      await sleep(800);
+
+      // 1. Spatial depth parallax on chat open/close: #page animates Z-depth scale/dim on open and rises back on close.
+      const depthCheck = await b.eval(`return (async () => {
+        const pgAnims = [];
+        const origAnim = Element.prototype.animate;
+        Element.prototype.animate = function(kf, opts) {
+          if (this.id === 'page') pgAnims.push(JSON.stringify(kf));
+          return origAnim.call(this, kf, opts);
+        };
+        try {
+          await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+          await new Promise(r => setTimeout(r, 340));
+          const pg = document.getElementById('page');
+          const openOpacity = parseFloat(getComputedStyle(pg).opacity);
+          const openTransformSettled = getComputedStyle(pg).transform;
+          ChatUI.close();
+          await new Promise(r => setTimeout(r, 340));
+          const closedStyle = getComputedStyle(pg);
+          return {
+            pgAnims,
+            hadOpenScale: pgAnims.some(s => s.includes('scale(.972)')),
+            hadCloseRise: pgAnims.length >= 2 && pgAnims[pgAnims.length - 1].includes('scale(1)'),
+            openOpacity,
+            openTransformSettled,
+            closedTransform: closedStyle.transform,
+            closedOpacity: parseFloat(closedStyle.opacity),
+          };
+        } finally {
+          Element.prototype.animate = origAnim;
+        }
+      })()`);
+      t.check('opening a chat recedes #page in Z-depth and closing returns it to full scale and opacity',
+        depthCheck.hadOpenScale && depthCheck.hadCloseRise && depthCheck.openOpacity < 0.9
+        && depthCheck.openTransformSettled === 'none'
+        && depthCheck.closedTransform === 'none' && depthCheck.closedOpacity >= 0.99, depthCheck);
+
+      // 2. Seamless ghost cross-dissolve between two open chats (zero blank void, zero duplicated IDs, clean teardown)
+      //    + Active Now sidebar gliding .v6-sec-ind pill + living assistant top aura.
+      const swapCheck = await b.eval(`return (async () => {
+        S.navFold.delete('open'); renderNav();
+        const openList = railOpen();
+        if (openList.length < 2) return { openCount: openList.length };
+        await ChatUI.openKey(openList[0].key);
+        await new Promise(r => setTimeout(r, 420));
+        const scroll = document.querySelector('#nav .nav-scroll');
+        const ind0 = scroll?.querySelector(':scope > .v6-sec-ind');
+        const t0 = ind0 ? ind0.style.transform : '';
+        const origApi = api;
+        let release;
+        const gate = new Promise(r => { release = r; });
+        const feedAnims = [];
+        const origAnim = Element.prototype.animate;
+        Element.prototype.animate = function(kf, opts) {
+          if (this.id === 'cScroll' || this.classList.contains('c-ghost')) feedAnims.push(this.id || 'c-ghost');
+          return origAnim.call(this, kf, opts);
+        };
+        api = async (url, body) => {
+          if (url === '/api/chat/attach') await gate;
+          return origApi(url, body);
+        };
+        try {
+          const p = ChatUI.openKey(openList[1].key);
+          await new Promise(r => setTimeout(r, 60));
+          const ghost = document.querySelector('.c-main > .c-ghost');
+          const mid = {
+            hasGhost: !!ghost,
+            ghostOutsideFeed: !!ghost && !document.getElementById('cFeed').contains(ghost),
+            ghostHasIds: !!ghost && ghost.querySelectorAll('[id]').length > 0,
+            swapping: document.getElementById('chat').classList.contains('chat-swapping'),
+          };
+          release();
+          await p;
+          await new Promise(r => setTimeout(r, 420));
+          const ind1 = scroll?.querySelector(':scope > .v6-sec-ind');
+          const t1 = ind1 ? ind1.style.transform : '';
+          const afterGhost = document.querySelector('.c-main > .c-ghost');
+          const auraBg = getComputedStyle(document.querySelector('#chat .c-main'), '::before').backgroundImage;
+          ChatUI.close(true);
+          return { openCount: openList.length, mid, ghostRemoved: !afterGhost, swappingCleared: !document.getElementById('chat').classList.contains('chat-swapping'), feedAnims, hasSecInd: !!ind1, movedSecInd: !!t0 && !!t1 && t0 !== t1, auraBg };
+        } finally {
+          api = origApi;
+          Element.prototype.animate = origAnim;
+        }
+      })()`);
+      t.check('switching chats mounts an isolated .c-ghost cross-dissolve with zero leaked IDs and animates old-out / new-in simultaneously',
+        swapCheck.openCount >= 2 && swapCheck.mid?.hasGhost && swapCheck.mid?.ghostOutsideFeed && !swapCheck.mid?.ghostHasIds
+        && swapCheck.mid?.swapping && swapCheck.ghostRemoved && swapCheck.swappingCleared
+        && swapCheck.feedAnims.includes('c-ghost') && swapCheck.feedAnims.includes('cScroll'), swapCheck);
+      t.check('Active Now sidebar renders a gliding .v6-sec-ind pill and .c-main shows an assistant-tinted top aura',
+        swapCheck.hasSecInd && swapCheck.movedSecInd && /gradient/i.test(swapCheck.auraBg || ''), swapCheck);
+
+      // 3. Reduced motion skips ghost creation and #page Z-recede cleanly.
+      const noMotion = await b.eval(`return (async () => {
+        Local.motion = false; applyMotion();
+        const openList = railOpen();
+        await ChatUI.openKey(openList[0].key);
+        await new Promise(r => setTimeout(r, 150));
+        const pgT = getComputedStyle(document.getElementById('page')).transform;
+        await ChatUI.openKey(openList[1].key);
+        const ghost = document.querySelector('.c-main > .c-ghost');
+        ChatUI.close(true);
+        Local.motion = true; applyMotion();
+        return { pgT, hasGhost: !!ghost };
+      })()`);
+      t.check('turning off motion cleanly disables #page Z-recede and chat ghost overlay',
+        noMotion.pgT === 'none' && !noMotion.hasGhost, noMotion);
+
+      await b.eval(`V6.set(false); return 1`);
+    },
+  },
 ];

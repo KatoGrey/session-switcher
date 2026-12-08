@@ -194,7 +194,7 @@
   /* ── The sheet: pages and the chat sit on it ── */
   :root.v6:not([data-family]) .page { height: calc(calc(100vh / var(--look-ui, 1)) - 16px); margin: 8px 8px 8px 0; overflow: auto; overscroll-behavior: contain; border-radius: var(--v6-r-xl); background: var(--v6-sheet);
     box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg); position: relative; z-index: 1; }
-  :root.v6:not([data-family]) body.motion:not(.nav-sizing) .page { transition: margin-left .2s var(--v6-ease-out); }
+  :root.v6:not([data-family]) body.motion:not(.nav-sizing) .page { transition: margin-left .2s var(--v6-ease-out), transform .28s var(--v6-ease-out), opacity .24s ease, filter .24s ease; }
   :root.v6:not([data-family]) body:not(.pane):not(.solo) .chat { top: 8px; right: 8px; bottom: 8px; border-radius: var(--v6-r-xl); overflow: hidden; background: var(--v6-sheet);
     box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg); }
   :root.v6:not([data-family]) body.motion:not(.nav-sizing):not(.pane):not(.solo) .chat { transition: left .2s var(--v6-ease-out); }
@@ -633,39 +633,50 @@
   :root.v6:not([data-family]) .v6-l-who select { max-width: min(270px, 62vw); }
   :root.v6:not([data-family]) .v6-l-s { max-width: 100%; }
 }
-/* Going to another page: crisp directional transitions on the sheet only (lateral 170ms, forward/back 210ms);
+/* Going to another page: fluid directional transitions on the sheet only (lateral 240ms, forward/back 280ms);
    the sidebar and lights behind stay still instead of fading the whole window. */
 @media (min-width:981px) {
   :root.v6:not([data-family]) #page { view-transition-name: v6-page; }
   :root.v6:not([data-family])::view-transition-old(root), :root.v6:not([data-family])::view-transition-new(root) { animation: none; }
   :root.v6:not([data-family])::view-transition-group(root),
   :root.v6:not([data-family])::view-transition-group(v6-page) { animation-duration: 0s; }
-  :root.v6:not([data-family])::view-transition-old(v6-page) { animation: v6-vt-out .12s var(--v6-ease-out) both; }
-  :root.v6:not([data-family])::view-transition-new(v6-page) { animation: v6-vt-in .17s var(--v6-ease-out) both; }
-  :root.v6:not([data-family])[data-nav-dir="forward"]::view-transition-old(v6-page) { animation: v6-vt-fwd-out .14s var(--v6-ease-out) both; }
-  :root.v6:not([data-family])[data-nav-dir="forward"]::view-transition-new(v6-page) { animation: v6-vt-fwd-in .21s var(--v6-ease-out) both; }
-  :root.v6:not([data-family])[data-nav-dir="back"]::view-transition-old(v6-page) { animation: v6-vt-back-out .14s var(--v6-ease-out) both; }
-  :root.v6:not([data-family])[data-nav-dir="back"]::view-transition-new(v6-page) { animation: v6-vt-back-in .21s var(--v6-ease-out) both; }
+  :root.v6:not([data-family])::view-transition-old(v6-page) { animation: v6-vt-out .16s var(--v6-ease-out) both; }
+  :root.v6:not([data-family])::view-transition-new(v6-page) { animation: v6-vt-in .24s var(--v6-ease-out) both; }
+  :root.v6:not([data-family])[data-nav-dir="forward"]::view-transition-old(v6-page) { animation: v6-vt-fwd-out .2s var(--v6-ease-out) both; }
+  :root.v6:not([data-family])[data-nav-dir="forward"]::view-transition-new(v6-page) { animation: v6-vt-fwd-in .28s var(--v6-ease-out) both; }
+  :root.v6:not([data-family])[data-nav-dir="back"]::view-transition-old(v6-page) { animation: v6-vt-back-out .19s var(--v6-ease-out) both; }
+  :root.v6:not([data-family])[data-nav-dir="back"]::view-transition-new(v6-page) { animation: v6-vt-back-in .26s var(--v6-ease-out) both; }
 }
-@keyframes v6-vt-out { to { opacity: 0; } }
-@keyframes v6-vt-in { from { opacity: 0; transform: translate3d(0, 5px, 0); } }
-@keyframes v6-vt-fwd-out { to { opacity: 0; transform: translate3d(-10px, 0, 0); } }
-@keyframes v6-vt-fwd-in { from { opacity: 0; transform: translate3d(14px, 0, 0); } }
-@keyframes v6-vt-back-out { to { opacity: 0; transform: translate3d(10px, 0, 0); } }
-@keyframes v6-vt-back-in { from { opacity: 0; transform: translate3d(-14px, 0, 0); } }
-/* The sidebar's highlight, sliding from page to page (ui/v6.js places it). */
+@keyframes v6-vt-out { to { opacity: 0; transform: translate3d(0, -8px, 0) scale(.988); } }
+@keyframes v6-vt-in { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.988); } }
+@keyframes v6-vt-fwd-out { to { opacity: 0; transform: translate3d(-28px, 0, 0) scale(.982); } }
+@keyframes v6-vt-fwd-in { from { opacity: 0; transform: translate3d(34px, 0, 0); } }
+@keyframes v6-vt-back-out { to { opacity: 0; transform: translate3d(30px, 0, 0); } }
+@keyframes v6-vt-back-in { from { opacity: 0; transform: translate3d(-24px, 0, 0) scale(.986); } }
+/* The sidebar's highlights, sliding smoothly between pages AND Active Now / project rows (ui/v6.js places them). */
 @media (min-width:981px) {
-  :root.v6:not([data-family]) .nav .nav-destinations { position: relative; }
-  :root.v6:not([data-family]) .nav .v6-nav-ind { position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--v6-r); background: var(--v6-press); box-shadow: inset 0 1px 0 var(--v6-edge-hi); pointer-events: none; will-change: transform;
+  :root.v6:not([data-family]) .nav .nav-destinations,
+  :root.v6:not([data-family]) .nav .nav-scroll { position: relative; }
+  :root.v6:not([data-family]) .nav .v6-nav-ind,
+  :root.v6:not([data-family]) .nav .v6-sec-ind { position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--v6-r); background: var(--v6-press); box-shadow: inset 0 1px 0 var(--v6-edge-hi); pointer-events: none; will-change: transform;
     transition: transform .24s var(--v6-spring); }
+  :root.v6:not([data-family]) .nav .v6-sec-ind { transition: transform .24s var(--v6-ease-out), height .18s var(--v6-ease-out); }
   :root.v6:not([data-family]) .nav .v6-nav-ind::before { content: ''; position: absolute; left: -8px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--focus); box-shadow: 0 0 12px var(--focus), 0 0 2px var(--focus); }
-  :root.v6:not([data-family]) .nav .v6-nav-ind.still { transition: none; }
-  :root.v6:not([data-family]) .nav .has-ind > .nav-i { position: relative; z-index: 1; }
-  :root.v6:not([data-family]) .nav .has-ind > .nav-i[aria-current="true"] { background: transparent; box-shadow: none; }
+  :root.v6:not([data-family]) .nav .v6-sec-ind::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--focus); box-shadow: 0 0 10px var(--focus); }
+  :root.v6:not([data-family]) .nav .v6-nav-ind.still,
+  :root.v6:not([data-family]) .nav .v6-sec-ind.still { transition: none; }
+  :root.v6:not([data-family]) .nav .has-ind > .nav-i,
+  :root.v6:not([data-family]) .nav .nav-scroll.has-ind > .nav-sec { position: relative; z-index: 1; }
+  :root.v6:not([data-family]) .nav .has-ind > .nav-i[aria-current="true"],
+  :root.v6:not([data-family]) .nav .nav-scroll.has-ind .nav-i[aria-current="true"] { background: transparent; box-shadow: none; }
   :root.v6:not([data-family]) .nav .has-ind > .nav-i[aria-current="true"]::before { display: none; }
 }
-:root.v6:not([data-family]) body:not(.motion) .v6-nav-ind { transition: none; }
-@media (prefers-reduced-motion: reduce) { :root.v6:not([data-family]) .v6-nav-ind { transition: none; } }
+:root.v6:not([data-family]) body:not(.motion) .v6-nav-ind,
+:root.v6:not([data-family]) body:not(.motion) .v6-sec-ind { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root.v6:not([data-family]) .v6-nav-ind,
+  :root.v6:not([data-family]) .v6-sec-ind { transition: none; }
+}
 /* Who a message went to ("to Codex", "from Commander"): sentence case, the interface font. */
 :root.v6:not([data-family]) .to-tag { font: 650 11.5px/1 var(--f-ui); letter-spacing: .01em; text-transform: none; }
 /* A row's Open button: always readable (it only gains its frame when you point at the row), so it never looks
@@ -1259,5 +1270,10 @@
 :root.v6:not([data-family]) #page .gallery > .gi { content-visibility: auto; contain-intrinsic-size: auto 56px; }
 :root.v6:not([data-family]) body.motion .icon:active:not(:disabled) { transform: scale(.94); }
 :root.v6:not([data-family]) body.motion .nav .nav-i:active { transform: scale(.985); }
-:root.v6:not([data-family]) body.motion .world { transition: transform .22s var(--v6-ease-out), box-shadow .22s ease, border-color .18s ease; }
-:root.v6:not([data-family]) body.motion .world:hover { transform: translateY(-2px); }
+:root.v6:not([data-family]) body.motion .world { transition: transform .24s var(--v6-ease-out), box-shadow .24s ease, border-color .18s ease; }
+:root.v6:not([data-family]) body.motion .world:hover { transform: translateY(-3px); }
+:root.v6:not([data-family]) body.motion .omen:hover,
+:root.v6:not([data-family]) body.motion .sk-card:hover,
+:root.v6:not([data-family]) body.motion .sk-kit:hover { transform: translateY(-2px); }
+:root.v6:not([data-family]) body.motion #page ul.rows .r-go .btn { transition: opacity .16s ease, transform .18s var(--v6-ease-out), background-color var(--v6-dur-s), border-color var(--v6-dur-s); }
+:root.v6:not([data-family]) body.motion #page ul.rows .row:is(:hover, :focus-within) .r-go .btn { transform: translate3d(-2px, 0, 0); }

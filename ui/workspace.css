@@ -160,8 +160,8 @@ body.motion .wk-ind{transition:transform .22s cubic-bezier(.16,1,.3,1)}
 .wk-inspector-top .icon{width:28px;height:28px;border-radius:var(--st-r-xs,2px);font-size:16px}
 .wk-inspector-top [data-wk="close-detail"]{margin-left:6px;border-left:1px solid var(--seam)}
 .wk-inspector-body{padding:18px}
-body.motion .wk-inspector-body{animation:wk-in .15s cubic-bezier(.16,1,.3,1)}
-@keyframes wk-in{from{opacity:.5;transform:translate3d(6px,0,0)}to{opacity:1;transform:none}}
+body.motion .wk-inspector-body{animation:wk-in .22s cubic-bezier(.16,1,.3,1)}
+@keyframes wk-in{from{opacity:.2;transform:translate3d(18px,0,0)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.wk-inspector-body{animation:none!important}}
 .wk-row-arrow{transition:transform .16s cubic-bezier(.16,1,.3,1),color .14s ease}
 .wk-row:hover .wk-row-arrow,.wk-row.selected .wk-row-arrow{transform:translate3d(2px,0,0);color:var(--parch)}

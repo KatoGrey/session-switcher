@@ -335,12 +335,12 @@ const Trail = [];
 // Gentle one-shot WAAPI micro-cascade on newly entered page rows/cards (never runs on live redraws or when resting).
 function cascadePageItems() {
   if (!motionOk() || document.hidden || document.body.classList.contains('at-rest') || document.body.classList.contains('still')) return;
-  const items = [...document.querySelectorAll('#page ul.rows > .row, #page .rt-tpls > .rt-tpl, #page .sk-cards > .sk-card, #page .wk-group > .wk-row')].slice(0, 6);
+  const items = [...document.querySelectorAll('#page ul.rows > .row, #page .worlds > .world, #page .rt-tpls > .rt-tpl, #page .sk-cards > .sk-card, #page .sk-group, #page .wk-group > .wk-row')].slice(0, 8);
   items.forEach((el, i) => {
     if (!el.animate) return;
     el.animate(
-      [{ opacity: 0.55, transform: 'translate3d(0, 6px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
-      { duration: 220, delay: 30 + i * 20, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' },
+      [{ opacity: 0, transform: 'translate3d(0, 14px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
+      { duration: 280, delay: 30 + i * 24, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' },
     );
   });
 }

@@ -506,13 +506,13 @@ dialog.wide{width:min(780px,calc(calc(100vw / var(--look-ui, 1)) - 32px));paddin
 /* ---------- command palette ---------- */
 .palette{position:fixed;inset:0;z-index:70;background:rgb(var(--c-050406) / .66);backdrop-filter:blur(4px);display:flex;justify-content:center;align-items:flex-start;padding:calc(11vh / var(--look-ui, 1)) 16px 16px}
 .pal-box{width:min(640px,100%);border:1px solid var(--seam-2);border-radius:10px;background:linear-gradient(180deg,rgb(var(--c-1b171e)),rgb(var(--c-121014)));box-shadow:0 40px 100px -20px rgb(var(--c-000000)), 0 0 0 1px rgb(var(--c-a5463f) / .18);overflow:hidden}
-body.motion .palette{transition-property:opacity,display;transition-duration:.15s;transition-timing-function:cubic-bezier(.16,1,.3,1);transition-behavior:allow-discrete}
-body.motion .palette .pal-box{transition:opacity .15s cubic-bezier(.16,1,.3,1),transform .17s cubic-bezier(.16,1,.3,1)}
+body.motion .palette{transition-property:opacity,display;transition-duration:.18s;transition-timing-function:cubic-bezier(.16,1,.3,1);transition-behavior:allow-discrete}
+body.motion .palette .pal-box{transition:opacity .18s cubic-bezier(.16,1,.3,1),transform .22s cubic-bezier(.16,1,.3,1)}
 body.motion .palette[hidden]{opacity:0;pointer-events:none}
-body.motion .palette[hidden] .pal-box{opacity:0;transform:translate3d(0,8px,0) scale(.985)}
+body.motion .palette[hidden] .pal-box{opacity:0;transform:translate3d(0,14px,0) scale(.96)}
 @starting-style{
   body.motion .palette:not([hidden]){opacity:0}
-  body.motion .palette:not([hidden]) .pal-box{opacity:0;transform:translate3d(0,8px,0) scale(.985)}
+  body.motion .palette:not([hidden]) .pal-box{opacity:0;transform:translate3d(0,14px,0) scale(.96)}
 }
 @keyframes rise{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
 .pal-in{display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--seam)}
@@ -635,12 +635,23 @@ button.c-acct:hover .ca-n,button.c-acct[aria-expanded="true"] .ca-n{color:var(--
 .c-state.watching{color:var(--violet)}.c-state.watching::before{background:var(--violet)}
 .c-mode{background:var(--vellum);border:1px solid var(--seam);border-radius:6px;padding:7px 9px;font:14px var(--f-body);color:var(--parch-2);max-width:170px}
 .c-scroll{flex:1;overflow-y:auto;min-height:0;scroll-behavior:auto}
+/* Subtle assistant-tinted radial top aura inside the chat pane (Claude clay, Codex cobalt, Gemini violet, Cursor jade). */
+.c-main::before{content:"";position:absolute;left:0;right:0;top:0;height:180px;pointer-events:none;z-index:0;opacity:.075;
+  background:radial-gradient(ellipse 72% 110% at 50% -18%,var(--chat-aura,var(--claude,rgb(var(--c-cf8274)))),transparent 72%);
+  transition:opacity .35s ease}
+html[data-mode="light"] .c-main::before{opacity:.055}
+.chat.codex .c-main{--chat-aura:var(--codex,rgb(var(--c-6f97d8)))}
+.chat.gemini .c-main{--chat-aura:var(--gemini,var(--violet))}
+.chat.cursor .c-main{--chat-aura:var(--cursor,#52b788)}
+.c-head{position:relative;z-index:2}
+.c-scroll{position:relative;z-index:1}
+.c-dock{z-index:3}
+/* Ghost snapshot overlay: holds previous chat visibly while switching, then simultaneously cross-dissolves out. */
+.c-ghost{position:absolute;z-index:4;overflow:hidden;pointer-events:none;will-change:transform,opacity,filter;contain:layout style}
+.c-ghost-feed{position:relative;max-width:none!important;margin:0!important;padding:0!important;display:block!important;width:100%;height:100%}
+.chat.chat-swapping #cScroll{opacity:0!important;transition:none!important}
 .c-feed{position:relative;max-width:860px;margin:0 auto;padding:26px 28px 40px;display:flex;flex-direction:column;gap:18px;transition:opacity .12s ease}
 .c-feed.feed-switching{opacity:.42}
-body.motion .c-feed[data-chat-dir="down"]{animation:chat-down .17s cubic-bezier(.16,1,.3,1)}
-body.motion .c-feed[data-chat-dir="up"]{animation:chat-up .17s cubic-bezier(.16,1,.3,1)}
-@keyframes chat-down{from{opacity:.4;transform:translate3d(0,11px,0)}to{opacity:1;transform:none}}
-@keyframes chat-up{from{opacity:.4;transform:translate3d(0,-11px,0)}to{opacity:1;transform:none}}
 .c-head{transition:box-shadow .18s ease,border-color .18s ease}
 .c-head.scrolled{box-shadow:0 12px 28px -16px rgb(0 0 0 / .48)}
 html[data-mode="light"] .c-head.scrolled{box-shadow:0 10px 24px -16px rgb(40 30 20 / .2)}
@@ -1300,8 +1311,8 @@ dialog.np-dlg{width:min(600px,calc(calc(100vw / var(--look-ui, 1)) - 32px));padd
 #shareDlg .sh-p{margin:0 0 16px;color:var(--parch-2);font-size:15px}
 
 /* ---------- motion ---------- */
-@keyframes fresh{from{opacity:0;transform:translateY(6px)}}
-.motion .fresh{animation:fresh .42s cubic-bezier(.2,.7,.2,1) both}
+@keyframes fresh{from{opacity:0;transform:translate3d(0,14px,0) scale(.985)}}
+.motion .fresh{animation:fresh .32s cubic-bezier(.16,1,.3,1) both}
 .motion .gen.develop .gen-img img{animation:develop 1.8s cubic-bezier(.2,.7,.2,1) both}
 @keyframes develop{from{filter:blur(18px) saturate(.25) brightness(1.5);opacity:.35;transform:scale(1.03)}}
 .motion .dial .arc.draw{animation:draw 1.5s cubic-bezier(.2,.7,.2,1) .15s both}
@@ -1314,19 +1325,23 @@ dialog.np-dlg{width:min(600px,calc(calc(100vw / var(--look-ui, 1)) - 32px));padd
 ::view-transition-group(bar),::view-transition-group(nav){animation:none}
 ::view-transition-old(bar),::view-transition-old(nav){display:none}
 ::view-transition-new(bar),::view-transition-new(nav){animation:none}
-::view-transition-old(root){animation:vt-out .13s ease both}
-::view-transition-new(root){animation:vt-in .2s cubic-bezier(.16,1,.3,1) both}
-:root[data-nav-dir="forward"]::view-transition-old(root){animation:vt-fwd-out .14s ease both}
-:root[data-nav-dir="forward"]::view-transition-new(root){animation:vt-fwd-in .22s cubic-bezier(.16,1,.3,1) both}
-:root[data-nav-dir="back"]::view-transition-old(root){animation:vt-back-out .14s ease both}
-:root[data-nav-dir="back"]::view-transition-new(root){animation:vt-back-in .22s cubic-bezier(.16,1,.3,1) both}
-@keyframes vt-out{to{opacity:0}}
-@keyframes vt-in{from{opacity:0;transform:translate3d(0,6px,0)}}
-@keyframes vt-fwd-out{to{opacity:0;transform:translate3d(-10px,0,0)}}
-@keyframes vt-fwd-in{from{opacity:0;transform:translate3d(14px,0,0)}}
-@keyframes vt-back-out{to{opacity:0;transform:translate3d(10px,0,0)}}
-@keyframes vt-back-in{from{opacity:0;transform:translate3d(-14px,0,0)}}
-::view-transition-group(world-banner){animation-duration:.28s;animation-timing-function:cubic-bezier(.16,1,.3,1);z-index:2}
+/* Spatial depth parallax: background workspace gently dims behind an open chat while WAAPI animates Z-depth scale on open/close. */
+body.motion:not(.nav-sizing) #page{transition:opacity .22s ease,filter .22s ease;transform-origin:center 35%}
+body.motion.chat-open:not(.pane):not(.solo) #page{opacity:.55;filter:brightness(.82)}
+@media (prefers-reduced-motion:reduce){#page{transition:none!important;transform:none!important;opacity:1!important;filter:none!important}}
+::view-transition-old(root){animation:vt-out .16s cubic-bezier(.16,1,.3,1) both}
+::view-transition-new(root){animation:vt-in .24s cubic-bezier(.16,1,.3,1) both}
+:root[data-nav-dir="forward"]::view-transition-old(root){animation:vt-fwd-out .2s cubic-bezier(.16,1,.3,1) both}
+:root[data-nav-dir="forward"]::view-transition-new(root){animation:vt-fwd-in .28s cubic-bezier(.16,1,.3,1) both}
+:root[data-nav-dir="back"]::view-transition-old(root){animation:vt-back-out .19s cubic-bezier(.16,1,.3,1) both}
+:root[data-nav-dir="back"]::view-transition-new(root){animation:vt-back-in .26s cubic-bezier(.16,1,.3,1) both}
+@keyframes vt-out{to{opacity:0;transform:translate3d(0,-8px,0) scale(.988)}}
+@keyframes vt-in{from{opacity:0;transform:translate3d(0,14px,0) scale(.988)}}
+@keyframes vt-fwd-out{to{opacity:0;transform:translate3d(-28px,0,0) scale(.982)}}
+@keyframes vt-fwd-in{from{opacity:0;transform:translate3d(34px,0,0)}}
+@keyframes vt-back-out{to{opacity:0;transform:translate3d(30px,0,0)}}
+@keyframes vt-back-in{from{opacity:0;transform:translate3d(-24px,0,0) scale(.986)}}
+::view-transition-group(world-banner){animation-duration:.34s;animation-timing-function:cubic-bezier(.16,1,.3,1);z-index:2}
 ::view-transition-old(world-banner),::view-transition-new(world-banner){height:100%;width:100%;object-fit:cover;overflow:hidden}
 ::view-transition-old(world-banner){animation:vt-out .16s ease both}
 ::view-transition-new(world-banner){animation:none}

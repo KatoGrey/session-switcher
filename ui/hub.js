@@ -183,13 +183,15 @@ function renderNav() {
   let foot = scrollEl.querySelector(':scope > .nav-foot');
   if (!foot) { scrollEl.insertAdjacentHTML('beforeend', parts.foot); foot = scrollEl.querySelector(':scope > .nav-foot'); if (foot) foot._h = parts.foot; }
   else if (foot._h !== parts.foot) { const tmp = document.createElement('div'); tmp.innerHTML = parts.foot; foot.replaceWith(tmp.firstElementChild); foot = scrollEl.querySelector(':scope > .nav-foot'); if (foot) foot._h = parts.foot; }
-  let cursor = scrollEl.firstElementChild;
+  let cursor = scrollEl.querySelector(':scope > .nav-sec');
+  let secChanged = false;
   for (const { k, html } of parts.secs) {
     let sec = existing.get(k);
     if (!sec) {
       sec = document.createElement('div'); sec.className = 'nav-sec'; sec.dataset.navsec = k;
       sec.innerHTML = html; sec._h = html;
       scrollEl.insertBefore(sec, cursor || foot);
+      secChanged = true;
       continue;
     }
     if (sec._h !== html) {
@@ -197,6 +199,7 @@ function renderNav() {
       const keep = navFocusSelector(focused);
       const caret = focused && focused.id === 'navQ' ? focused.selectionStart : null;
       sec.innerHTML = html; sec._h = html;
+      secChanged = true;
       const el = keep && sec.querySelector(keep);
       if (el) { el.focus({ preventScroll: true }); if (caret !== null) el.setSelectionRange(caret, caret); }
     }
@@ -204,13 +207,14 @@ function renderNav() {
       const movedFocus = document.activeElement && sec.contains(document.activeElement) ? document.activeElement : null;
       const movedCaret = movedFocus && movedFocus.id === 'navQ' ? movedFocus.selectionStart : null;
       scrollEl.insertBefore(sec, cursor || foot);
+      secChanged = true;
       if (movedFocus && document.activeElement !== movedFocus) {
         movedFocus.focus({ preventScroll: true });
         if (movedCaret !== null) movedFocus.setSelectionRange(movedCaret, movedCaret);
       }
-    } else cursor = cursor.nextElementSibling;
+    } else cursor = cursor.nextElementSibling && cursor.nextElementSibling.classList.contains('nav-sec') ? cursor.nextElementSibling : null;
   }
-  if (destChanged && typeof V6 === 'object' && V6.placeInd) V6.placeInd();
+  if ((destChanged || secChanged) && typeof V6 === 'object' && V6.placeInd) V6.placeInd();
 }
 // What's open and what's pinned, in the order the chat window's side list has them. (At the very start
 // the chat window's script may not have loaded yet: then what's open, in the order it came.)

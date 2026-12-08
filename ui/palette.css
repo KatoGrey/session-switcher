@@ -39,10 +39,10 @@ body.motion .pal-hl{transition:transform .14s cubic-bezier(.16,1,.3,1),height .1
 .pal-i[aria-selected="true"] .pi-more{transform:translate3d(2px,0,0)}
 
 /* Directional slide when drilling into or backing out of a palette sub-page. */
-body.motion .pal-list[data-pal-dir="in"]{animation:pal-in .15s cubic-bezier(.16,1,.3,1)}
-body.motion .pal-list[data-pal-dir="out"]{animation:pal-out .15s cubic-bezier(.16,1,.3,1)}
-@keyframes pal-in{from{opacity:.45;transform:translate3d(14px,0,0)}to{opacity:1;transform:none}}
-@keyframes pal-out{from{opacity:.45;transform:translate3d(-14px,0,0)}to{opacity:1;transform:none}}
+body.motion .pal-list[data-pal-dir="in"]{animation:pal-in .19s cubic-bezier(.16,1,.3,1)}
+body.motion .pal-list[data-pal-dir="out"]{animation:pal-out .19s cubic-bezier(.16,1,.3,1)}
+@keyframes pal-in{from{opacity:.35;transform:translate3d(22px,0,0)}to{opacity:1;transform:none}}
+@keyframes pal-out{from{opacity:.35;transform:translate3d(-22px,0,0)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.pal-list[data-pal-dir]{animation:none!important}.pal-hl,.pal-i,.pal-i .pi-more{transition:none!important}}
 
 /* The compact look's faces. */
