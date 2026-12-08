@@ -35,6 +35,9 @@ const V6Home = (() => {
           <div class="v6-l-who" id="v6LWho"></div>
           <span class="v6-l-grow"></span>
           <span class="v6-l-hint" aria-hidden="true"><kbd>Enter</kbd> to start</span>
+          <button type="button" class="v6-l-mic vc-mic" id="v6LVoice" aria-pressed="false" aria-label="Voice input" title="Voice input (Alt+\`)">
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="1.8" width="5" height="8.2" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.2 7.8a4.8 4.8 0 0 0 9.6 0M8 12.6v2.2M5.8 14.8h4.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </button>
           <button type="button" class="v6-l-go" id="v6LGo" aria-label="Start the chat" title="Start the chat (Enter)">
             <svg class="go" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m5 12 7-7 7 7M12 19V5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <svg class="wait" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>

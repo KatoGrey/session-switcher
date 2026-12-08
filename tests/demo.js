@@ -206,6 +206,7 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
   let firewall = { known: true, program: 'C:\\Program Files\\nodejs\\node.exe', port: 4788, firewallOn: true, allowed: false, blocked: true, network: 'Public' };
   const info = { ...chatInfo, ...(context ? { context } : {}), ...(crew ? { crew: CREW, mate: 'codex' } : {}) };
   let reviews = 0;
+  let voiceState = null;
   // Rules and tools: the project's CLAUDE.md and AGENTS.md differ; one tool on each side, and Codex's own.
   const rules = {
     claude: { path: `${bard}\\CLAUDE.md`, exists: true, text: '# Starfall Tavern\n\nRun `npm test` before you finish.\nKeep Lua files under 300 lines.\n' },
@@ -342,6 +343,26 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
     if (p === '/api/chat/attach') return { body: compInfo };
     if (p === '/api/aide') return { body: aideData() };
     if (p === '/api/aide/settings') { Object.assign(aideState, body); return { body: aideData() }; }
+    if (p === '/api/voice/status' || p === '/api/voice/config' || p === '/api/voice/unload') {
+      if (!voiceState) {
+        const vm = require('../lib/voice-models');
+        const vl = require('../lib/voice');
+        voiceState = {
+          config: vl.defaultConfig(),
+          install: { supported: true, platform: 'win32-x64', items: { runtime: { installed: true, bytes: 22e6 }, stt: { installed: true, bytes: 460e6 }, vad: { installed: true, bytes: 1e6 }, kws: { installed: true, bytes: 17e6 }, tts: { installed: true, bytes: 305e6 } }, totalBytes: 805e6, canTranscribe: true, canVad: true, canWake: true, canSpeak: true },
+          download: { active: false },
+          catalog: vm.CATALOG.map(c => ({ id: c.id, label: c.label, modelName: c.modelName || null, detail: c.detail, sizeMB: c.sizeMB, required: c.required, installed: true, bytes: c.sizeMB * 1024 * 1024 })),
+          voices: vl.KOKORO_VOICES,
+          worker: { running: false, loaded: { stt: false, vad: false, kws: false, tts: false }, rssBytes: 0, lastUsedAt: 0 },
+        };
+      }
+      if (p === '/api/voice/config' && body) Object.assign(voiceState.config, body);
+      return { body: p === '/api/voice/unload' ? { ok: true } : voiceState };
+    }
+    if (p === '/api/voice/transcribe') return { body: { text: 'switch to Starfall Tavern', ms: 38, empty: false } };
+    if (p === '/api/voice/chunk') return { body: { wake: null, speech: false, ended: false, text: '', ms: 0 } };
+    if (p === '/api/voice/reset') return { body: { ok: true } };
+    if (p === '/api/voice/speak') return { type: 'audio/wav', body: Buffer.alloc(44) };
     if (p === '/api/aide/open') {
       const found = body.sessionId && AIDE_GROUPS().find(g => g.chats.some(c => c.id === body.sessionId));
       const chat = found && found.chats.find(c => c.id === body.sessionId);

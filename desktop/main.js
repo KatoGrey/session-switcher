@@ -1,7 +1,7 @@
 'use strict';
 // Session Switcher as a desktop app: its own window and tray icon, the app's server running inside
 // it, your data in the app's data folder, and updates from GitHub Releases.
-const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage, Notification, ipcMain } = require('electron');
+const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage, Notification, ipcMain, session } = require('electron');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -13,6 +13,8 @@ const { createUpdates } = require('./shell/updates');
 const { contextMenu, keys, createDesk } = require('./shell/desk');
 const { createAideWindow } = require('./shell/aide');
 const { createBrowserHost } = require('./shell/browser');
+const { createKeyWatcher } = require('./shell/voice-ptt');
+const { createVoiceHud } = require('./shell/voice-hud');
 
 const APP_ID = 'com.katogrey.sessionswitcher';
 const IS_MAC = process.platform === 'darwin';
@@ -52,11 +54,20 @@ function shellPath() {
 }
 
 let win = null, tray = null, quitting = false, updates = null, started = false, showLater = false, mini = null;
+const voicePtt = createKeyWatcher({ log });
+let voiceHud = null;
+const sendVoice = ev => { if (win && !win.isDestroyed()) win.webContents.send('voice:event', ev); };
 const desk = createDesk({
   show, tray: () => tray, window: () => win, log,
   send: (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); },
   settings: () => notes(DATA_DIR).desk, saveSettings: v => setNotes(DATA_DIR, { desk: v }),
   onAide: look => { if (aide) aide.toggle(look).catch(err => log(`Companion: ${err.message}`)); },
+  onVoicePtt: acc => {
+    if (voicePtt.isHolding()) return;
+    if (voicePtt.beginHold(acc, () => sendVoice({ type: 'ptt-end' }))) sendVoice({ type: 'ptt-start' });
+    else sendVoice({ type: 'toggle' });   // macOS or helper warming up: clean tap-to-toggle fallback
+  },
+  onVoiceToggle: () => sendVoice({ type: 'toggle' }),
 });
 let aide = null;
 // What the page asks of the app (shell/preload.js). Only the app's own page is listened to.
@@ -91,10 +102,31 @@ ipcMain.handle('desktop:set', (e, patch) => {
   const r = desk.set(patch);
   // Turned on: its panel is loaded and waiting, so the key is instant. Off: gone, and nothing's kept running.
   if (typeof patch.aideOn === 'boolean') syncAide();
+  if (typeof patch.voiceOn === 'boolean' || typeof patch.voiceHudOn === 'boolean') syncVoice();
   // A different channel: look again now (a test version may be waiting, or no longer apply).
   if (patch.channel && updates) { updates.setChannel(); updates.check(false, { silent: true }); }
   return { ...r, openAtLogin: loginItem().openAtLogin };
 });
+ipcMain.on('voice:hud', (e, st) => {
+  if (!fromUs(e) || !voiceHud) return;
+  const o = desk.opt();
+  if (!o.voiceOn || o.voiceHudOn === false) return;
+  // Only show the OS floating HUD when the main window is hidden or unfocused; in-app HUD handles focused view.
+  const mainFocused = !!(win && !win.isDestroyed() && win.isVisible() && win.isFocused());
+  voiceHud.update(mainFocused ? { visible: false } : st);
+});
+function syncVoice() {
+  const o = desk.opt();
+  if (o.voiceOn) {
+    voicePtt.start();
+    if (o.voiceHudOn !== false && !voiceHud) voiceHud = createVoiceHud({ log });
+    if (o.voiceHudOn === false && voiceHud) { voiceHud.stop(); voiceHud = null; }
+  } else {
+    voicePtt.stop();
+    if (voiceHud) { voiceHud.stop(); voiceHud = null; }
+  }
+  if (tray) desk.status(desk.state);
+}
 function syncAide() {
   if (!aide) return;
   if (desk.opt().aideOn) { aide.prepare(); aide.create(); } else aide.stop();
@@ -245,6 +277,8 @@ function createTray() {
       { label: 'Use my home PC', type: 'radio', checked: home.state().on === 'pc', click: () => { home.switchTo('pc'); show(); } },
       { label: 'Use this laptop', type: 'radio', checked: home.state().on !== 'pc', click: () => { home.switchTo('laptop'); show(); } }] : []),
     { label: 'Ask Companion…', visible: desk.opt().aideOn, click: () => desk.aideNow() },
+    { label: 'Voice: Listen now', visible: desk.opt().voiceOn, click: () => sendVoice({ type: 'toggle' }) },
+    { label: 'Voice: Mute / unmute wake word', visible: desk.opt().voiceOn, click: () => sendVoice({ type: 'mute-wake-toggle' }) },
     { type: 'separator' },
     { label: 'Start with Windows', visible: !IS_MAC, type: 'checkbox', checked: loginItem().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) },
     { label: 'Open at login', visible: IS_MAC, type: 'checkbox', checked: loginItem().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked }) },
@@ -278,6 +312,8 @@ app.on('window-all-closed', e => e.preventDefault());
 app.on('before-quit', e => {
   quitting = true;
   desk.stop();
+  voicePtt.stop();
+  if (voiceHud) voiceHud.stop();
   if (aide) aide.stop();
   browser.stop();
   if (!server.running()) return;
@@ -288,6 +324,15 @@ app.on('before-quit', e => {
 
 app.whenReady().then(async () => {
   log(`Starting ${app.getVersion()} (${app.isPackaged ? 'installed' : 'from source'}), data in ${DATA_DIR}`);
+  // Allow microphone capture only for Session Switcher's own local pages (needed for local Voice Control).
+  session.defaultSession.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
+    if (permission === 'media' && ours(requestingOrigin || (wc && wc.getURL()) || '')) return true;
+    return false;
+  });
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
+    if (permission === 'media' && ours((wc && wc.getURL()) || '')) return callback(true);
+    return callback(false);
+  });
   macMenu();
   // The first time: bring in accounts and settings from a folder copy, if there is one.
   await offerImport({
@@ -335,5 +380,6 @@ app.whenReady().then(async () => {
   }
   if (win) win.loadURL(liteFirst(await home.startUrl(), { dataDir: DATA_DIR, localUrl: URL_BASE }));   // Lite first, if Lite says so
   syncAide();
+  syncVoice();
   home.begin();
 });

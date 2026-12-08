@@ -7,8 +7,9 @@ const { app, Menu, MenuItem, clipboard, shell, nativeImage, powerSaveBlocker, gl
 const IS_MAC = process.platform === 'darwin';
 // Companion's keys: left hand, thumb on Alt. On a Mac Option+Q types a letter, so Control there.
 const AIDE_KEY = IS_MAC ? 'Control+Q' : 'Alt+Q', AIDE_LOOK = IS_MAC ? 'Control+Shift+Q' : 'Alt+Shift+Q';
-const DEFAULTS = { keepAwake: true, hotkey: 'CommandOrControl+Shift+Space', hotkeyOn: true, aideOn: false, aideKey: AIDE_KEY, aideLookKey: AIDE_LOOK };
-const KEY_OK = /^[\w+`;',.\/\[\]\\=-]{3,40}$/;
+const VOICE_PTT = IS_MAC ? 'Control+`' : 'Alt+`', VOICE_TOGGLE = IS_MAC ? 'Control+Shift+`' : 'Alt+Shift+`';
+const DEFAULTS = { keepAwake: true, hotkey: 'CommandOrControl+Shift+Space', hotkeyOn: true, aideOn: false, aideKey: AIDE_KEY, aideLookKey: AIDE_LOOK, voiceOn: false, voicePttKey: VOICE_PTT, voiceToggleKey: VOICE_TOGGLE, voiceHudOn: true };
+const KEY_OK = /^[\w+`;',.\/\[\]\\=-]{2,40}$/;
 
 // Right-click: spelling suggestions, cut/copy/paste in a text box, copy for a selection, a link or a
 // picture. (The app's own right-click menus, on chats and the like, still win where they're shown.)
@@ -56,7 +57,7 @@ function keys(wc) {
   });
 }
 
-function createDesk({ show, send, tray, window, settings, saveSettings, onAide = () => {}, log = () => {} }) {
+function createDesk({ show, send, tray, window, settings, saveSettings, onAide = () => {}, onVoicePtt = () => {}, onVoiceToggle = () => {}, log = () => {} }) {
   const st = { needs: 0, working: 0, list: [], badge: null };
   let awake = null, toldAwake = false, keysNow = {}, keyRetry = null;
   const opt = () => ({ ...DEFAULTS, ...(settings() || {}) });
@@ -121,10 +122,15 @@ function createDesk({ show, send, tray, window, settings, saveSettings, onAide =
       out.aideOk = !!o.aideKey && reg(o.aideKey, () => onAide(false));
       out.aideLookOk = !!o.aideLookKey && o.aideLookKey !== o.aideKey && reg(o.aideLookKey, () => onAide(true));
     }
-    keysNow = { aideOk: out.aideOk, aideLookOk: out.aideLookOk };
+    if (o.voiceOn) {
+      out.voicePttOk = !o.voicePttKey ? true : reg(o.voicePttKey, () => onVoicePtt(o.voicePttKey));
+      out.voiceToggleOk = !o.voiceToggleKey ? true : o.voiceToggleKey !== o.voicePttKey && reg(o.voiceToggleKey, () => onVoiceToggle());
+    }
+    keysNow = { aideOk: out.aideOk, aideLookOk: out.aideLookOk, voicePttOk: out.voicePttOk, voiceToggleOk: out.voiceToggleOk };
     // Another program has one: it may let go of it (a game closing), so it's tried again now and then.
     clearTimeout(keyRetry);
-    if (o.aideOn && (!out.aideOk || !out.aideLookOk)) { keyRetry = setTimeout(hotkey, 60000); if (keyRetry.unref) keyRetry.unref(); }
+    const needRetry = (o.aideOn && (!out.aideOk || !out.aideLookOk)) || (o.voiceOn && (out.voicePttOk === false || out.voiceToggleOk === false));
+    if (needRetry) { keyRetry = setTimeout(hotkey, 60000); if (keyRetry.unref) keyRetry.unref(); }
     return out;
   }
   function set(patch) {
@@ -133,11 +139,14 @@ function createDesk({ show, send, tray, window, settings, saveSettings, onAide =
     if (patch.channel === 'beta' || patch.channel === 'stable') next.channel = patch.channel;
     if (typeof patch.hotkey === 'string' && /^[\w+]{3,60}$/.test(patch.hotkey)) next.hotkey = patch.hotkey;
     if (typeof patch.aideOn === 'boolean') next.aideOn = patch.aideOn;
+    if (typeof patch.voiceOn === 'boolean') next.voiceOn = patch.voiceOn;
+    if (typeof patch.voiceHudOn === 'boolean') next.voiceHudOn = patch.voiceHudOn;
     for (const k of ['aideKey', 'aideLookKey']) if (typeof patch[k] === 'string' && KEY_OK.test(patch[k])) next[k] = patch[k];
+    for (const k of ['voicePttKey', 'voiceToggleKey']) if (typeof patch[k] === 'string' && (patch[k] === '' || KEY_OK.test(patch[k]))) next[k] = patch[k];
     saveSettings(next);
     keepAwake();
     const hk = hotkey();
-    return { ...next, hotkeyOk: hk.ok !== false, aideOk: hk.aideOk, aideLookOk: hk.aideLookOk };
+    return { ...next, hotkeyOk: hk.ok !== false, aideOk: hk.aideOk, aideLookOk: hk.aideLookOk, voicePttOk: hk.voicePttOk, voiceToggleOk: hk.voiceToggleOk };
   }
   function stop() { clearTimeout(keyRetry); if (awake !== null) powerSaveBlocker.stop(awake); globalShortcut.unregisterAll(); }
   return { status, setTrayMenu, waitingItems, jumpList, hotkey, set, opt, stop, state: st, keys: () => keysNow, aideNow: () => onAide(false) };

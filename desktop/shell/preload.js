@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const ours = /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(location.origin);
 if (ours) {
-  const handlers = { open: null, do: null, update: null, aideShow: null, aideShot: null, aideHidden: null, aidePinned: null, aideMoved: null };
+  const handlers = { open: null, do: null, update: null, aideShow: null, aideShot: null, aideHidden: null, aidePinned: null, aideMoved: null, voice: null };
   // The built-in browser (shell/browser.js): any number of listeners for what it says (the page, and chats beside it).
   const heard = { tabs: new Set(), frame: new Set(), cursor: new Set(), activity: new Set(), dialog: new Set(), select: new Set(), show: new Set() };
   for (const k of Object.keys(heard)) ipcRenderer.on(`browser:${k}`, (_e, v) => { for (const f of heard[k]) { try { f(v); } catch { /* one listener's trouble */ } } });
@@ -17,6 +17,7 @@ if (ours) {
   ipcRenderer.on('aide:hidden', () => handlers.aideHidden && handlers.aideHidden());
   ipcRenderer.on('aide:pinned', (_e, v) => handlers.aidePinned && handlers.aidePinned(v));
   ipcRenderer.on('aide:moved', (_e, v) => handlers.aideMoved && handlers.aideMoved(v));
+  ipcRenderer.on('voice:event', (_e, v) => handlers.voice && handlers.voice(v));
   // Whether the window can be seen (not in the tray, not minimized): the page rests its animations when it can't.
   let seenNow = true;
   ipcRenderer.on('desktop:seen', (_e, v) => { seenNow = v !== false; if (handlers.seen) handlers.seen(seenNow); });
@@ -46,6 +47,11 @@ if (ours) {
     aide: {
       onShow: f => { handlers.aideShow = f; }, onShot: f => { handlers.aideShot = f; }, onHidden: f => { handlers.aideHidden = f; }, onPinned: f => { handlers.aidePinned = f; }, onMoved: f => { handlers.aideMoved = f; },
       ask: (what, v) => ipcRenderer.invoke('aide:ask', what, v),
+    },
+    // Local Voice Control (desktop/shell/voice-ptt.js & voice-hud.js).
+    voice: {
+      onEvent: f => { handlers.voice = f; },
+      hud: st => ipcRenderer.send('voice:hud', st),
     },
   });
 }

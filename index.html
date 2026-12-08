@@ -141,6 +141,7 @@
             <div class="c-crew" id="cCrew" role="group" aria-label="Who your message goes to"></div>
             <button type="button" class="btn quiet sm c-ib" data-c="attach" title="Attach files. Pictures go straight to the chat; videos, PDFs and other files are saved in the project’s attachments folder for it to open. You can also paste or drop them." aria-label="Attach files"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 4.5 5.4 9.6a1.5 1.5 0 0 0 2.1 2.1l5.4-5.4a3 3 0 0 0-4.2-4.2L3.3 7.5a4.5 4.5 0 0 0 6.4 6.4l4.1-4.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Attach</span></button>
             <button type="button" class="btn quiet sm c-ib" data-c="prompts" aria-haspopup="menu" aria-expanded="false" title="Insert a saved prompt. You can also type / in an empty message box." aria-label="Prompts"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10M3 8h10M3 12.5h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>Prompts</span></button>
+            <button type="button" class="btn quiet sm c-ib vc-mic" id="cVoice" aria-pressed="false" aria-label="Voice input" title="Voice input (Alt+`)"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="1.8" width="5" height="8.2" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.2 7.8a4.8 4.8 0 0 0 9.6 0M8 12.6v2.2M5.8 14.8h4.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>Voice</span></button>
             <input type="file" id="cFile" multiple hidden>
             <input type="file" id="cMedia" accept="image/*,video/*" multiple hidden>
             <input type="file" id="cCam" accept="image/*" capture="environment" hidden>
@@ -202,6 +203,7 @@
   <div class="setup-body" id="setupBody"><p class="loading">Checking…</p></div>
 </dialog>
 
+<button class="vc-wake-pill" id="vcWakePill" hidden aria-pressed="true" title="Always-on wake word (click to mute or unmute)"><i class="vc-wd" aria-hidden="true"></i><span>“hey switcher”</span></button>
 <button class="livepill" id="livepill" aria-haspopup="menu" aria-expanded="false" title="Live updates and alerts"><span class="lp-seal" aria-hidden="true">✦</span><span class="lp-text" id="lpText">Connecting</span><span class="lp-bell" id="lpBell"></span></button>
 <section id="toaster" aria-label="Notifications (F6)"><ol><li id="toast" class="toast" hidden></li></ol></section>
 <div id="toastSay" class="sr" role="status" aria-live="polite" aria-atomic="true"></div><div id="toastAlarm" class="sr" role="alert" aria-live="assertive" aria-atomic="true"></div>
@@ -260,6 +262,8 @@
 <script src="/ui/share.js"></script>
 <script src="/ui/aide.js"></script>
 <script src="/ui/voice-setup.js"></script>
+<script src="/ui/voice-audio.js"></script>
+<script src="/ui/voice.js"></script>
 <script src="/ui/events.js"></script>
 <script src="/ui/swipe.js"></script>
 <script src="/ui/chat-feed.js"></script>
