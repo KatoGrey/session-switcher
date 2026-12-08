@@ -1016,7 +1016,16 @@ async function refreshWatch() {
 
 function patchCurrentAfterChat() {
   if (S.view === 'hub' && $('awaitList')) {
+    // Patched in place (the page isn't drawn again), but every part the full drawing has: Recent chats when they
+    // first appear (that does need the whole hub), the notes at the top, the launch box, the jump bar and Companion.
+    if ($('secRecent') && !$('recentList') && allSessions().length) { renderHub(); return; }
     renderHubLists(); renderLive(); renderQueue(); renderRaces(); renderPrHub();
+    for (const [id, html] of [['reopenSlot', reopenHtml()], ['guardSlot', guardHtml()]]) {
+      const el = $(id), t = document.createElement('template'); t.innerHTML = html;
+      if (el && el.innerHTML !== t.innerHTML) el.innerHTML = html;
+    }
+    if (typeof V6Home === 'object' && typeof V6 === 'object' && V6.active()) V6Home.mount();
+    renderAideHub(); renderJump();
   } else if (S.view === 'folder' && $('wpHero')) {
     renderFolder();
   } else {

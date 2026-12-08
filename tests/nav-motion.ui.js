@@ -1039,6 +1039,29 @@ module.exports = [
       })()`);
       t.check('a chat reopened during the close animation still returns focus to the page when it closes',
         focusBack.count >= 2 && !focusBack.onBody, focusBack);
+
+      // 7. Closing a chat redraws the parts of the hub the in-place patch used to skip.
+      const hubBack = await b.eval(`return (async () => {
+        ${helpers}
+        await go('hub'); await wait(300);
+        const calls = [];
+        const keep = { renderJump: window.renderJump, renderAideHub: window.renderAideHub, mount: typeof V6Home === 'object' ? V6Home.mount : null };
+        window.renderJump = function () { calls.push('jump'); return keep.renderJump.apply(this, arguments); };
+        window.renderAideHub = function () { calls.push('aide'); return keep.renderAideHub.apply(this, arguments); };
+        if (keep.mount) V6Home.mount = function () { calls.push('launch'); return keep.mount.apply(this, arguments); };
+        try {
+          await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+          await wait(400);
+          ChatUI.close();
+          await wait(900);
+          return { calls, v6: typeof V6 === 'object' && V6.active(), view: S.view };
+        } finally {
+          window.renderJump = keep.renderJump; window.renderAideHub = keep.renderAideHub;
+          if (keep.mount) V6Home.mount = keep.mount;
+        }
+      })()`);
+      t.check('closing a chat over the hub redraws the jump bar, the Companion section and (new design) the launch box',
+        hubBack.view === 'hub' && hubBack.calls.includes('jump') && hubBack.calls.includes('aide') && (!hubBack.v6 || hubBack.calls.includes('launch')), hubBack);
     },
   },
 ];
