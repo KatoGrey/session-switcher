@@ -51,6 +51,7 @@ const themeStudioLib = require('./lib/theme-studio');
 const aideLib = require('./lib/aide');
 const pushLib = require('./lib/push');
 const extrasLib = require('./lib/extras');
+const awayLib = require('./lib/away');
 const { branchSession } = require('./lib/branch');
 const runnerLib = require('./lib/runner');
 const mirrorLib = require('./lib/mirror');
@@ -518,7 +519,8 @@ const chats = chatLib.createChatManager({
     }
   },
   // Each reply, once, as it finishes (lib/chat.js turnSpan): the hub's day totals.
-  onTurn: (chat, t) => { try { dayTotals.turn({ start: t.start, end: t.end, provider: chat.provider || 'claude', usage: t.usage }); } catch (err) { log(`Day totals: ${err.message}`); } },
+  // (A chat's own replies keep its conversation, for While you were away; a partner's and Companion's count without.)
+  onTurn: (chat, t) => { try { dayTotals.turn({ start: t.start, end: t.end, provider: chat.provider || 'claude', usage: t.usage, id: chat.parentKey || chat.aside || chat.aide ? null : chat.sessionId, ok: chat.activity && chat.activity.ok }); } catch (err) { log(`Day totals: ${err.message}`); } },
   onRateLimit: (chat, info) => usage.fromRateLimit(chat.account.id, info),
 });
 
@@ -2556,6 +2558,31 @@ async function handleApi(req, res, url, remote = false) {
     }
     const prsMeanwhile = only ? [] : ((prWatch && prWatch.events) || []).filter(e => e.at >= Date.parse(since)).map(e => ({ ...e, action: prWatchLib.ACTION[e.kind] }));
     return send(res, 200, { files: files.size, reviews, kept: only ? [] : keepWorking.endedSince(Date.parse(since)), prs: prsMeanwhile });
+  }
+  // While you were away (the hub's card, ui/away.js): what the chats did between two times, worked out by lib/away.js
+  // from what the app keeps already (the day totals' last two days, the running chats and the chat lists).
+  if (route === 'GET /api/away/recap') {
+    const now = Date.now(), until = Math.min(now, Number(url.searchParams.get('until')) || now), since = Math.max(0, Number(url.searchParams.get('since')) || 0);
+    if (!(since < until)) throw fail(400, 'The time to start from has to be before the end.');
+    const kept = dayTotals.recent();
+    const rows = [];
+    for (const p of sessionsWithCodex().projects) {
+      if (aide.isHere(p.cwd)) continue;
+      for (const s of p.sessions) if (s.updated > since) rows.push({ id: s.id, title: s.title, folder: p.name, cwd: p.cwd, provider: s.provider || 'claude', updated: s.updated, headless: !!s.headless });
+    }
+    const going = [...chats.chats.values()].filter(c => c.activity && c.activity.workAt && c.activity.phase !== 'ended' && !(c.pending && c.pending.size)).map(c => ({ start: chatLib.turnSpan(c.activity, now).start }));
+    const out = awayLib.buildAway({ since, until, spans: kept.spans, lines: kept.lines, keptFrom: kept.keptFrom, going, live: activityList(), rows });
+    // The last words of a listed chat that isn't running: read from its record (Codex's needs its app server, so not).
+    for (const c of out.chats) {
+      if (c.said || !c.id) continue;
+      try {
+        const last = list => { for (let i = list.length - 1; i >= 0; i--) if (list[i].role !== 'you') return list[i].text; return ''; };
+        const text = isCodexId(c.id) ? '' : isCursorId(c.id) ? last(cursor.preview(c.id)) : isGeminiId(c.id) ? last(gemini.preview(c.id)) : tailOf(sessions.fileFor(c.id)).lastText;
+        c.said = awayLib.lastWords(text);
+      } catch { /* unreadable: the row goes without */ }
+    }
+    const prs = ((prWatch && prWatch.events) || []).filter(e => e.at > since && e.at <= until).length;
+    return send(res, 200, { ...out, prs });
   }
   // What used each account's window: tokens per chat over the last five hours and the week, counted
   // while this app runs (kept after a chat closes).
