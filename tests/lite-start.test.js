@@ -5,6 +5,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+if (!fs.existsSync(path.join(__dirname, '..', 'desktop', 'shell'))) {
+  test('Lite at start (desktop app code)', { skip: 'not beside the tests in an installed copy' }, () => {});
+  return;
+}
 const { liteFirst } = require('../desktop/shell/lite-start');
 
 const LOCAL = 'http://127.0.0.1:7777/', RELAY = 'http://127.0.0.1:7778/';
