@@ -557,7 +557,12 @@ function undoPreview(seq) {
   renderBar();
   if (p.focus) $c('cText').focus({ preventScroll: true });
   // The chat underneath was itself still opening when the switch began (its opening stopped then): it opens again.
-  if (!s.ready && s.key && seq === openSeq) { openKey(s.key).catch(() => {}); return; }
+  // (Once: if it can't be opened again either, the hub shows rather than half a chat.)
+  if (!s.ready && s.key && seq === openSeq) {
+    if (p.again) { closeChatView(true); refreshNavMarks(); return; }
+    openKey(s.key, { again: true }).catch(() => { if (C.key === s.key && !C.ready && !C.watch && !pendingSwitch) { closeChatView(true); refreshNavMarks(); } });
+    return;
+  }
   if (window.ChatReading) { ChatReading.start(); ChatReading.restore(); }
 }
 // The ghost holds the last chat in view for a moment. If the next chat is still opening after that, the ghost turns into
@@ -566,7 +571,7 @@ function ghostWait() {
   ghostTimer = 0;
   const ghost = $c('cScroll')?.parentElement?.querySelector(':scope > .c-ghost');
   const opening = pendingSwitch || (C.key && !C.ready && !C.watch);
-  if (!ghost || !opening || Date.now() - ghostSince > 20000) { clearChatGhost(); return; }
+  if (!ghost || !opening || (!pendingSwitch && Date.now() - ghostSince > 20000)) { clearChatGhost(); return; }
   const inner = ghost.querySelector('.c-ghost-feed');
   if (inner && !inner.querySelector('.c-skel')) {
     // (Where the chat's own skeleton would be: within the conversation's column, in the ghost's zoomed units.)
@@ -719,13 +724,13 @@ function markNavTargetOptimistic(key, sessionId) {
   target.setAttribute('aria-current', 'true');
   if (typeof V6 === 'object' && V6.placeInd) V6.placeInd();
 }
-function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 'resume', provider = 'claude', title = null, folder = null, accountId = null, accountName = '', seq = openSeq } = {}) {
+function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 'resume', provider = 'claude', title = null, folder = null, accountId = null, accountName = '', seq = openSeq, again = false } = {}) {
   const chat = $c('chat');
   const closed = chat.hidden || chat.classList.contains('closing');
   // A switch made while another is still waiting keeps where the first one started from (the chat really open, or none).
   const wasClosed = pendingSwitch ? pendingSwitch.wasClosed : closed;
   if (!pendingSwitch) pendingSwitch = { wasClosed, snap: closed ? null : headerSnap(), focus: document.activeElement === $c('cText') };
-  pendingSwitch.seq = seq; switchSeq++;
+  pendingSwitch.seq = seq; pendingSwitch.again = again; switchSeq++;
   lockSwitch(true);
   // Capture the current conversation's exact reading place BEFORE mutating header/classes for the next chat.
   if (!wasClosed) window.ChatReading?.leave();
@@ -898,8 +903,11 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
     // A Codex chat asked for as one of your Codex accounts (its account menu) runs as that one.
     info = await api('/api/chat/open', { account: prov === 'cursor' ? (cursorAcct(accountId) ? accountId : null) : prov === 'codex' && accountId && codexAcct(accountId) ? accountId : a.id, sessionId, cwd, mode, force, provider: prov, parent: mode === 'new' ? parent : null, ...(mode === 'new' && model ? { model } : {}), ...(mode === 'new' && effort ? { effort } : {}) });
   } catch (err) {
+    // (Whether this is still the open you asked for is settled first: putting the preview back can close the chat, or
+    // open the one underneath again, and either moves the count on.)
+    const current = seq === openSeq;
     undoPreview(seq);   // (only if no newer switch has taken over)
-    if (seq !== openSeq) return undefined;
+    if (!current) return undefined;
     if (['codex-signin', 'codex-missing', 'gemini-signin', 'gemini-missing'].includes(err.reason)) { toast(err.message, 9000); return undefined; }
     if (err.reason === 'running') {
       if (await window.appConfirm(`${err.message}\n\nOpen it here anyway, or watch it live without touching it?`, { ok: 'Open it here anyway', cancel: 'Watch it live' })) return openChatView({ sessionId, cwd, mode, force: true, accountId: a.id, provider, initialText, parent });
@@ -920,16 +928,17 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
   return undefined;
 }
 
-async function openKey(key, { initialText = '' } = {}) {
+async function openKey(key, { initialText = '', again = false } = {}) {
   const seq = ++openSeq;
   const act = findActivity(key);
-  if (act) previewChatShell({ key, sessionId: act.sessionId, cwd: act.cwd, mode: act.sessionId ? 'resume' : 'new', provider: act.provider || 'claude', title: act.title, folder: act.folder, accountId: act.accountId, accountName: act.accountName, seq });
+  if (act) previewChatShell({ key, sessionId: act.sessionId, cwd: act.cwd, mode: act.sessionId ? 'resume' : 'new', provider: act.provider || 'claude', title: act.title, folder: act.folder, accountId: act.accountId, accountName: act.accountName, seq, again });
   let info;
   try {
     info = await api('/api/chat/attach', { key });
   } catch (err) {
+    const current = seq === openSeq;   // (settled first, as in openChatView)
     undoPreview(seq);   // (only if no newer switch has taken over)
-    if (seq !== openSeq) return;   // a newer open has taken over: its ghost and header stay
+    if (!current) return;   // a newer open has taken over: its ghost and header stay
     throw err;
   }
   if (seq !== openSeq) { undoPreview(seq); return; }
@@ -1077,7 +1086,7 @@ function closeChatView(silent) {
     chat.hidden = true;
   }
   updateTitle(); renderBar();
-  if (switching && silent) refreshNavMarks();   // (a close that isn't silent draws the sidebar again itself)
+  if (switching) refreshNavMarks();   // (the switch marked the next chat's row by hand)
   if (!silent) {
     Shell.restoreReturn();
     loadSessions().then(() => { if (!ChatUI.isOpen()) { renderSide(); patchCurrentAfterChat(); } }).catch(() => {});

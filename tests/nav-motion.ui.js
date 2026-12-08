@@ -1096,4 +1096,113 @@ module.exports = [
         phone.closedPe === 'none' && phone.openPe !== 'none' && instant(phone.stillDur) && !instant(phone.movingDur), phone);
     },
   },
+  {
+    name: 'nav motion switch failures',
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 900 });
+      await sleep(700);
+      await b.eval(`Look.set({ theme: 'studio-dark', mode: 'dark' }); go('hub'); return 1`);
+      await sleep(800);
+      // (As in the suite above: each open chat reattaches as itself.)
+      await b.eval(`const raw = api;
+        api = async (url, body) => {
+          const r = await raw(url, body);
+          const act = url === '/api/chat/attach' && body && r && r.key !== body.key ? findActivity(body.key) : null;
+          return act ? { ...r, key: act.key, sessionId: act.sessionId, provider: act.provider || 'claude', title: act.title, folder: act.folder, cwd: act.cwd, accountId: act.accountId, accountName: act.accountName, companionKey: null, companionThread: null, crew: null, mate: null, parentKey: null } : r;
+        };
+        return 1`);
+      const helpers = `
+        const chat = $c('chat');
+        const marks = () => [...document.querySelectorAll('#nav .nav-chat[aria-current="true"]')].map(x => x.dataset.navopen || x.dataset.navchat);
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const gate = () => { let open; const p = new Promise(r => { open = r; }); return { p, open }; };
+        const locked = () => !!chat.querySelector('.c-dock').inert;
+      `;
+
+      // 1. From the hub, an open that fails still says why, and a chat that's gone still reaches its caller's fallback.
+      const fromHub = await b.eval(`return (async () => {
+        ${helpers}
+        if (ChatUI.isOpen()) ChatUI.close(true);
+        await wait(300);
+        const list = railOpen();
+        const origApi = api, origToast = toast, said = [];
+        toast = (msg, ...rest) => { said.push(String(msg)); return origToast(msg, ...rest); };
+        api = async (url, body) => {
+          if (url === '/api/chat/open') { const e = new Error('Codex is signed out on this PC'); e.reason = 'codex-signin'; throw e; }
+          if (url === '/api/chat/attach') { const e = new Error('That chat has ended'); e.status = 404; throw e; }
+          return origApi(url, body);
+        };
+        try {
+          await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+          await wait(80);
+          const opened = { hidden: chat.hidden, said: said.slice(), locked: locked() };
+          let threw = null;
+          if (list.length) { try { await ChatUI.openKey(list[0].key); } catch (e) { threw = e.message; } }
+          await wait(80);
+          return { opened, threw, count: list.length, hidden: chat.hidden, marks: marks() };
+        } finally { api = origApi; toast = origToast; }
+      })()`);
+      t.check('from the hub, an open that fails still says why, and the chat closes again',
+        fromHub.opened.hidden && fromHub.opened.said.some(x => /signed out/.test(x)) && !fromHub.opened.locked, fromHub);
+      t.check('from the hub, a chat that has gone still reaches its caller’s fallback, and no row stays marked',
+        fromHub.count >= 1 && fromHub.threw === 'That chat has ended' && fromHub.hidden && fromHub.marks.length === 0, fromHub);
+
+      // 2. B still loading, C clicked, C fails and B can't be reached either: B is tried again once (not over and
+      //    over), and then the hub shows rather than half a chat.
+      const once = await b.eval(`return (async () => {
+        ${helpers}
+        const list = railOpen();
+        if (list.length < 3) return { count: list.length };
+        const A = list[0], B = list[1], Cc = list[2];
+        await ChatUI.openKey(A.key);
+        await wait(450);
+        HistAhead.clear();
+        const origApi = api, h = gate();
+        let bTries = 0, down = false;
+        api = async (url, body) => {
+          if (typeof url === 'string' && url.startsWith('/api/chat/history') && B.sessionId && url.includes(encodeURIComponent(B.sessionId))) await h.p;
+          if (url === '/api/chat/attach' && body && body.key === B.key) { bTries++; if (down) { const e = new Error('Can’t reach this PC'); throw e; } }
+          if (url === '/api/chat/attach' && body && body.key === Cc.key) { await wait(60); const e = new Error('Can’t reach this PC'); throw e; }
+          return origApi(url, body);
+        };
+        try {
+          const pB = ChatUI.openKey(B.key);
+          await wait(150);
+          const started = C.key === B.key && !C.ready;
+          down = true;
+          const pC = ChatUI.openKey(Cc.key).catch(e => e);
+          h.open();
+          const cResult = await pC; await pB;
+          await wait(900);
+          return { count: list.length, started, bTries, cThrew: cResult instanceof Error, end: { hidden: chat.hidden, key: C.key, locked: locked(), ghost: !!document.querySelector('.c-main > .c-ghost'), marks: marks() } };
+        } finally { api = origApi; }
+      })()`);
+      t.check('a chat underneath that was still opening is tried again once, then the hub shows rather than half a chat',
+        once.count >= 3 && once.started && once.cThrew && once.bTries === 2 && once.end.hidden && once.end.key === null && !once.end.locked && !once.end.ghost && once.end.marks.length === 0, once);
+
+      // 3. From the hub, a chat clicked and closed again before it opens leaves no row marked.
+      const backOut = await b.eval(`return (async () => {
+        ${helpers}
+        if (ChatUI.isOpen()) ChatUI.close(true);
+        await wait(300);
+        const list = railOpen();
+        if (!list.length) return { count: 0 };
+        const A = list[0];
+        const origApi = api, g = gate();
+        api = async (url, body) => { if (url === '/api/chat/attach' && body && body.key === A.key) await g.p; return origApi(url, body); };
+        try {
+          const p = ChatUI.openKey(A.key);
+          await wait(60);
+          const mid = marks();
+          ChatUI.close();
+          await wait(80);
+          const closed = marks();
+          g.open(); await p; await wait(600);
+          return { count: list.length, aKey: A.key, mid, closed, end: marks(), hidden: chat.hidden };
+        } finally { api = origApi; }
+      })()`);
+      t.check('a chat clicked on the hub and closed before it opens leaves no row marked',
+        backOut.count >= 1 && backOut.mid.length === 1 && backOut.mid[0] === backOut.aKey && backOut.closed.length === 0 && backOut.end.length === 0 && backOut.hidden, backOut);
+    },
+  },
 ];
