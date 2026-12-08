@@ -190,7 +190,9 @@ test('history: paging back through a long chat returns every message once, in or
 test('page scripts: every ui/ file is loaded, and no top-level name is declared twice', () => {
   const html = fs.readFileSync(path.join(APP, 'index.html'), 'utf8');
   const loaded = [...html.matchAll(/<script src="\/(ui\/[a-z0-9-]+\.js)"><\/script>/g)].map(m => m[1]);
-  const present = fs.readdirSync(path.join(APP, 'ui')).filter(f => f.endsWith('.js')).map(f => `ui/${f}`);
+  // (An audio worklet, *-worklet.js, runs in the audio thread: it's loaded with audioWorklet.addModule, never as a
+  // page script.)
+  const present = fs.readdirSync(path.join(APP, 'ui')).filter(f => f.endsWith('.js') && !f.endsWith('-worklet.js')).map(f => `ui/${f}`);
   assert.deepEqual([...loaded].sort(), [...present].sort(), 'index.html loads exactly the files in ui/');
   const seen = new Map();
   const decl = /^(?:async\s+)?function\s*\*?\s*([\w$]+)|^(?:const|let|var|class)\s+([\w$]+)/;
