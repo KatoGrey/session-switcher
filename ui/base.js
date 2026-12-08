@@ -739,32 +739,42 @@ function patch(container, items, keyFn, htmlFn, emptyHtml = '') {
 // now, even into another of the lists; what's new fades in; what's gone fades out where it stood. With
 // less motion asked for, the change just happens.
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
+const FLIPS = new Set();   // the glides still running
 function flip(lists, mutate) {
   lists = lists.filter(Boolean);
   if (typeof motionOk !== 'function' || !motionOk() || document.hidden) return mutate();
   const was = new Map();
   for (const l of lists) for (const el of l.children) if (el.dataset && el.dataset.k) was.set(el.dataset.k, { el, r: el.getBoundingClientRect(), list: l });
   mutate();
-  const now = new Set();
+  // One still gliding from an earlier change starts this one from where it appears to be now. The glides are
+  // kept track of here: asking each element for its animations made the browser restyle the page once per element.
+  for (const a of FLIPS) { const t = a.effect && a.effect.target; if (!t || !t.isConnected || lists.some(l => l.contains(t))) { a.cancel(); FLIPS.delete(a); } }
+  // Everything is measured first, then everything starts moving (measuring between starts laid the page out again each time).
+  const now = new Set(), moves = [], ghosts = [], boxes = new Map();
   for (const l of lists) {
     for (const el of l.children) {
       if (!el.dataset || !el.dataset.k || el.classList.contains('flip-ghost')) continue;
       now.add(el.dataset.k);
-      // One still gliding from an earlier change starts this one from where it appears to be now.
-      for (const a of el.getAnimations()) if (a.id === 'flip') a.cancel();
-      const w = was.get(el.dataset.k), r = el.getBoundingClientRect();
-      if (!w) { el.animate([{ opacity: 0, transform: 'translateY(-6px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE, id: 'flip' }); continue; }
-      const dx = w.r.left - r.left, dy = w.r.top - r.top;
-      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 280, easing: EASE, id: 'flip' });
+      moves.push([el, was.get(el.dataset.k), el.getBoundingClientRect()]);
     }
   }
   for (const [k, w] of was) {
     if (now.has(k) || !w.r.height || !w.list.isConnected) continue;
+    if (!boxes.has(w.list)) boxes.set(w.list, { box: w.list.getBoundingClientRect(), x: w.list.scrollLeft, y: w.list.scrollTop, still: getComputedStyle(w.list).position === 'static' });
+    ghosts.push(w);
+  }
+  const glide = (el, frames, duration) => { const a = el.animate(frames, { duration, easing: EASE, id: 'flip' }); FLIPS.add(a); const done = () => FLIPS.delete(a); a.finished.then(done, done); };
+  for (const [el, w, r] of moves) {
+    if (!w) { glide(el, [{ opacity: 0, transform: 'translateY(-6px) scale(.97)' }, { opacity: 1, transform: 'none' }], 240); continue; }
+    const dx = w.r.left - r.left, dy = w.r.top - r.top;
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) glide(el, [{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], 280);
+  }
+  for (const w of ghosts) {
     // A stand-in where it was, fading out (the real one is gone already).
-    const g = w.el.cloneNode(true), box = w.list.getBoundingClientRect();
-    if (getComputedStyle(w.list).position === 'static') w.list.style.position = 'relative';
+    const g = w.el.cloneNode(true), { box, x, y, still } = boxes.get(w.list);
+    if (still) w.list.style.position = 'relative';
     g.classList.add('flip-ghost'); g.removeAttribute('data-k'); g.setAttribute('aria-hidden', 'true');
-    Object.assign(g.style, { position: 'absolute', left: `${w.r.left - box.left + w.list.scrollLeft}px`, top: `${w.r.top - box.top + w.list.scrollTop}px`, width: `${w.r.width}px`, height: `${w.r.height}px`, margin: '0', pointerEvents: 'none' });
+    Object.assign(g.style, { position: 'absolute', left: `${w.r.left - box.left + x}px`, top: `${w.r.top - box.top + y}px`, width: `${w.r.width}px`, height: `${w.r.height}px`, margin: '0', pointerEvents: 'none' });
     w.list.appendChild(g);
     g.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], { duration: 200, easing: 'ease-in' }).finished.then(() => g.remove(), () => g.remove());
   }
