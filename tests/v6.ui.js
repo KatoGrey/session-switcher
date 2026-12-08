@@ -400,4 +400,44 @@ module.exports = [
       await b.eval(`ChatUI.close(); V6.set(false); return 1`);
     },
   },
+  {
+    name: 'full access for every agent',
+    async run(t) {
+      const asked = [];
+      const b = await t.open({ width: 1440, height: 900, seen: (p, u, body) => { if (p === '/api/full-access') asked.push(body); } });
+      await sleep(600);
+      await b.eval(`localStorage.removeItem('full-access-told'); Look.set({ theme: 'studio-dark', mode: 'dark' }); V6.set(true); go('hub'); return 1`); await sleep(1200);
+      // In the sidebar's foot, just over your account: off to start.
+      const foot = await b.eval(`const p = document.getElementById('fullPill'), u = document.getElementById('usechip'); if (!p) return null; const r = p.getBoundingClientRect(), q = u.getBoundingClientRect(); return { shown: !p.hidden && r.width > 100, above: r.bottom <= q.top + 1, inNav: r.right <= document.getElementById('nav').getBoundingClientRect().right + 1, checked: p.getAttribute('aria-checked'), says: p.textContent.trim() }`);
+      t.check('the switch is in the sidebar’s foot, over your account, and off', foot && foot.shown && foot.above && foot.inNav && foot.checked === 'false' && /Full access\s*Off/.test(foot.says), foot);
+      // The first time: it says once what full access means.
+      await b.clickOn('#fullPill'); await sleep(400);
+      const dlg = await b.eval(`const d = document.getElementById('confirmDlg'); return d && d.open ? { q: (document.getElementById('cfQ').textContent + ' ' + document.getElementById('cfX').textContent), ok: document.getElementById('cfYes').textContent } : null`);
+      t.check('turning it on the first time says what it means, once', dlg && /without asking/.test(dlg.q) && /Companion/.test(dlg.q) && dlg.ok === 'Turn it on', dlg);
+      await b.clickOn('#cfYes'); await sleep(600);
+      const on = await b.eval(`const p = document.getElementById('fullPill'); return { checked: p.getAttribute('aria-checked'), lit: p.classList.contains('on'), says: p.textContent.trim(), toast: document.getElementById('toast').textContent, pref: S.prefs.fullAccess }`);
+      t.check('on: the switch says so and the open chats were switched', on.checked === 'true' && on.lit && /On/.test(on.says) && /every agent works without asking/.test(on.toast) && /2 open chats switched/.test(on.toast) && on.pref === true && asked.length === 1 && asked[0].on === true, { on, asked });
+      // Off again: no question this time; the chats go back.
+      await b.clickOn('#fullPill'); await sleep(500);
+      const off = await b.eval(`const p = document.getElementById('fullPill'); return { checked: p.getAttribute('aria-checked'), toast: document.getElementById('toast').textContent, dlg: !!document.getElementById('confirmDlg')?.open }`);
+      t.check('off: straight away, and the chats go back to how they were', off.checked === 'false' && !off.dlg && /went back/.test(off.toast) && asked.length === 2 && asked[1].on === false, { off, asked });
+      // Ctrl+K has it, and Setup.
+      await b.eval(`openPalette(); return 1`).catch(() => {}); await sleep(400);
+      const pal = await b.eval(`const i = document.getElementById('palIn') || document.querySelector('#palette input'); if (!i) return null; i.value = 'full access'; i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => setTimeout(r, 300)); return [...document.querySelectorAll('#palette [role="option"], #palette .pal-item, #palette li')].map(x => x.textContent.trim()).filter(Boolean).slice(0, 6)`);
+      t.check('Ctrl+K: Give every agent full access', pal && pal.some(x => /Give every agent full access/.test(x)), pal);
+      await b.key('Escape'); await sleep(300);
+      // Collapsed sidebar: just the bolt.
+      await b.eval(`document.body.classList.add('nav-collapsed'); return 1`); await sleep(300);
+      const rail = await b.eval(`const p = document.getElementById('fullPill'), r = p.getBoundingClientRect(); return { w: Math.round(r.width), label: getComputedStyle(p.querySelector('.fp-t')).display }`);
+      t.check('with the sidebar folded to a rail, just the bolt', rail.w <= 46 && rail.label === 'none', rail);
+      await b.eval(`document.body.classList.remove('nav-collapsed'); return 1`);
+      // The classic look: a pill in the top bar. Imperial (Ryan's) keeps its bar as it was.
+      await b.eval(`V6.set(false); go('hub'); return 1`); await sleep(900);
+      const classic = await b.eval(`const p = document.getElementById('fullPill'), r = p.getBoundingClientRect(), bar = document.querySelector('.bar').getBoundingClientRect(); return { shown: getComputedStyle(p).display !== 'none' && r.width > 60, inBar: r.top >= bar.top - 1 && r.bottom <= bar.bottom + 1 }`);
+      t.check('the classic look: a pill in the top bar', classic.shown && classic.inBar, classic);
+      await b.eval(`Look.set({ theme: 'imperial' }); return 1`); await sleep(600);
+      t.check('Imperial keeps its bar as it was (the switch is in Setup and Ctrl+K)', await b.eval(`return getComputedStyle(document.getElementById('fullPill')).display === 'none'`));
+      await b.eval(`Look.set({ theme: 'studio-dark', mode: 'dark' }); V6.set(false); return 1`);
+    },
+  },
 ];

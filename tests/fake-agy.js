@@ -66,6 +66,19 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   keep({ type: 'USER_INPUT', content: text });
   if (/slow/.test(text)) { su({ step_index: step++, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Working on it' }); return; }   // never finishes (for Stop)
   if (/quota/.test(text)) { out({ event: 'result', result: { conversation_id: conv, status: 'ERROR', error: 'RESOURCE_EXHAUSTED: You have exhausted your capacity on this model. Your quota will reset after 2h30m0s.', num_turns: 1 } }); return; }
+  // "peek outside": a read outside the project. Real agy in Edit files can't ask, refuses it, says so on stderr and ends
+  // the reply with nothing; with full access it reads.
+  if (/peek outside/.test(text)) {
+    const i = step++, p = { AbsolutePath: 'C:\\Users\\someone\\AppData\\Roaming\\notes.txt' };
+    su({ step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: p } });
+    if (!full) {
+      su({ step_index: i, state: 'ERROR', step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: p } });
+      process.stderr.write('jetski: no output produced — a tool required the "read_file" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. read_file(<target>)).\n');
+      out({ event: 'result', result: { conversation_id: conv, status: 'SUCCESS', response: '', num_turns: 1 } });
+      return;
+    }
+    su({ step_index: i, state: 'DONE', step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: p, output: 'notes' } });
+  }
   if (/write/.test(text)) {
     const i = step++;
     const target = path.join(process.cwd(), 'note.txt');

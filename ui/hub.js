@@ -4,6 +4,7 @@
 /* ---------- top bar ---------- */
 function renderBar() {
   Shell.sync();
+  if (typeof FullAccess === 'object') FullAccess.pill();
   $('updPill').hidden = !S.update || !!window.REMOTE;
   renderRestartBar();
   const A = awaiting(), W = atWork();

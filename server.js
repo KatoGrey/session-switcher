@@ -15,6 +15,7 @@ const acc = require('./lib/accounts');
 const health = require('./lib/health');
 const { createSessionStore } = require('./lib/sessions');
 const chatLib = require('./lib/chat');
+const fullAccess = require('./lib/fullaccess');
 const usageLib = require('./lib/usage');
 const filesLib = require('./lib/files');
 const codexLib = require('./lib/codex');
@@ -82,7 +83,7 @@ const DATA_DIR = process.env.SWITCHER_DATA_DIR ? path.resolve(process.env.SWITCH
 winrepo.configure({ file: path.join(DATA_DIR, 'winrepo.json') });
 // Subagents: their models and effort, and your roster of them (lib/subagents.js).
 // (engines: how a Codex or Gemini subagent runs from a Claude chat: the Codex command and home, and agy.)
-const subagents = subagentsLib.createSubagents({ file: path.join(DATA_DIR, 'subagents.json'), log: (...a) => log(...a), engines: () => { const c = config(); return { codex: { command: sys.codexCommand(c), ...(c.codex && c.codex.home ? { home: c.codex.home } : {}) }, gemini: { command: geminiLib.agyPath(c.gemini && c.gemini.command) }, cursor: c.cursor.enabled ? { module: require.resolve('./lib/cursor') } : null }; } });
+const subagents = subagentsLib.createSubagents({ file: path.join(DATA_DIR, 'subagents.json'), log: (...a) => log(...a), engines: () => { const c = config(); return { codex: { command: sys.codexCommand(c), ...(c.codex && c.codex.home ? { home: c.codex.home } : {}) }, gemini: { command: geminiLib.agyPath(c.gemini && c.gemini.command) }, cursor: c.cursor.enabled ? { module: require.resolve('./lib/cursor') } : null, access: { file: CONFIG_FILE } }; } });
 // Skills: finding them (skills.sh and GitHub, through your gh sign-in when there is one), Picks, and packs
 // fetched into a review folder for the review sheet and Updates (lib/skill-sources.js).
 const skillSources = skillSourcesLib.createSkillSources({ dataDir: DATA_DIR, ghToken: skillSourcesLib.createGhToken(), log: (...a) => log(a.join(' ')), onRefresh: () => broadcast('skills', { discover: true }) });
@@ -404,11 +405,51 @@ let draftsTimer = null;
 function saveDrafts() { clearTimeout(draftsTimer); draftsTimer = setTimeout(() => { try { store.writeJsonAtomic(DRAFTS_FILE, { drafts }); } catch (err) { log(`Couldn’t save drafts.json: ${err.message}`); } }, 1000); }
 // Run the project (lib/runner.js): one run per project, its output kept for the page.
 const runner = runnerLib.createRunner({ dataDir: DATA_DIR, log, onChange: cwd => broadcast('run', { cwd }) });
+// Full access for every agent: on in Setup, the sidebar or Ctrl+K (POST /api/full-access).
+const fullOn = () => !!(config().prefs && config().prefs.fullAccess);
+const CHAT_KIND = { CodexChat: 'codex', GeminiChat: 'gemini', CursorChat: 'cursor' };
+// Each assistant's mode for a new chat when nothing else says (what a chat goes back to when full access is turned off).
+function defaultModeOf(provider) {
+  const p = config().prefs || {};
+  if (provider === 'codex') return p.codexMode || 'agent';
+  if (provider === 'gemini') return fullAccess.geminiDefault(p);
+  if (provider === 'cursor') return cursorLib.defaultMode(p);
+  return chatLib.MODES.includes(p.claudeMode) ? p.claudeMode : 'default';
+}
+// On: every open chat that asks first goes to full access (its mode kept), and the approvals waiting on a card are
+// allowed. Off: the chats it changed go back. Says how many of each.
+function applyFullAccess(on) {
+  let switched = 0, back = 0, allowed = 0;
+  for (const chat of chats.chats.values()) {
+    if (chat.state === 'ended' || chat.aide || aide.isHere(chat.cwd)) continue;
+    const provider = chat.provider || 'claude';
+    try {
+      if (on) {
+        const mode = fullAccess.fullFor(provider, chat.permissionMode);
+        if (mode) { if (chat.fullWas === undefined) chat.fullWas = chat.permissionMode || defaultModeOf(provider); chat.setMode(mode); switched++; }
+        for (const [id, p] of [...(chat.pending || new Map())]) if (p && fullAccess.allowsItself(p.event)) { chat.answer(id, { decision: 'allow' }); allowed++; }
+      } else if (chat.fullWas !== undefined) {
+        const was = chat.fullWas; delete chat.fullWas;
+        if (was && chat.permissionMode === fullAccess.FULL[provider]) { chat.setMode(was); back++; }
+      }
+    } catch (err) { log(`Full access: couldn’t change ${chat.key} (${err.message})`); }
+  }
+  return { switched, back, allowed };
+}
 const chats = chatLib.createChatManager({
   envFor: opts => subagents.envFor({ work: !!opts.work }),
   // The built-in browser's tools (lib/browser.js), given to each Claude and Codex chat as it's made. (Companion's
   // own chats keep to their few tools; they're known by their folder, before they start.)
   prepare: (chat, restored) => { if (!aide.isHere(chat.cwd)) browser.prepare(chat, restored); },
+  // Full access for every agent (lib/fullaccess.js): a chat that would ask first starts in full access, and a tool's
+  // request that still comes is allowed. Companion's chats keep to looking things up.
+  fullMode: opts => {
+    if (!fullOn()) return null;
+    const provider = CHAT_KIND[opts.Chat && opts.Chat.name] || 'claude', was = opts.permissionMode || defaultModeOf(provider);
+    const mode = fullAccess.fullFor(provider, was, { companion: aide.isHere(opts.cwd) || !!opts.companion });
+    return mode ? { mode, was } : null;
+  },
+  autoAllow: (chat, ev) => fullOn() && !chat.aide && !aide.isHere(chat.cwd) && fullAccess.allowsItself(ev),
   log,
   extras: chatExtras,
   onChange: chat => {
@@ -1170,7 +1211,7 @@ async function openChatInner(c, body) {
     const folder = cwd.split(/[\\/]/).filter(Boolean).pop() || cwd;
     const pref = chatPrefs.get({ sessionId, cwd, provider: 'gemini' });
     const asked = geminiLib.MODES.some(m => m.value === body.permissionMode) ? body.permissionMode : null;
-    const chat = gemini.open({ cfg: c, cwd, sessionId, mode: aide.isHere(cwd) ? 'plan' : asked || pref.mode || liteStore.get().permissions.gemini, model: body.model || pref.model || null, title: title || (aide.isHere(cwd) ? 'A question' : 'New Gemini chat'), folder });
+    const chat = gemini.open({ cfg: c, cwd, sessionId, mode: aide.isHere(cwd) ? 'plan' : asked || pref.mode || liteStore.get().permissions.gemini || fullAccess.geminiDefault(c.prefs), model: body.model || pref.model || null, title: title || (aide.isHere(cwd) ? 'A question' : 'New Gemini chat'), folder });
     chat.aide = aide.isHere(cwd);
     if (sessionId) sessions.recordLaunch(sessionId, geminiLib.ACCOUNT, 'app');
     log(`Gemini chat window: ${mode} ${sessionId || '(new)'}`);
@@ -2289,7 +2330,7 @@ function routineFromTask(t) {
   const at = new Date(t.at), pad2 = n => String(n).padStart(2, '0');
   // (A routine runs as one account: "whichever has the most room" becomes your main Claude account, or the Codex one in use.)
   const account = t.provider === 'cursor' ? t.accountId || 'cursor' : t.provider === 'gemini' ? 'gemini' : t.provider === 'codex' ? (isCodexAccount(t.accountId) ? t.accountId : c.codexActive || 'codex') : t.accountId && t.accountId !== 'auto' ? t.accountId : (mainAccount() || c.accounts[0] || {}).id;
-  const permissionMode = t.provider === 'cursor' ? cursorLib.defaultMode(c.prefs) : t.provider === 'gemini' ? 'accept-edits' : t.provider === 'codex' ? c.prefs.codexMode : c.prefs.claudeMode;
+  const permissionMode = t.provider === 'cursor' ? cursorLib.defaultMode(c.prefs) : t.provider === 'gemini' ? fullAccess.geminiDefault(c.prefs) : t.provider === 'codex' ? c.prefs.codexMode : c.prefs.claudeMode;
   const first = (String(t.prompt).split('\n').find(l => l.trim()) || 'Routine').trim();
   return routines.create({
     name: first.length > 60 ? `${first.slice(0, 59)}…` : first, cwd: t.cwd, account, permissionMode, model: t.model || null, effort: t.effort || null, prompt: t.prompt, chat: { mode: 'new' }, nextAt: Date.parse(t.at),
@@ -3585,6 +3626,16 @@ async function handleApi(req, res, url, remote = false) {
       forgetMerged(); broadcast('sessions'); scheduleActivity();
       return send(res, 200, { ok: true, changed: ids.length, was });
     }
+    case '/api/full-access': {
+      // Full access for every agent, on or off, for the open chats now and every one after.
+      if (typeof body.on !== 'boolean') throw fail(400, 'Say on or off.');
+      c.prefs.fullAccess = body.on;
+      save();
+      const r = applyFullAccess(body.on);
+      log(`Full access ${body.on ? 'on' : 'off'}: ${r.switched} chats switched, ${r.back} back, ${r.allowed} requests allowed.`);
+      broadcast('accounts', {});   // every window shows it (they reload their settings)
+      return send(res, 200, { on: body.on, ...r, prefs: c.prefs });
+    }
     case '/api/prefs': {
       const p = c.prefs;
       // Tidy up: chats with nothing new for this many days count as done (0: never).
@@ -3598,6 +3649,7 @@ async function handleApi(req, res, url, remote = false) {
       if (body.claudeMode !== undefined) { if (!chatLib.MODES.includes(body.claudeMode)) throw fail(400, 'Unknown mode.'); p.claudeMode = body.claudeMode; }
       if (body.cursorMode !== undefined) { if (!cursorLib.MODES.some(m => m.value === body.cursorMode)) throw fail(400, 'Unknown mode.'); p.cursorMode = body.cursorMode; }
       if (body.codexMode !== undefined) { if (!codexLib.MODES.some(m => m.value === body.codexMode)) throw fail(400, 'Unknown mode.'); p.codexMode = body.codexMode; }
+      if (body.geminiMode !== undefined) { if (!fullAccess.GEMINI_MODES.includes(body.geminiMode)) throw fail(400, 'Unknown mode.'); p.geminiMode = body.geminiMode; }
       if (body.claudeCommand !== undefined) {
         const cmd = String(body.claudeCommand).trim();
         if (!cmd || /["\r\n%&|<>^]/.test(cmd)) throw fail(400, `Enter the full path to ${sys.IS_WIN ? 'claude.exe' : 'claude'} (or just “claude”).`);
@@ -4597,6 +4649,7 @@ async function handleChat(req, res, url, body, c, remote = false) {
       return send(res, 200, { ok: true });
     }
     case '/api/chat/mode': {
+      { const ch = chats.chats.get(String(body.key || '')); if (ch) delete ch.fullWas; }
       const chat = chats.get(body.key);
       await chat.setMode(body.mode);
       remember(chat, { mode: chat.permissionMode });

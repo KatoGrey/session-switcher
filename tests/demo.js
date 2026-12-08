@@ -229,7 +229,7 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
     claude: { key: 'k-race-claude', state: 'ready', files: [{ path: 'scripts/bard/songs.lua', status: 'changed', add: 3, del: 1 }, { path: 'tests/rally_test.lua', status: 'added', add: 18, del: 0 }] },
     codex: { key: 'k-race-codex', state: 'busy', files: [{ path: 'scripts/bard/songs.lua', status: 'changed', add: 1, del: 1 }] },
   } }];
-  let keepTries = 0, bothTries = 0, tsServing = false;
+  let keepTries = 0, bothTries = 0, tsServing = false, fullOn = false;
   let homePc = { paired: false, share: false, phoneOn: true, platform: 'win32', pcPlatform: null, use: 'laptop', showing: { on: 'laptop', reason: null }, drives: {}, job: null, lastDown: null, lastUp: null };
   const doneMarks = {}, alertClaims = new Set();
   let runState = { running: false, cmd: 'npm run dev', custom: false, url: null, exit: null, lines: [] };
@@ -247,7 +247,8 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
     if (respond) { const answer = await respond(p, q, body, method); if (answer) return answer; }
     { const sk = skillsDemo.handle(p, q, body); if (sk) return sk; }
     if (p === '/api/reopen') { const out = { reopened: body.action === 'reopen' ? reopen.map(c => c.sessionId) : [], failed: [] }; reopen = []; return { body: out }; }
-    if (p === '/api/state') return { body: { gemini: gemini ? GEMINI_STATE : null, reopen, accounts, prefs: { terminal: 'auto', syncSettings: true, syncState: true, cleanEnv: true, appWindow: true, openIn: 'app' }, claudeCommand: 'claude', dryRun: false, appVersion: '6.0.0', platform: 'win32', index: { done: 18, total: 18, ready: true }, codex } };
+    if (p === '/api/state') return { body: { gemini: gemini ? GEMINI_STATE : null, reopen, accounts, prefs: { fullAccess: fullOn, terminal: 'auto', syncSettings: true, syncState: true, cleanEnv: true, appWindow: true, openIn: 'app' }, claudeCommand: 'claude', dryRun: false, appVersion: '6.0.0', platform: 'win32', index: { done: 18, total: 18, ready: true }, codex } };
+    if (p === '/api/full-access') { fullOn = body.on === true; return { body: { on: fullOn, switched: fullOn ? 2 : 0, back: fullOn ? 0 : 2, allowed: fullOn ? 1 : 0, prefs: { fullAccess: fullOn, terminal: 'auto', openIn: 'app', claudeMode: 'auto', codexMode: 'full' } } }; }
     if (p === '/api/alerts/claim') { const fresh = !alertClaims.has(body.id); alertClaims.add(body.id); return { body: { ring: fresh } }; }
     if (p === '/api/chat/done') { if (body.done) doneMarks[String(body.id).toLowerCase()] = { done: Date.now(), undone: 0 }; else doneMarks[String(body.id).toLowerCase()] = { done: 0, undone: Date.now() }; return { body: { doneMarks } }; }
     if (p === '/api/chats/done') { for (const id of body.ids || []) doneMarks[String(id).toLowerCase()] = body.done ? { done: Date.now(), undone: 0 } : { done: 0, undone: Date.now() }; return { body: { doneMarks } }; }

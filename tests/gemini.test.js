@@ -89,6 +89,23 @@ test('gemini: modes decide what it may do: edits in Edit files, commands only wi
   await chat.stop();
 });
 
+test('gemini: refused a read outside the project in Edit files, the reply ends with a card saying so, not with nothing', async () => {
+  const { dir, gemini, started } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', mode: 'accept-edits' });
+  chat.send('peek outside the project');
+  await until(chat, e => e.kind === 'permission');
+  const card = chat.buffer.find(e => e.kind === 'permission');
+  assert.match(card.title, /wasn’t allowed to read files outside this project/);
+  assert.ok(card.canAlways && /Full access/.test(card.alwaysScope), JSON.stringify(card));
+  assert.equal(chat.state, 'waiting');
+  // Allow: it goes on, with full access for that reply.
+  chat.answer(card.requestId, { decision: 'allow' });
+  await until(chat, () => results(chat).length === 2);
+  assert.ok(started[started.length - 1].includes('--dangerously-skip-permissions'));
+  assert.ok(chat.buffer.some(e => e.kind === 'user' && e.approval && /Allowed: you may read files outside this project now/.test(e.text)), 'told what it may do now');
+  await chat.stop();
+});
+
 test('gemini: a picture you attach goes as a file it opens with its own viewer', async () => {
   const { dir, gemini, started } = setup();
   const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini' });

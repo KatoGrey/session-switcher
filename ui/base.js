@@ -304,6 +304,8 @@ const cursorAcct = id => S.cursor?.accounts?.find(a => a.id === id);
 const provOf = s => (s?.provider === 'cursor' ? 'cursor' : isCodex(s) ? 'codex' : isGemini(s) ? 'gemini' : isOpenClaw(s) ? 'openclaw' : 'claude');
 // The same rule as lib/cursor-chat.js defaultMode.
 const cursorDefault = () => S.prefs.cursorMode || (S.prefs.claudeMode === 'bypassPermissions' ? 'full' : 'agent');
+// New Gemini chats (lib/fullaccess.js geminiDefault): the mode set for them, else like Claude's.
+const geminiDefault = () => (['plan', 'accept-edits', 'full'].includes(S.prefs.geminiMode) ? S.prefs.geminiMode : S.prefs.claudeMode === 'bypassPermissions' || S.prefs.claudeMode === 'dontAsk' ? 'full' : 'accept-edits');
 const CURSOR_MODE_NAMES = { full: 'Full access', agent: 'Agent', plan: 'Plan', ask: 'Ask (read only)' };
 // Where a chat opens: in this window, unless you chose terminals (Setup). Cursor's always open here.
 const opensHere = s => inApp() || s?.provider === 'cursor';
