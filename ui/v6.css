@@ -202,7 +202,8 @@
   /* ── The sheet: pages and the chat sit on it ── */
   :root.v6:not([data-family]) .page { height: calc(calc(100vh / var(--look-ui, 1)) - 16px); margin: 8px 8px 8px 0; overflow: auto; overscroll-behavior: contain; border-radius: var(--v6-r-xl); background: var(--v6-sheet);
     box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg); position: relative; z-index: 1; }
-  :root.v6:not([data-family]) body.motion:not(.nav-sizing) .page { transition: margin-left .2s var(--v6-ease-out), transform .28s var(--v6-ease-out), opacity .24s ease, filter .24s ease; }
+  /* (#page, not .page: styles.css's own #page transition, for the depth effect, would otherwise win and drop margin-left.) */
+  :root.v6:not([data-family]) body.motion:not(.nav-sizing) #page { transition: margin-left .2s var(--v6-ease-out), transform .28s var(--v6-ease-out), opacity .24s ease, filter .24s ease; }
   :root.v6:not([data-family]) body:not(.pane):not(.solo) .chat { top: 8px; right: 8px; bottom: 8px; border-radius: var(--v6-r-xl); overflow: hidden; background: var(--v6-sheet);
     box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px var(--v6-line-2), var(--v6-shadow-lg); }
   :root.v6:not([data-family]) body.motion:not(.nav-sizing):not(.pane):not(.solo) .chat { transition: left .2s var(--v6-ease-out); }
