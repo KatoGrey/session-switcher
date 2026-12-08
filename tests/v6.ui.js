@@ -474,6 +474,9 @@ module.exports = [
       await t.shot(b, '1440-top');
       await b.eval(`const c = document.getElementById('secAway'); let p = c.parentElement; while (p && p !== document.body && !(/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight)) p = p.parentElement; if (!p || p === document.body) p = document.scrollingElement; const top = p === document.scrollingElement ? 0 : p.getBoundingClientRect().top; p.scrollTop += c.getBoundingClientRect().top - top - 72; return 1`); await sleep(300);
       await t.shot(b, '1440');
+      await b.eval(`Look.set({ theme: 'sage', mode: 'light' }); return 1`); await sleep(500);
+      await t.shot(b, '1440-light');
+      await b.eval(`Look.set({ theme: 'sage', mode: 'dark' }); return 1`); await sleep(400);
       // Ultrawide: the rows in two columns.
       await b.send('Emulation.setDeviceMetricsOverride', { width: 2550, height: 1300, deviceScaleFactor: 1, mobile: false }); await sleep(800);
       const wide = await b.eval(`const r = [...document.querySelectorAll('#secAway .aw-row')].map(x => Math.round(x.getBoundingClientRect().left)); return { cols: new Set(r).size, fits: document.getElementById('secAway').scrollWidth <= document.getElementById('secAway').clientWidth + 1 }`);
