@@ -3893,7 +3893,18 @@ function nameCommander(id, tries = 8) {
     catch { if (tries > 1) nameCommander(id, tries - 1); }
   }, 2500);
 }
-async function openCommander(c, body = {}) {
+// Two opens at once (a double click, a restart reopening it as you click) start one Commander: the second waits for
+// the first and then finds it running.
+let commanderOpening = null;
+function openCommander(c, body = {}) {
+  if (commanderOpening) return commanderOpening.catch(() => null).then(() => openCommander(c, body));
+  const p = openCommanderNow(c, body);
+  commanderOpening = p;
+  const done = () => { if (commanderOpening === p) commanderOpening = null; };
+  p.then(done, done);
+  return p;
+}
+async function openCommanderNow(c, body = {}) {
   const live = commanderLive(); if (live) return attachedInfo(live);
   const set = organize.commander();
   const a = acc.findAccount(c, body.account || set.accountId || (mainAccount() && mainAccount().id));
@@ -3980,8 +3991,18 @@ async function commanderRead(id, count) {
     messages: p.messages.slice(-n).map(m => (m.role === 'you' && /^From Commander:/.test(m.text) ? { from: 'Commander', at: m.at, text: m.text.replace(/^From Commander:\s*/, '') } : { from: m.role === 'you' ? 'the user' : assistant, at: m.at, text: m.text })),
   };
 }
-// A chat the Commander can write to: running in the window, or opened there now.
-async function chatForCommander(c, id) {
+// A chat the Commander can write to: running in the window, or opened there now. It shares the window's opening lock
+// (openChat), so two Commander sends, or a send and the window, start one chat for a conversation, not two.
+function chatForCommander(c, id) {
+  const k = String(id || '').toLowerCase();
+  if (!k) return chatForCommanderNow(c, id);
+  if (opening.has(k)) return opening.get(k).catch(() => null).then(() => chatForCommander(c, id));
+  const p = chatForCommanderNow(c, id);
+  opening.set(k, p);
+  p.then(() => opening.delete(k), () => opening.delete(k));
+  return p;
+}
+async function chatForCommanderNow(c, id) {
   if (isCommanderId(id)) throw fail(400, 'That’s the Commander itself.');
   const live = chats.bySession(id);
   if (live) return { chat: live, opened: false };
