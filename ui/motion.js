@@ -94,6 +94,7 @@ function renderLive(force) {
   renderWelcome(); renderWhatsNew(); renderSelfCheckCard(); renderDeskUpdateCard();
   loadToday(); renderToday();
   if (typeof loadDay === 'function') { loadDay(); renderDay(); }   // (drawn only when it changed: renderDay keeps what it drew)
+  if (typeof renderAway === 'function') { loadAway(); renderAway(); }
   const saga = sagaLook();
   // A chat moving between the boards (it finished, or wants you) glides across; new ones fade in.
   flip([$('awaitList'), $('board'), $('quietList')], () => {

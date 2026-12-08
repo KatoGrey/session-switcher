@@ -440,4 +440,97 @@ module.exports = [
       await b.eval(`Look.set({ theme: 'studio-dark', mode: 'dark' }); V6.set(false); return 1`);
     },
   },
+  {
+    name: 'new design: while you were away',
+    // Back after a night away (or the app started again after one), Home opens with what happened meanwhile: the
+    // window, the numbers, the chats waiting for you first. A row opens its chat; Got it puts it away for good.
+    async run(t) {
+      const demo = require('./demo');
+      const b = await t.open({ width: 1440, height: 900 });
+      await sleep(600);
+      // (A window in front of you: a headless browser's page isn't focused by itself.)
+      await b.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+      await b.eval(`Look.set({ theme: 'sage', mode: 'dark' }); V6.set(true); go('hub'); return 1`); await sleep(1000);
+      t.check('no card when you haven’t been away', await b.eval(`return !document.getElementById('secAway') && !!document.getElementById('awaySlot')`));
+      // Last seen nine hours ago, then the app starts again.
+      const left = await b.eval(`const t = Date.now() - 9 * 3600e3; localStorage.setItem('away-seen', String(t)); localStorage.removeItem('away-win'); return t`);
+      await b.eval(`location.reload(); return 1`).catch(() => {}); await b.settled(3500);
+      const card = await b.eval(`const s = document.getElementById('secAway'); if (!s) return null; const day = document.getElementById('secDay'); return {
+        head: s.querySelector('.rc-k').textContent, say: s.querySelector('.rc-say').textContent,
+        tiles: [...s.querySelectorAll('.dy-k')].map(x => x.textContent), rows: [...s.querySelectorAll('.aw-row')].map(r => ({ n: r.querySelector('.aw-n').textContent, st: r.querySelector('.aw-st').textContent, who: r.querySelector('.aw-who').textContent, p: r.querySelector('.aw-p')?.textContent || '', time: r.querySelector('time')?.textContent || '', said: r.querySelector('.aw-said')?.textContent || '' })),
+        more: s.querySelector('.aw-foot')?.textContent || '', above: !day || s.getBoundingClientRect().bottom <= day.getBoundingClientRect().top + 1, first: s.parentElement.id === 'awaySlot' && s.parentElement === document.querySelector('.v6-wrap').firstElementChild,
+        welcome: !!document.querySelector('#welcomeSlot .welcome'), win: JSON.parse(localStorage.getItem('away-win') || 'null'), seen: Number(localStorage.getItem('away-seen')) }`);
+      t.check('back after nine hours: While you were away, with when', card && /^While you were away · \d{1,2}:\d{2}.*–.*\d{1,2}:\d{2}/.test(card.head.replace(/\s+/g, ' ')), card && card.head);
+      t.check('the window is from when you were last seen to when you came back', card && card.win && card.win.since === left && Math.abs(card.win.until - Date.now()) < 30000 && card.seen >= card.win.until, card && card.win);
+      t.check('how many chats did something, and what needs you', card && /10 chats did something\. 1 needs you, 1 stopped with an error\./.test(card.say), card && card.say);
+      t.check('replies finished, agent time and lines changed', card && ['Replies finished', 'Agent time', 'Lines changed'].every(k => card.tiles.includes(k)), card && card.tiles);
+      t.check('8 chats listed, the one waiting for your OK first, then the error, then finished', card && card.rows.length === 8 && card.rows[0].st === 'Needs your OK' && card.rows[1].st === 'Stopped with an error' && card.rows.slice(2).every(r => r.st === 'Finished'), card && card.rows.map(r => r.st));
+      t.check('each with its assistant, project, time and last words', card && card.rows[1].who === 'Codex' && card.rows[1].p === 'Neon Courier' && /\d:\d\d/.test(card.rows[1].time) && /shader compiler/.test(card.rows[1].said) && card.rows.some(r => r.who === 'Gemini') && card.rows.some(r => r.who === 'Cursor'), card && card.rows);
+      t.check('and 2 more, and the pull requests', card && /and 2 more/.test(card.more) && /2 updates on your pull requests/.test(card.more), card && card.more);
+      t.check('at the top of Home, above your day in numbers; the welcome-back card steps aside', card && card.above && card.first && !card.welcome, card);
+      // The assistants' colours, and a waiting one marked.
+      const look = await b.eval(`const rows = [...document.querySelectorAll('#secAway .aw-row')]; const bg = r => getComputedStyle(r.querySelector('.aw-orb')).backgroundImage; return { distinct: new Set(rows.map(bg)).size, needs: getComputedStyle(rows[0]).boxShadow !== 'none', fits: rows.every(r => r.scrollWidth <= r.clientWidth + 1) }`);
+      t.check('each assistant in its own colour, the waiting chat marked, nothing spilling out', look.distinct >= 4 && look.needs && look.fits, look);
+      await t.shot(b, '1440-top');
+      await b.eval(`const c = document.getElementById('secAway'); let p = c.parentElement; while (p && p !== document.body && !(/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight)) p = p.parentElement; if (!p || p === document.body) p = document.scrollingElement; const top = p === document.scrollingElement ? 0 : p.getBoundingClientRect().top; p.scrollTop += c.getBoundingClientRect().top - top - 72; return 1`); await sleep(300);
+      await t.shot(b, '1440');
+      await b.eval(`Look.set({ theme: 'sage', mode: 'light' }); return 1`); await sleep(500);
+      await t.shot(b, '1440-light');
+      await b.eval(`Look.set({ theme: 'sage', mode: 'dark' }); return 1`); await sleep(400);
+      // Ultrawide: the rows in two columns.
+      await b.send('Emulation.setDeviceMetricsOverride', { width: 2550, height: 1300, deviceScaleFactor: 1, mobile: false }); await sleep(800);
+      const wide = await b.eval(`const r = [...document.querySelectorAll('#secAway .aw-row')].map(x => Math.round(x.getBoundingClientRect().left)); return { cols: new Set(r).size, fits: document.getElementById('secAway').scrollWidth <= document.getElementById('secAway').clientWidth + 1 }`);
+      t.check('ultrawide: the chats in two columns', wide.cols === 2 && wide.fits, wide);
+      await b.eval(`(pageScroller() === window ? document.scrollingElement : pageScroller()).scrollTop = 0; return 1`); await sleep(300);
+      await t.shot(b, '2550-top');
+      await b.eval(`const c = document.getElementById('secAway'); let p = c.parentElement; while (p && p !== document.body && !(/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight)) p = p.parentElement; if (!p || p === document.body) p = document.scrollingElement; const top = p === document.scrollingElement ? 0 : p.getBoundingClientRect().top; p.scrollTop += c.getBoundingClientRect().top - top - 72; return 1`); await sleep(300);
+      await t.shot(b, '2550');
+      // A phone: one column, nothing off the side.
+      await b.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(900);
+      const phone = await b.eval(`const s = document.getElementById('secAway'); const r = s.getBoundingClientRect(); return { figs: new Set([...s.querySelectorAll('.dy-t')].map(x => Math.round(x.getBoundingClientRect().top))).size, fits: s.scrollWidth <= s.clientWidth + 1 && r.right <= innerWidth + 1, cols: new Set([...s.querySelectorAll('.aw-row')].map(x => Math.round(x.getBoundingClientRect().left))).size, inside: [...s.querySelectorAll('.aw-row, .btn')].every(x => { const q = x.getBoundingClientRect(); return q.right <= r.right + 1 && q.left >= r.left - 1; }) }`);
+      t.check('a phone: the card fits across, its figures side by side, one column of chats', phone.fits && phone.cols === 1 && phone.inside && phone.figs === 1, phone);
+      await b.eval(`const c = document.getElementById('secAway'); let p = c.parentElement; while (p && p !== document.body && !(/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight)) p = p.parentElement; if (!p || p === document.body) p = document.scrollingElement; const top = p === document.scrollingElement ? 0 : p.getBoundingClientRect().top; p.scrollTop += c.getBoundingClientRect().top - top - 72; return 1`); await sleep(300);
+      await t.shot(b, 'phone');
+      await b.send('Emulation.clearDeviceMetricsOverride'); await sleep(600);
+      // Less motion: the card arrives without moving.
+      await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      const redraw = `const slot = document.getElementById('awaySlot'); Away.shown = 0; slot.innerHTML = ''; slot._h = ''; renderAway(); return document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#awaySlot')).length`;
+      const still = await b.eval(redraw);
+      t.check('with less motion asked for, it arrives without moving', still === 0, still);
+      await b.send('Emulation.setEmulatedMedia', { features: [] });
+      t.check('otherwise it rises in', await b.eval(redraw) > 0);
+      await sleep(900);
+      await b.eval(`go('work'); return 1`); await sleep(700); await b.eval(`go('hub'); return 1`); await sleep(150);
+      t.check('once: coming back to Home later doesn’t replay it', await b.eval(`return !!document.getElementById('secAway') && document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#awaySlot')).length === 0`));
+      // A row opens its chat as the hub's rows do: a running one where it runs, a closed one opened here.
+      await b.eval(`window._opened = []; const o = ChatUI.open; ChatUI.open = async x => { window._opened.push(x); }; window._openKey = []; const k = ChatUI.openKey; ChatUI.openKey = async x => { window._openKey.push(x); }; return 1`);
+      await b.clickOn(`#secAway .aw-row[data-sid="${demo.ID['s-notes']}"]`); await sleep(400);
+      await b.clickOn(`#secAway .aw-row[data-k="k-brawl"]`); await sleep(400);
+      const opened = await b.eval(`return { open: window._opened.map(x => x.sessionId), key: window._openKey }`);
+      t.check('a row opens its chat: a closed one by its conversation, a running one where it runs', opened.open[0] === demo.ID['s-notes'] && opened.key[0] === 'k-brawl', opened);
+      t.check('and the card stays until Got it', await b.eval(`return !!document.getElementById('secAway')`));
+      // Got it: gone, and still gone after the app starts again.
+      await b.clickOn('#secAway [data-away="done"]'); await sleep(500);
+      t.check('Got it puts it away', await b.eval(`return !document.getElementById('secAway') && !localStorage.getItem('away-win')`));
+      await b.eval(`location.reload(); return 1`).catch(() => {}); await b.settled(3000);
+      t.check('and it stays away after a reload', await b.eval(`return !!document.getElementById('awaySlot') && !document.getElementById('secAway')`));
+      // A longer time away later takes its place, with the days named.
+      await b.eval(`localStorage.setItem('away-seen', String(Date.now() - 30 * 3600e3)); window.dispatchEvent(new Event('focus')); return 1`); await sleep(1200);
+      const again = await b.eval(`const s = document.getElementById('secAway'); return s ? s.querySelector('.aw-win').textContent : null`);
+      t.check('away longer than a day: the window names the days', again && /[A-Za-z]{2,}.*\d:\d\d.*–.*[A-Za-z]{2,}.*\d:\d\d/.test(again), again);
+      // The classic look and Imperial show no card.
+      await b.eval(`V6.set(false); go('hub'); return 1`); await sleep(900);
+      t.check('the classic look has no card', await b.eval(`return !document.getElementById('secAway')`));
+      await b.eval(`V6.set(true); Look.set({ theme: 'imperial' }); go('hub'); return 1`); await sleep(900);
+      t.check('nor Imperial', await b.eval(`const s = document.getElementById('secAway'); return !s || getComputedStyle(s).display === 'none'`));
+      await b.eval(`Look.set({ theme: 'sage', mode: 'dark' }); localStorage.removeItem('away-win'); return 1`);
+      // Nothing happened while you were away: no card, and nothing kept to ask about again.
+      let asked = 0;
+      const quiet = await t.open({ width: 1280, height: 800, seen: p => { if (p === '/api/away/recap') asked++; }, respond: p => (p === '/api/away/recap' ? { body: { empty: true, chats: [], total: 0, more: 0, counts: { needs: 0, error: 0, done: 0, working: 0 }, replies: 0, ms: 0, add: 0, del: 0, files: 0, prs: 0 } } : null) });
+      await quiet.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+      await quiet.eval(`Look.set({ theme: 'sage', mode: 'dark' }); V6.set(true); localStorage.setItem('away-seen', String(Date.now() - 5 * 3600e3)); localStorage.removeItem('away-win'); location.reload(); return 1`).catch(() => {}); await quiet.settled(3500);
+      const q = await quiet.eval(`return { slot: !!document.getElementById('awaySlot'), card: !!document.getElementById('secAway'), win: localStorage.getItem('away-win'), seen: Date.now() - Number(localStorage.getItem('away-seen')) }`);
+      t.check('nothing happened: no card, and nothing kept to ask again', asked >= 1 && q.slot && !q.card && !q.win && q.seen < 60000, { asked, q });
+    },
+  },
 ];

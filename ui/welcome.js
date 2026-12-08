@@ -32,6 +32,8 @@ window.addEventListener('pagehide', noteSeen);
 
 function welcomeHtml() {
   const w = Welcome.card; if (!w) return '';
+  // After a long time away the new design's While you were away card says it (ui/away.js).
+  if (typeof awayShowing === 'function' && awayShowing()) return '';
   const since = w.since;
   const replies = S.activity.filter(x => ownStatus(x) === 'reply' && !tucked(x) && (x.finishedAt || 0) >= since);
   const needs = S.activity.filter(x => NEEDS.has(ownStatus(x)));
