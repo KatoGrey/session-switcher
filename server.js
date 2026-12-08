@@ -222,7 +222,7 @@ function writeOpenChats() {
 function saveOpenChats() {
   if (shuttingDown) return;
   clearTimeout(openTimer);
-  openTimer = setTimeout(() => { if (!shuttingDown) writeOpenChats(); }, 1500);
+  openTimer = setTimeout(() => { openTimer = null; if (!shuttingDown) writeOpenChats(); }, 1500);
 }
 const toReopen = () => { const j = store.loadOwnJson(REOPEN_FILE, null, () => {}); return (j && Array.isArray(j.chats) ? j.chats : []).filter(c => c && c.sessionId); };
 // Adds to what's on offer. Chats already offered stay, until you reopen them or say Not now.
@@ -270,6 +270,8 @@ function exitAfterStop(code = 0) {
   Promise.all([Promise.race([Promise.all([stoppedRuns, late]), wait(3500)]), wait(300)]).then(() => process.exit(code), () => process.exit(code));
 }
 function stopForQuit() {
+  // A change to the open chats still waiting to be saved is saved now, before they stop: quitting keeps the list as it is.
+  if (openTimer && !shuttingDown) writeOpenChats();
   shuttingDown = true; clearTimeout(openTimer);
   const going = [];
   // A self-check under way stops too, with everything it started (on a Mac it would carry on, alone):
@@ -417,11 +419,13 @@ function defaultModeOf(provider) {
   return chatLib.MODES.includes(p.claudeMode) ? p.claudeMode : 'default';
 }
 // On: every open chat that asks first goes to full access (its mode kept), and the approvals waiting on a card are
-// allowed. Off: the chats it changed go back. Says how many of each.
+// allowed. Off: the chats it changed go back. Says how many of each, and names the chats that couldn't change (turning
+// it off, those still have full access; each is tried twice first).
 async function applyFullAccess(on) {
   let switched = 0, back = 0, allowed = 0;
-  const jobs = [];
-  const change = (chat, mode, then) => jobs.push(Promise.resolve().then(() => chat.setMode(mode)).then(then, err => log(`Full access: couldn’t change ${chat.key} to ${mode} (${err.message})`)));
+  const jobs = [], failed = [];
+  const miss = (chat, mode, err) => { failed.push(chat); log(`Full access: couldn’t change ${chat.key} to ${mode} (${err.message})`); };
+  const change = (chat, mode, then) => jobs.push(Promise.resolve().then(() => chat.setMode(mode)).catch(err => { if (on || chat.state === 'ended') throw err; return chat.setMode(mode); }).then(then, err => miss(chat, mode, err)));
   const open = [...chats.chats.values()].filter(chat => chat.state !== 'ended' && !chat.aide && !aide.isHere(chat.cwd));
   for (const chat of open) {
     const provider = chat.provider || 'claude';
@@ -445,10 +449,10 @@ async function applyFullAccess(on) {
   if (!on) for (const lead of open.filter(c => !c.parentKey)) {
     for (const mate of pairs.crewOf(lead).filter(p => p.state !== 'ended' && p !== lead && p.fullWas === undefined)) {
       const m = followMode(lead.provider || 'claude', lead.permissionMode, mate.provider || 'claude');
-      if (m && m !== mate.permissionMode && mate.permissionMode === fullAccess.FULL[mate.provider || 'claude']) { try { await mate.setMode(m); back++; } catch (err) { log(`Full access: a partner couldn’t follow back (${err.message})`); } }
+      if (m && m !== mate.permissionMode && mate.permissionMode === fullAccess.FULL[mate.provider || 'claude']) { try { await mate.setMode(m); back++; } catch (err) { failed.push(mate); log(`Full access: a partner couldn’t follow back (${err.message})`); } }
     }
   }
-  return { switched, back, allowed };
+  return { switched, back, allowed, failed: failed.length, failedTitles: failed.map(chat => chat.title || 'Untitled chat') };
 }
 const chats = chatLib.createChatManager({
   envFor: opts => subagents.envFor({ work: !!opts.work }),
@@ -473,6 +477,8 @@ const chats = chatLib.createChatManager({
     // (Switching accounts, it carries on with the chat once that resumes: /api/chat/stop.)
     if (chat && chat.state === 'ended' && !chat.parentKey && !chat.switchingAway && (chat.companionKey || chat.crew)) for (const p of pairs.crewOf(chat)) if (p.state !== 'ended') p.stop();
     if (chat && chat.state === 'ended') routines.onActivity(chat);
+    // "Carry on when it's back" (resumeAt) has nothing to carry on in a closed chat: its timer goes, not holding the chat for days.
+    if (chat && chat.state === 'ended' && resumeTimers.has(chat.key)) { clearTimeout(resumeTimers.get(chat.key)); resumeTimers.delete(chat.key); chat.holdUntil = 0; }
     // Its browser settings file goes now, its tabs a little later (lib/browser.js).
     if (chat && chat.state === 'ended') { try { browser.ended(chat); } catch { /* not set up yet */ } }
     broadcast('live', chats.live()); scheduleActivity(); schedulePush(); saveOpenChats();
@@ -676,7 +682,11 @@ function codexAll() {
   for (const x of want) {
     const home = codexHomes.homeFor(x.id);
     const cur = codexExtra.get(x.id);
-    if (cur && cur.ACCOUNT.name === x.name && cur.ACCOUNT.kind === (x.kind || 'chatgpt') && cur.ACCOUNT.authFile === (x.authFile || null)) continue;
+    if (cur && cur.ACCOUNT.kind === (x.kind || 'chatgpt') && cur.ACCOUNT.authFile === (x.authFile || null)) {
+      // Only renamed: the new name is used in place, so its app-server and the chats on it carry on.
+      if (cur.ACCOUNT.name !== x.name) { cur.ACCOUNT.name = x.name; for (const ch of chats.chats.values()) if (ch.account && ch.account.id === x.id) ch.account.name = x.name; }
+      continue;
+    }
     if (cur) (cur.dispose || cur.stop)();
     codexExtra.set(x.id, makeCodex({ id: x.id, name: x.name, home, kind: x.kind || 'chatgpt', provider: 'codex', authFile: x.authFile || null }));
   }
@@ -947,6 +957,8 @@ async function startTask(t, account) {
   await chat.beforeTurn();
   // From "Do this later": the chat it came from, as background (its latest messages).
   const background = t.from && t.from.id ? await otherChatBlock({ id: t.from.id }).catch(() => '') : '';
+  // Removed from the queue while its chat was starting: not sent, its chat closed, and no next run for it.
+  if (!taskList.includes(t)) { log(`Task removed before it started: ${t.prompt.split('\n')[0].slice(0, 80)}`); try { await chat.stop(); } catch { /* already stopped */ } return; }
   chat.send(background + t.prompt, []);
   Object.assign(t, { state: 'started', key: info.key, accountName: info.accountName || account.name || null, doneAt: new Date().toISOString(), error: null });
   // A routine: its next run waits in the queue.
@@ -973,7 +985,7 @@ async function runQueue(onlyId = null, force = false) {
       const ctx = queueContext();
       const r = tasksLib.readyAccount(force ? { ...t, when: 'now' } : t, ctx);
       if (!r.account) continue;
-      try { await startTask(t, r.account); } catch (err) { Object.assign(t, { state: 'failed', error: err.message, doneAt: new Date().toISOString() }); log(`Task failed to start: ${err.message}`); if (t.repeat && !taskList.some(x => x.state === 'queued' && x.repeat && x.prompt === t.prompt && x.cwd === t.cwd)) { const next = tasksLib.nextOf(t); if (next) taskList.push(next); } }
+      try { await startTask(t, r.account); } catch (err) { Object.assign(t, { state: 'failed', error: err.message, doneAt: new Date().toISOString() }); log(`Task failed to start: ${err.message}`); if (t.repeat && taskList.includes(t) && !taskList.some(x => x.state === 'queued' && x.repeat && x.prompt === t.prompt && x.cwd === t.cwd)) { const next = tasksLib.nextOf(t); if (next) taskList.push(next); } }
       saveTasks();
       changed = false;
     }
@@ -3473,7 +3485,8 @@ async function handleApi(req, res, url, remote = false) {
       if (body.provider === 'codex' || isCodexId(body.sessionId)) {
         const cx = codexFind(body.sessionId);
         if (!cx) throw fail(404, 'That Codex chat isn’t in the list any more.');
-        return send(res, 200, { command: sys.codexManualCommand(c, cx.cwd, `${body.mode === 'fork' ? 'fork' : 'resume'} ${cx.thread.id}`) });
+        // As the account it'd open as (its own Codex home), as /api/open does, not the main one.
+        return send(res, 200, { command: sys.codexManualCommand(codexForThread(cx.thread.id, body.account).config(), cx.cwd, `${body.mode === 'fork' ? 'fork' : 'resume'} ${cx.thread.id}`) });
       }
       const a = acc.findAccount(c, body.account);
       let cwd, args = '';
@@ -3612,7 +3625,8 @@ async function handleApi(req, res, url, remote = false) {
       if (!/^[\w-]{8,80}$/.test(id)) throw fail(400, 'Which chat?');
       const text = typeof body.text === 'string' ? body.text.slice(0, 100000) : '';
       const at = Number(body.at) || Date.now();
-      if (!drafts[id] || drafts[id].at <= at) { if (text.trim()) drafts[id] = { text, at }; else delete drafts[id]; }
+      // Sent or emptied: kept as an empty draft with its time, so a save from before it that arrives late doesn't bring the words back.
+      if (!drafts[id] || drafts[id].at <= at) drafts[id] = { text: text.trim() ? text : '', at };
       const ids = Object.keys(drafts);
       if (ids.length > 300) ids.sort((a, b) => drafts[a].at - drafts[b].at).slice(0, ids.length - 300).forEach(k => delete drafts[k]);
       saveDrafts();
@@ -3653,7 +3667,7 @@ async function handleApi(req, res, url, remote = false) {
       c.prefs.fullAccess = body.on;
       save();
       const r = await applyFullAccess(body.on);
-      log(`Full access ${body.on ? 'on' : 'off'}: ${r.switched} chats switched, ${r.back} back, ${r.allowed} requests allowed.`);
+      log(`Full access ${body.on ? 'on' : 'off'}: ${r.switched} chats switched, ${r.back} back, ${r.allowed} requests allowed, ${r.failed} couldn’t change.`);
       broadcast('accounts', {});   // every window shows it (they reload their settings)
       return send(res, 200, { on: body.on, ...r, prefs: c.prefs });
     }
@@ -3891,7 +3905,18 @@ function nameCommander(id, tries = 8) {
     catch { if (tries > 1) nameCommander(id, tries - 1); }
   }, 2500);
 }
-async function openCommander(c, body = {}) {
+// Two opens at once (a double click, a restart reopening it as you click) start one Commander: the second waits for
+// the first and then finds it running.
+let commanderOpening = null;
+function openCommander(c, body = {}) {
+  if (commanderOpening) return commanderOpening.catch(() => null).then(() => openCommander(c, body));
+  const p = openCommanderNow(c, body);
+  commanderOpening = p;
+  const done = () => { if (commanderOpening === p) commanderOpening = null; };
+  p.then(done, done);
+  return p;
+}
+async function openCommanderNow(c, body = {}) {
   const live = commanderLive(); if (live) return attachedInfo(live);
   const set = organize.commander();
   const a = acc.findAccount(c, body.account || set.accountId || (mainAccount() && mainAccount().id));
@@ -3978,8 +4003,18 @@ async function commanderRead(id, count) {
     messages: p.messages.slice(-n).map(m => (m.role === 'you' && /^From Commander:/.test(m.text) ? { from: 'Commander', at: m.at, text: m.text.replace(/^From Commander:\s*/, '') } : { from: m.role === 'you' ? 'the user' : assistant, at: m.at, text: m.text })),
   };
 }
-// A chat the Commander can write to: running in the window, or opened there now.
-async function chatForCommander(c, id) {
+// A chat the Commander can write to: running in the window, or opened there now. It shares the window's opening lock
+// (openChat), so two Commander sends, or a send and the window, start one chat for a conversation, not two.
+function chatForCommander(c, id) {
+  const k = String(id || '').toLowerCase();
+  if (!k) return chatForCommanderNow(c, id);
+  if (opening.has(k)) return opening.get(k).catch(() => null).then(() => chatForCommander(c, id));
+  const p = chatForCommanderNow(c, id);
+  opening.set(k, p);
+  p.then(() => opening.delete(k), () => opening.delete(k));
+  return p;
+}
+async function chatForCommanderNow(c, id) {
   if (isCommanderId(id)) throw fail(400, 'That’s the Commander itself.');
   const live = chats.bySession(id);
   if (live) return { chat: live, opened: false };
@@ -4234,7 +4269,9 @@ setInterval(() => {
 // the chat does; it isn't work, so it doesn't hold a restart back.
 const realWorkInBackground = c => (c.background || []).some(t => !/^live updates for artifact\b/i.test(String(t.description || '')));
 // Chats the keeper holds carry on over a restart (see handOver), so they don't hold one back.
-const busyChats = () => Object.values(chats.live()).filter(c => { const ch = chats.chats.get(c.key); if (keeper && keeper.usable() && ch && ch.kept && ch.kept()) return false; return ['starting', 'busy', 'waiting'].includes(c.state) || (c.state === 'ready' && realWorkInBackground(c)); }).length;
+// (Every running chat, not only those with a conversation id yet: a new chat still starting, or a new Codex chat waiting
+// for its thread, would lose its start or first message.)
+const busyChats = () => [...chats.chats.values()].filter(ch => ch.state !== 'ended').map(ch => ch.info()).filter(c => { const ch = chats.chats.get(c.key); if (keeper && keeper.usable() && ch && ch.kept && ch.kept()) return false; return ['starting', 'busy', 'waiting'].includes(c.state) || (c.state === 'ready' && realWorkInBackground(c)); }).length;
 function restartState() { return restartWait ? { pending: true, waitingOn: busyChats(), since: restartWait.since } : { pending: false }; }
 async function restartNow(why) {
   if (shuttingDown || restartStarting) return false;

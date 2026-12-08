@@ -36,8 +36,14 @@ const FullAccess = (() => {
     if (typeof renderPage === 'function' && $('setup') && $('setup').open && typeof loadHealth === 'function') loadHealth(true).catch(() => {});
     const bits = want
       ? ['Full access is on: every agent works without asking.', r.switched ? `${plural(r.switched, 'open chat')} switched to it.` : '', r.allowed ? `${plural(r.allowed, 'waiting request')} allowed.` : '']
-      : ['Full access is off.', r.back ? `${plural(r.back, 'chat')} went back to how ${r.back === 1 ? 'it was' : 'they were'}.` : 'New chats ask as each assistant’s default says.'];
-    toast(bits.filter(Boolean).join(' '), 6000);
+      : ['Full access is off.', r.back ? `${plural(r.back, 'chat')} went back to how ${r.back === 1 ? 'it was' : 'they were'}.` : r.failed ? '' : 'New chats ask as each assistant’s default says.'];
+    // A chat that couldn't change is named, so nobody thinks it asks first when it doesn't (pick a mode in it to try again).
+    if (r.failed) {
+      const names = (r.failedTitles || []).slice(0, 3).map(t => `“${t}”`).join(', ');
+      bits.push(want ? `${plural(r.failed, 'chat')} couldn’t switch to it${names ? ` (${names})` : ''}.`
+        : `${plural(r.failed, 'chat')} couldn’t go back to asking first${names ? ` (${names})` : ''}; ${r.failed === 1 ? 'it still has' : 'they still have'} full access. Pick a mode in ${r.failed === 1 ? 'it' : 'each'} to change that.`);
+    }
+    toast(bits.filter(Boolean).join(' '), r.failed ? 12000 : 6000);
     return true;
   }
   const toggle = () => set(!on());

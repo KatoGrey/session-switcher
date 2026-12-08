@@ -267,3 +267,58 @@ test('codex: a chat’s history whose answer breaks Codex’s connection asks fo
   assert.deepEqual(limits(), [12, 3, 3], 'opening it again asks for three straight away');
   assert.equal(f.procs.length, 2, 'and breaks nothing');
 });
+
+test('codex: an app-server stopped for good while the old one is still going away isn’t started again', { timeout: 10000 }, async t => {
+  // Its chat is waiting to open its conversation on the fresh one when the account is removed (or set up afresh).
+  const f = fakeCodex(t, usual(), { exitMs: 400 });
+  const srv = new CodexServer({});
+  const { chat } = chatOn(t, srv);
+  await openChat(chat);
+  breakPipe(f.procs[0]);
+  assert.ok(await until(() => chat.reopening && !srv.proc), 'the chat waits for the fresh one');
+  srv.stop(true);
+  await sleep(900);
+  assert.equal(f.procs.length, 1, 'no new app-server, untracked, after it was stopped');
+  assert.ok(await until(() => chat.state === 'ended'), 'its chat ends, as when it’s stopped while running');
+});
+
+test('codex: a review whose app-server is stopped for good doesn’t start another one to tidy up', { timeout: 10000 }, async t => {
+  const f = fakeCodex(t, usual());
+  const { createCodex } = require('../lib/codex');
+  const codex = createCodex({ getConfig: () => ({ prefs: { cleanEnv: false }, codex: { enabled: true } }), chats: {}, usage: {} });
+  t.after(() => { try { codex.dispose(); } catch { /* gone */ } });
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-cxr-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const review = codex.review({ cwd, target: { type: 'uncommittedChanges' } });
+  review.catch(() => {});
+  assert.ok(await until(() => f.procs[0] && f.procs[0].sent.some(m => m.method === 'review/start')), 'the review started');
+  codex.dispose();
+  await assert.rejects(review);
+  await sleep(300);
+  assert.equal(f.procs.length, 1, 'nothing started afresh for it');
+});
+
+test('codex: a message sent while a chat checks what reached Codex waits, and doesn’t hide one that never got there', { timeout: 15000 }, async t => {
+  // The first app-server takes turn/start but never answers; on the fresh one, the check (thread/turns/list) is answered
+  // only when the test says, listing a turn for the new message if Codex was sent it meanwhile.
+  let listAsk = null;
+  const f = fakeCodex(t, (m, p, n) => {
+    if (n === 0 && m.method === 'turn/start') return undefined;
+    if (n === 1 && m.method === 'thread/turns/list') { listAsk = m; return undefined; }
+    return usual()(m, p);
+  });
+  const srv = new CodexServer({});
+  const { chat, seen } = chatOn(t, srv);
+  await openChat(chat);
+  chat.send('deploy it');
+  assert.ok(await until(() => f.procs[0].sent.some(m => m.method === 'turn/start')));
+  breakPipe(f.procs[0]);
+  assert.ok(await until(() => listAsk), 'the fresh one is asked what reached Codex');
+  chat.send('and the docs');
+  await sleep(150);
+  const second = f.procs[1].sent.filter(m => m.method === 'turn/start');
+  f.procs[1].say({ id: listAsk.id, result: { data: second.length ? [{ id: 'turn-1', startedAt: Math.floor(Date.now() / 1000), status: 'inProgress', items: [{ id: 'u2', type: 'userMessage', content: [{ type: 'text', text: 'and the docs' }] }] }] : [], nextCursor: null } });
+  assert.equal(second.length, 0, 'the new message waited for the check');
+  assert.ok(await until(() => seen.some(e => e.kind === 'unsent' && /deploy it/.test(e.text))), 'the one that never reached Codex comes back to send again');
+  assert.ok(await until(() => f.procs[1].sent.some(m => m.method === 'turn/start' && m.params.input.some(i => /and the docs/.test(i.text || '')))), 'then the new one goes');
+});

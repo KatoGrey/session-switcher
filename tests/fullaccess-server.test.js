@@ -62,6 +62,21 @@ test('full access: open chats switch and come back; new ones start in it; Plan a
   assert.equal((await call('/api/state')).json.prefs.fullAccess, false);
   // Saying neither on nor off is refused.
   assert.equal((await call('/api/full-access', { on: 'yes' })).status, 400);
+  // A chat that Claude won't move back is counted and named, not called back: it still has full access. Turning it
+  // off again (once Claude agrees) brings it back.
+  assert.equal((await call('/api/full-access', { on: true })).json.on, true);
+  assert.equal(await mode(claude), 'bypassPermissions');
+  const refuse = require('path').join(w.home, '.claude', 'refuse-modes');
+  require('fs').writeFileSync(refuse, '1');
+  const stuck = await call('/api/full-access', { on: false });
+  assert.equal(stuck.status, 200);
+  assert.equal(stuck.json.failed, 1, JSON.stringify(stuck.json));
+  assert.equal(stuck.json.failedTitles.length, 1);
+  assert.equal(await mode(claude), 'bypassPermissions', 'still unrestricted, and said so');
+  require('fs').rmSync(refuse);
+  const again = await call('/api/full-access', { on: false });
+  assert.equal(again.json.failed, 0);
+  assert.equal(await mode(claude), 'acceptEdits');
   // New Gemini chats can have their own default. (In another project: a mode picked by hand is kept for its project too.)
   assert.equal((await call('/api/prefs', { geminiMode: 'full' })).json.prefs.geminiMode, 'full');
   assert.equal(await mode(await open({ provider: 'gemini', cwd: w.courier })), 'full');

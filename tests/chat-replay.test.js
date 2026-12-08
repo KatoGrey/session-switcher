@@ -142,3 +142,13 @@ test('chat replay: answering an old pinned approval cannot move history backward
   assert.equal(c.info().bufferFrom, boundary, 'conversation history must still supply the missing replies');
   accounted(c);
 });
+
+test('chat replay: unsent words survive the event-count limit too', t => {
+  budget(t, 10e6, 20);
+  const c = chat(), held = { kind: 'unsent', at: at(0), text: 'Held request', images: [] };
+  c.emit(held);
+  for (let i = 1; i < 60; i++) c.emit({ kind: 'state', state: i % 2 ? 'busy' : 'ready', at: at(i) });
+  assert.equal(c.buffer[0], held, 'kept, with no transcript to come back from');
+  assert.ok(c.buffer.length <= 21);
+  accounted(c);
+});
