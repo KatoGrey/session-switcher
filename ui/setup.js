@@ -946,14 +946,14 @@ function watchActivity() {
     const looking = y => !!y && (ChatUI.isViewing(y) || (window.Split && Split.shows(y)));
     const viewing = window.ChatUI && ChatUI.isViewing && (looking(x) || looking(lead)) && document.hasFocus() && !document.hidden;
     // Looking at it: no alert, here or in another window open on the app (this one says it has it).
-    if (viewing && st === 'reply') { markSeen(x); if (Alerts.primed && was && was.fin !== x.finishedAt) claimQuietly('reply', x); continue; }
+    if (viewing && st === 'reply') { markSeen(x); if (Alerts.primed && was && was.fin !== x.finishedAt) { claimQuietly('reply', x); if (window.VoiceUI && window.VoiceUI.onChatEvent) window.VoiceUI.onChatEvent('reply', x); } continue; }
     if (!Alerts.primed) continue;
     // (When it's a chat's partner that needs you, the partner's own row says so, with what it asks: once.)
     const needsNow = NEEDS.has(st) && NEEDS.has(ownStatus(x)) && (!was || !NEEDS.has(was.st) || (pend && pend !== was.pend));
-    if (viewing) { if (needsNow) claimQuietly('needs', x); continue; }
-    if (needsNow) notify('needs', x);
+    if (viewing) { if (needsNow) { claimQuietly('needs', x); if (window.VoiceUI && window.VoiceUI.onChatEvent) window.VoiceUI.onChatEvent('needs', x); } continue; }
+    if (needsNow) { notify('needs', x); if (window.VoiceUI && window.VoiceUI.onChatEvent) window.VoiceUI.onChatEvent('needs', x); }
     // (A headless run finishing somewhere else isn't your turn: it's on its own list.)
-    else if (st === 'reply' && !tucked(x) && (!was || was.fin !== x.finishedAt) && (!was || was.st !== 'reply' || was.fin !== x.finishedAt)) { if (was) notify('reply', x); }
+    else if (st === 'reply' && !tucked(x) && (!was || was.fin !== x.finishedAt) && (!was || was.st !== 'reply' || was.fin !== x.finishedAt)) { if (was) { notify('reply', x); if (window.VoiceUI && window.VoiceUI.onChatEvent) window.VoiceUI.onChatEvent('reply', x); } }
   }
   Alerts.seen = next; Alerts.primed = true;
 }

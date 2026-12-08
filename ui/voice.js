@@ -27,6 +27,8 @@ const VoiceUI = (() => {
     inPageHold: false,
     speakQueue: [],
     speaking: false,
+    lastVoiceChatKey: null,
+    lastReplySeen: new Map(),
   };
 
   const cfg = () => (st.status && st.status.config) || {};
@@ -472,6 +474,7 @@ const VoiceUI = (() => {
 
     const doSend = async () => {
       if (taChat) {
+        if (window.C && C.key) st.lastVoiceChatKey = C.key;
         const form = $('cCompose');
         if (form) form.requestSubmit ? form.requestSubmit() : $('cSend')?.click();
       } else if (taHome && typeof V6Home === 'object' && V6Home.launch) {
@@ -610,6 +613,39 @@ const VoiceUI = (() => {
     if ((rank[mode] || 0) >= (rank[tier] || 99)) speak(text).catch(() => {});
   }
 
+  function onChatEvent(kind, x) {
+    if (!cfg().enabled || !x) return;
+    const k = x.key || x.sessionId || '';
+    const sig = kind === 'needs'
+      ? `needs:${(x.pending || []).map(p => p.requestId).join(',')}`
+      : `reply:${x.finishedAt || ''}`;
+    if (st.lastReplySeen.get(k) === sig) return;
+    st.lastReplySeen.set(k, sig);
+    if (st.lastReplySeen.size > 60) st.lastReplySeen.delete(st.lastReplySeen.keys().next().value);
+
+    // Phase 5 talk-back hook (uses VoiceDigest when loaded).
+    if (kind === 'needs') {
+      const p = (x.pending || [])[0];
+      const msg = window.VoiceDigest && typeof window.VoiceDigest.formatNeeds === 'function'
+        ? window.VoiceDigest.formatNeeds(x, p)
+        : `${x.title || 'A chat'} needs your approval.`;
+      speakFeedback('needs', msg);
+      return;
+    }
+    if (kind === 'reply') {
+      const msg = window.VoiceDigest && typeof window.VoiceDigest.summarizeReply === 'function'
+        ? window.VoiceDigest.summarizeReply(x)
+        : `${x.title || 'Your chat'} finished replying.`;
+      const viewing = !!(window.ChatUI && ChatUI.isOpen && ChatUI.isOpen() && window.C && C.key && x.key === C.key);
+      const rearm = !!(cfg().continuousMode && viewing && st.lastVoiceChatKey === x.key && st.mode === 'idle' && canVad());
+      if (cfg().talkBack === 'summaries' && canSpeak()) {
+        speak(msg).then(() => { if (rearm && st.mode === 'idle') beginListening('toggle').catch(() => {}); }).catch(() => {});
+      } else if (rearm) {
+        setTimeout(() => { if (st.mode === 'idle') beginListening('toggle').catch(() => {}); }, 350);
+      }
+    }
+  }
+
   function onStatus(next) {
     st.status = next;
     syncMicButtons();
@@ -691,6 +727,7 @@ const VoiceUI = (() => {
     handleTranscript,
     flashHud,
     askConfirm,
+    onChatEvent,
     state: () => ({ mode: st.mode, source: st.source, tint: st.tint, wakeRunning: st.wakeRunning, wakeMute: st.wakeMute }),
   };
   window.VoiceUI = apiObj;
