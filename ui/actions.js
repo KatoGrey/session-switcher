@@ -91,6 +91,8 @@ function showMenu(anchor, items, ifEmpty = null) {
   if (m.parentElement !== host) host.append($('menuBack'), m);
   try { $('menuBack').showPopover(); m.showPopover(); } catch { /* an older browser: it's above the page anyway */ }
   placeAt(m, anchor);
+  // Imperial and Rebel's menus grow in by this class, as in 6.20.0 (styles.css); the other looks fade in by themselves.
+  m.classList.remove('pop'); if (sagaLook()) { void m.offsetWidth; m.classList.add('pop'); }
   menuAnchor = anchor instanceof Element ? anchor : null;
   if (menuAnchor) menuAnchor.setAttribute('aria-expanded', 'true');
   m.onclick = e => { const b = e.target.closest('button[data-i]'); if (!b || b.disabled) return; const it = items[+b.dataset.i]; closeMenu(true); wrap(it.run)(); };

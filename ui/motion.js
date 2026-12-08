@@ -5,7 +5,8 @@
 const motionOk = () => Local.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let vtSeq = 0;
 function clearBannerNames() {
-  for (const el of document.querySelectorAll('[style*="view-transition-name"]')) el.style.viewTransitionName = '';
+  // Imperial and Rebel keep 6.20.0's banner: a project's own banner always carries the name, and only a card's is cleared.
+  for (const el of document.querySelectorAll(sagaLook() ? '.w-art[style*="view-transition-name"]' : '[style*="view-transition-name"]')) el.style.viewTransitionName = '';
 }
 // Runs a view change as a view transition when the browser can, carrying direction (lateral / forward / back).
 function transition(fn, dir = 'lateral') {
@@ -34,7 +35,8 @@ function slideUnderline(bar, activeSel = '[aria-selected="true"]', indCls = 'wt-
   if (!bar) return;
   const on = bar.querySelector(activeSel);
   let ind = bar.querySelector(`:scope > .${indCls}`);
-  if (!on) { if (ind) ind.remove(); bar.classList.remove('has-ind'); return; }
+  // Imperial and Rebel keep each tab's own underline (as in 6.20.0): no sliding one.
+  if (!on || sagaLook()) { if (ind) ind.remove(); bar.classList.remove('has-ind'); return; }
   const created = !ind;
   if (!ind) {
     ind = document.createElement('span');
@@ -51,7 +53,7 @@ function slideUnderline(bar, activeSel = '[aria-selected="true"]', indCls = 'wt-
   if (instant) requestAnimationFrame(() => { if (ind.isConnected) ind.classList.remove('still'); });
 }
 function pulseTabDir(el, dir) {
-  if (!el || !dir || !motionOk()) return;
+  if (!el || !dir || !motionOk() || sagaLook()) return;
   delete el.dataset.tabDir;
   el.dataset.tabDir = dir;
   if (!el._tabDirBound) {
@@ -177,7 +179,8 @@ function renderFolder() {
     ? (w.images.length ? '<button class="wp-hint" data-wtab="gallery">Choose a banner from the gallery</button>'
       : art && codexReady() ? `<button class="wp-hint" data-prompt="${esc(art.id)}">Make a cover image with Codex</button>` : '')
     : '';
-  const heroH = `<div class="wp-art">${worldArt(p, w, '', false)}</div><span class="wp-shade" aria-hidden="true"></span>
+  // (Imperial and Rebel: the banner always carries its view-transition name, as in 6.20.0.)
+  const heroH = `<div class="wp-art"${saga ? ' style="view-transition-name:world-banner"' : ''}>${worldArt(p, w, '', false)}</div><span class="wp-shade" aria-hidden="true"></span>
     <div class="wp-in"><p class="eyebrow ${prov || ''}">${prov === 'codex' ? 'Codex chats in this project' : prov === 'gemini' ? 'Gemini chats in this project' : prov === 'cursor' ? 'Cursor chats in this project' : prov === 'claude' ? 'Claude Code chats in this project' : prov === 'openclaw' ? 'OpenClaw sessions in this project' : 'Project'}</p><h1>${esc(p.name)}</h1></div>${hint}`;
   const subH = `${briefHtml(p)}<div class="wp-where"><p class="f-path">${esc(p.cwd)}${p.exists ? '' : ' (this folder no longer exists)'}</p>
       <p class="f-meta">${esc(meta[0].toUpperCase() + meta.slice(1))}.${esc(todayLine)}${other ? ` <button class="linkish" data-view="folder" data-cwd="${esc(p.cwd)}" data-prov="${otherProv}">${other === 1 ? `1 ${otherName} ${otherWord}` : `${other} ${otherName} ${otherWord}s`} here too</button>` : ''}</p></div>
@@ -335,7 +338,7 @@ const renderMain = () => renderPage();
 const Trail = [];
 // Gentle one-shot WAAPI micro-cascade on newly entered page rows/cards (never runs on live redraws or when resting).
 function cascadePageItems() {
-  if (!motionOk() || document.hidden || document.body.classList.contains('at-rest') || document.body.classList.contains('still')) return;
+  if (!motionOk() || document.hidden || sagaLook() || document.body.classList.contains('at-rest') || document.body.classList.contains('still')) return;
   const items = [...document.querySelectorAll('#page ul.rows > .row, #page .worlds > .world, #page .rt-tpls > .rt-tpl, #page .sk-cards > .sk-card, #page .sk-group, #page .wk-group > .wk-row')].slice(0, 8);
   items.forEach((el, i) => {
     if (!el.animate) return;
@@ -361,7 +364,10 @@ function go(view, folder, prov) {
   if (!isBack && placeKey(here) !== placeKey(there)) { Trail.push(here); if (Trail.length > 40) Trail.shift(); if (typeof noteStep === 'function') noteStep(); }
   const from = here.view === 'folder' && !inChat ? here.folder : null;
   const dir = isBack ? 'back' : (here.view !== 'folder' && view === 'folder') ? 'forward' : (here.view === 'folder' && view === 'hub') ? 'back' : 'lateral';
-  const morphToFolder = here.view === 'hub' && view === 'folder' && !inChat && motionOk();
+  // Imperial and Rebel keep 6.20.0's banner hand-off: only a card that was clicked (openWorld) morphs into the project,
+  // the project's own banner always carries the name, and Back doesn't bring the old scroll place back.
+  const saga = sagaLook();
+  const morphToFolder = !saga && here.view === 'hub' && view === 'folder' && !inChat && motionOk();
   const morphToHub = here.view === 'folder' && view === 'hub' && !inChat && motionOk();
   let hadOldBanner = false;
   if (morphToFolder) {
@@ -375,14 +381,14 @@ function go(view, folder, prov) {
   } else if (morphToHub) {
     const heroArt = document.querySelector('#wpHero .wp-art');
     if (heroArt) { heroArt.style.viewTransitionName = 'world-banner'; hadOldBanner = true; }
-  } else {
+  } else if (!saga) {
     clearBannerNames();
   }
   if (view === 'folder' && folder !== undefined && folder !== S.folder) S.worldTab = 'chats';
   // The state changes now; the page redraws inside the transition.
   S.view = view; if (folder !== undefined) S.folder = folder;
   if (view === 'folder') S.prov = ['claude', 'codex', 'gemini', 'cursor', 'openclaw'].includes(prov) ? prov : null;
-  const restoreY = isBack ? (PageScroll.get(placeKey(there)) || 0) : 0;
+  const restoreY = isBack && !saga ? (PageScroll.get(placeKey(there)) || 0) : 0;
   const run = () => {
     setNavOpen(false);
     if (window.ChatUI && (ChatUI.isOpen() || !$('chat').hidden)) ChatUI.close(true);

@@ -472,7 +472,18 @@ function cancelCloseAnim() {
   chat.classList.remove('closing');
   chat.style.pointerEvents = '';
 }
+// Imperial and Rebel (sagaLook): 6.20.0's opening, the window growing out of what you clicked, and no other motion.
+function growFromSaga(chat) {
+  const p = launchFrom; launchFrom = null;
+  if (!p || Date.now() - p.at > 1500 || !motionOk()) return;
+  const r = chat.getBoundingClientRect(), s = p.rect;
+  if (!r.width || !r.height) return;
+  const px = n => `${Math.max(0, Math.round(n))}px`;
+  const from = `inset(${px(s.top - r.top)} ${px(r.right - s.right)} ${px(r.bottom - s.bottom)} ${px(s.left - r.left)} round 14px)`;
+  chat.animate([{ clipPath: from, opacity: 0.4 }, { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 }], { duration: 440, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
 function growFrom(chat) {
+  if (sagaLook()) { growFromSaga(chat); return; }
   const p = launchFrom; launchFrom = null;
   if (!motionOk() || document.hidden) return;
   const r = chat.getBoundingClientRect();
@@ -638,6 +649,8 @@ function markNavTargetOptimistic(key, sessionId) {
   if (typeof V6 === 'object' && V6.placeInd) V6.placeInd();
 }
 function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 'resume', provider = 'claude', title = null, folder = null, accountId = null, accountName = '' } = {}) {
+  // Imperial and Rebel switch chats as in 6.20.0: the header changes when the chat does, with no ghost or fade.
+  if (sagaLook()) return { wasClosed: false };
   const chat = $c('chat');
   const wasClosed = chat.hidden || chat.classList.contains('closing');
   // Capture the current conversation's exact reading place BEFORE mutating header/classes for the next chat.
@@ -754,7 +767,7 @@ async function begin(info, { mode = 'resume', sessionId = null, cwd = null, pare
   else { toBottom(); settle().then(() => { if (gen === C.gen && !unseen) toBottom(); }); }
   if (gen !== C.gen) return;
   if (ghost || switchDir) playChatSwap(ghost, switchDir);
-  else if (motionOk() && !document.hidden && mode !== 'new' && $c('cScroll').animate) {
+  else if (motionOk() && !document.hidden && !sagaLook() && mode !== 'new' && $c('cScroll').animate) {
     $c('cScroll').animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 180, easing: 'cubic-bezier(.16, 1, .3, 1)' });
   }
   markSeen(findActivity(info.key) || { key: info.key, sessionId: C.sessionId, finishedAt: Date.now() });
@@ -945,7 +958,7 @@ function closeChatView(silent) {
   const chat = $c('chat');
   clearChatGhost();
   $c('cFeed').classList.remove('feed-switching');
-  const animateOut = !silent && !chat.hidden && !chat.classList.contains('closing') && motionOk() && !document.hidden;
+  const animateOut = !silent && !chat.hidden && !chat.classList.contains('closing') && motionOk() && !document.hidden && !sagaLook();
   cancelCloseAnim();
   document.body.classList.remove('chat-open');
   C.key = null; C.watch = null;
@@ -971,6 +984,8 @@ function closeChatView(silent) {
     chat.hidden = true;
   }
   updateTitle(); renderBar();
+  // Imperial and Rebel: the page behind is drawn again whole, then your place on it comes back (as in 6.20.0).
+  if (!silent && sagaLook()) { loadSessions().then(() => { renderSide(); renderMain(); Shell.restoreReturn(); }).catch(() => { Shell.restoreReturn(); }); return; }
   if (!silent) {
     Shell.restoreReturn();
     loadSessions().then(() => { if (!ChatUI.isOpen()) { renderSide(); patchCurrentAfterChat(); } }).catch(() => {});
