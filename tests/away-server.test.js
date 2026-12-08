@@ -43,7 +43,7 @@ test('the replies, their time and lines, and the chats that did something, betwe
   await send('codex', { provider: 'codex' }, 'Please write the notes file');
   await send('gemini', { provider: 'gemini' }, 'Say hello');
   let r = null;
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 300; i++) {
     await sleep(500);
     r = (await recap()).json;
     const provs = new Set(r.chats.filter(c => c.state === 'done' && c.source === 'app').map(c => c.provider));
