@@ -237,11 +237,16 @@ function ago(t) {
   const h = Math.round(m / 60); if (h < 24) return `${h} hr ago`;
   const d = Math.round(h / 24); if (d === 1) return 'Yesterday';
   if (d < 7) return `${d} days ago`;
-  return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return fmtDate(DATE_FMT.day, t);
 }
 const agoL = t => { const v = ago(t); return /^[A-Z][a-z]{2} \d/.test(v) ? v : v.toLowerCase(); };
-const stamp = t => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const clock = t => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+// The formats, made once: toLocale…String with options builds a new formatter on every call (about 60 µs each), and the
+// clocks and "2 min ago"s are redrawn every second. (The same text as before.)
+const DATE_FMT = { day: new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }), stamp: new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), clock: new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }), weekday: new Intl.DateTimeFormat(undefined, { weekday: 'short' }) };
+// (A date that isn't one reads as before, "Invalid Date", rather than throwing as a formatter does.)
+const fmtDate = (f, t) => { const d = new Date(t); return isNaN(d) ? String(d) : f.format(d); };
+const stamp = t => fmtDate(DATE_FMT.stamp, t);
+const clock = t => fmtDate(DATE_FMT.clock, t);
 function dur(ms, withSeconds) {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s}s`;
@@ -259,8 +264,8 @@ function when(iso) {
   const t = d.getTime();
   if (t >= midnight && t < midnight + day) return clock(t);
   if (t >= midnight + day && t < midnight + 2 * day) return `tomorrow ${clock(t)}`;
-  if (t > now.getTime() && t < midnight + 7 * day) return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${clock(t)}`;
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (t > now.getTime() && t < midnight + 7 * day) return `${fmtDate(DATE_FMT.weekday, d)} ${clock(t)}`;
+  return fmtDate(DATE_FMT.day, d);
 }
 const current = () => S.accounts.find(a => a.id === S.acct) || S.accounts[0];
 const ringOf = a => RINGS[Math.max(0, S.accounts.indexOf(a)) % RINGS.length];
