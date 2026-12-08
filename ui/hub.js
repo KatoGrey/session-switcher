@@ -200,8 +200,15 @@ function renderNav() {
       const el = keep && sec.querySelector(keep);
       if (el) { el.focus({ preventScroll: true }); if (caret !== null) el.setSelectionRange(caret, caret); }
     }
-    if (sec !== cursor) scrollEl.insertBefore(sec, cursor || foot);
-    else cursor = cursor.nextElementSibling;
+    if (sec !== cursor) {
+      const movedFocus = document.activeElement && sec.contains(document.activeElement) ? document.activeElement : null;
+      const movedCaret = movedFocus && movedFocus.id === 'navQ' ? movedFocus.selectionStart : null;
+      scrollEl.insertBefore(sec, cursor || foot);
+      if (movedFocus && document.activeElement !== movedFocus) {
+        movedFocus.focus({ preventScroll: true });
+        if (movedCaret !== null) movedFocus.setSelectionRange(movedCaret, movedCaret);
+      }
+    } else cursor = cursor.nextElementSibling;
   }
   if (destChanged && typeof V6 === 'object' && V6.placeInd) V6.placeInd();
 }
