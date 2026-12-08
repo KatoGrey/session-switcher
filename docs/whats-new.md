@@ -1,4 +1,28 @@
-# Talk to your agents, Gemini that works live, and full access for every agent
+# Gemini works like Claude and Codex now, full access for every agent, and voice control
+
+**Gemini, live.** If you use Gemini in Session Switcher, this release is for you. Gemini chats (Google's Gemini models, through Google's Antigravity CLI and your Google AI plan) used to run one reply at a time and couldn't stop to ask you anything. They now run as a live session, the way Claude's and Codex's do.
+
+- **No more empty answers.** When Gemini needs your OK to run a command or read something outside the project, a card appears in the middle of its reply with the same Allow, Always and Deny as Claude's, and Gemini carries on as soon as you answer. Before, the reply just ended with nothing in it.
+- **Or never get asked.** Turn on Full access (below) and Gemini works straight through, along with Claude, Codex and Cursor.
+- **No getting stuck on files.** In Plan and Edit files, Gemini may read any file or web page, so a file in another project doesn't stop it.
+- **The right mode from the start.** New Gemini chats start in the mode you choose (Setup → Assistants → New Gemini chats start in). Until you choose, they follow Claude's: if Claude skips all checks, Gemini gets Full access.
+- **Switch model or mode mid-chat.** The change reaches the running chat at once; nothing restarts, and your next message waits until it's done.
+- **Show it pictures.** Screenshots and images go to Gemini with your message.
+- **Pick up where you left off.** Reopening a Gemini chat carries on the same conversation, without showing the old messages twice.
+- **Your tools come with it.** The MCP servers you've added to Antigravity work in its chats, and a card says exactly which server and tool is asking. Latitude's read-only tools run without asking, as they do for Claude and Codex (Setup → Gemini).
+- **A browser of its own.** Gemini gets the app's built-in browser, with the browser pane beside its chat so you can watch it work, and Playtest can use it.
+- **Subagents work again.** Gemini subagents, like the researcher, follow the same defaults as new chats.
+- **Steadier.** A dropped connection no longer leaves Gemini running in the background, a stopped chat stays stopped, and steps after Gemini restarts are never mixed up with earlier ones.
+- Prefer the old way? Setup → Gemini → How Gemini runs switches back to one-off runs, and a setup with an API key keeps those.
+
+New to Gemini here? Turn on Setup → Gemini → Use Gemini too, and sign in with the Google account that has your Google AI plan.
+
+**Full access for every agent.** One switch lets Claude, Codex, Gemini and Cursor all work without asking. It's at the bottom of the sidebar, above your account (in the top bar in the classic look), at the top of Setup → Assistants, and in Ctrl+K ("Give every agent full access").
+
+- On: every open chat that would ask first stops asking, and new chats start that way, as do partners, queued tasks, routines and subagents. Approvals already waiting are allowed.
+- Off: the chats it changed go back to how they were. If one can't, it tells you which.
+- Plan, Read only and Companion's chats aren't changed, and a question a chat asks you still waits for you.
+- The first time you turn it on, it explains what that means.
 
 **Voice control, all on your own computer.** Turn it on in Setup → Voice. Speech recognition, the wake word and the talking voice all run on your computer's processor: no audio leaves it, nothing is saved to disk, and you don't need a graphics card or a powerful PC. It works on Windows and on Macs (Apple Silicon and Intel).
 
@@ -12,26 +36,6 @@
 - **Hands-free wake word** (optional): a short phrase of your own, like "hey switcher", with a sensitivity setting.
 - **Talk-back** (optional, off at first): a natural-sounding voice that confirms what it did, tells you when a chat is waiting for you, or reads short summaries of replies, at the speed you like.
 - In Setup → Voice: pick your microphone, watch its level, and test what it hears. Soft sounds when it starts listening and when it understood a command. On a Mac, it asks for microphone permission the first time.
-
-**Full access for every agent.** One switch lets Claude, Codex, Gemini and Cursor all work without asking. It's at the bottom of the sidebar, above your account (in the top bar in the classic look), at the top of Setup → Assistants, and in Ctrl+K ("Give every agent full access").
-
-- On: every open chat that would ask first stops asking, and new chats start that way, as do partners, queued tasks, routines and subagents. Approvals already waiting are allowed.
-- Off: the chats it changed go back to how they were. If one can't, it tells you which.
-- Plan, Read only and Companion's chats aren't changed, and a question a chat asks you still waits for you.
-- The first time you turn it on, it explains what that means.
-
-**Gemini, live.** Gemini chats (Google's Gemini models, through Google's Antigravity CLI and your Google AI plan) now run as a live session:
-
-- Gemini asks for your OK in the middle of a reply, instead of stopping with an empty answer, and carries on once you answer. With Full access on, it just carries on.
-- Changing the mode or the model reaches a running Gemini chat straight away, without starting it again.
-- Pictures go to Gemini with your message.
-- Reopening a Gemini chat carries on the same conversation, without showing it twice.
-- The MCP tools you've added to Antigravity are there in its chats, and a card for one says which server and tool. Latitude's read-only tools run without asking, as they do for Claude and Codex (Setup → Gemini).
-- It gets the app's built-in browser, with the browser pane beside its chat, and Playtest can use it.
-- Setup → Gemini → How Gemini runs switches back to one-off runs. A setup with an API key keeps those.
-- New Gemini chats start in the mode you choose (Setup → Assistants → New Gemini chats start in). By default they follow Claude's: Bypass or Don't ask means Full access.
-- In Plan and Edit files, Gemini may read any file or web page, so it doesn't get stuck on a file in another project.
-- Gemini and Codex subagents follow the same defaults, so the researcher works again.
 
 **While you were away.** Back after two hours or more, Home opens with a card showing:
 
@@ -61,7 +65,6 @@ Click a chat to open it; **Got it** puts the card away. It's in the new design, 
 
 ## Fixed
 
-- Gemini live chats: a step after Gemini restarted could be mixed up with an earlier one, a broken connection could leave Gemini running in the background, and a stopped chat could still get a few more words.
 - Opening a Codex chat full of pictures could break Codex's connection every time, restarting every Codex chat on that account. That chat's history is now read a few turns at a time.
 - Turning Full access off quietly left a chat on full access if it couldn't change back. It now tries again, then names the chats it couldn't change.
 - Commander could start two Claudes on one conversation.
