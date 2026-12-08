@@ -327,3 +327,51 @@ test('gemini acp: a message waits for mode and model changes still on their way;
   assert.ok(order.includes('model:gemini-b') && order.includes('model:gemini-c'), 'both model picks went out: ' + order.join(', '));
   assert.equal(chat.acpModelNow, 'gemini-c');
 });
+
+test('gemini acp: a step after agy started again is its own, even when agy numbers its steps afresh', async () => {
+  const { dir, gemini, started } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', mode: 'full' });
+  chat.send('write a note');
+  await until(chat, e => e.kind === 'result');
+  chat.send('crash now');
+  await until(chat, () => results(chat).length === 2);
+  chat.send('write it again');
+  await until(chat, () => results(chat).length === 3);
+  assert.equal(started.length, 2, 'a new agy, which calls its first step call-1 again');
+  const writes = toolsOf(chat).filter(b => b.name === 'Write');
+  assert.equal(writes.length, 2);
+  assert.notEqual(writes[0].id, writes[1].id, 'two steps, not one drawn twice');
+  const mids = chat.buffer.filter(e => e.kind === 'assistant' && e.blocks.some(b => b.type === 'tool')).map(e => e.mid);
+  assert.equal(new Set(mids).size, mids.length, 'each step its own message');
+  const done = chat.buffer.filter(e => e.kind === 'tool_result');
+  assert.ok(done.some(e => e.toolUseId === writes[1].id), 'the second step’s result goes to the second step');
+  await chat.stop();
+});
+
+test('gemini acp: an agy whose connection broke while it ran on is ended before the next one starts', async () => {
+  const { dir, gemini, started } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini' });
+  chat.send('hello');
+  await until(chat, e => e.kind === 'result');
+  const old = chat.proc;
+  const ended = new Promise(r => old.once('close', () => r(true)));
+  chat.rpc.closed = true;   // (as when a reply to agy couldn't be written: the connection gives up, the process lives on)
+  chat.send('again');
+  await until(chat, () => results(chat).length === 2);
+  assert.equal(started.length, 2);
+  assert.notEqual(chat.proc, old);
+  assert.equal(await Promise.race([ended, new Promise(r => setTimeout(() => r(false), 8000))]), true, 'the first agy was ended');
+  assert.equal(results(chat)[1].ok, true);
+  await chat.stop();
+});
+
+test('gemini acp: nothing more is written into a chat that is stopping', async () => {
+  const { dir, gemini } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini' });
+  chat.send('be slow');
+  await until(chat, e => e.kind === 'delta' && /Working on it/.test(e.text || ''));
+  const stopped = chat.stop();
+  chat.update('session/update', { sessionId: chat.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'too late' } } });
+  await stopped;
+  assert.ok(!chat.buffer.some(e => /too late/.test(e.text || '') || (e.blocks || []).some(b => /too late/.test(b.text || ''))), 'a late chunk isn’t shown');
+});
