@@ -750,7 +750,7 @@ function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 're
   if (accountId || accountName) headerAccount(accountId, accountName);
   if (wasClosed) {
     $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>' + (mode !== 'new' && sessionId ? '<div class="c-skel" aria-hidden="true"><i class="u"></i><i></i><i class="s"></i><i class="u"></i><i></i></div>' : '');
-    show();
+    show(closed);
   } else if (pendingGhost) {
     chat.classList.add('chat-swapping');
   } else {
@@ -758,8 +758,10 @@ function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 're
   }
   return { wasClosed };
 }
-function show() {
-  const chat = $c('chat'), opening = chat.hidden || chat.classList.contains('closing');
+// (opening: the chat was closed, or closing, before this. A caller that has already stopped the close animation says so.)
+function show(opening = false) {
+  const chat = $c('chat');
+  opening = opening || chat.hidden || chat.classList.contains('closing');
   cancelCloseAnim();
   if (opening && !PANE && !SOLO) Shell.captureReturn();
   chat.hidden = false;

@@ -1020,6 +1020,25 @@ module.exports = [
         ghostFit.count >= 2 && ghostFit.mid.ghost && Math.abs(ghostFit.mid.dTop) <= 2 && Math.abs(ghostFit.mid.dLeft) <= 2 && Math.abs(ghostFit.mid.dWidth) <= 2, ghostFit);
       t.check('the switch ghost is inert, and so is the hidden chat under it until the next one shows',
         ghostFit.mid.ghostInert && ghostFit.mid.scrollInert && !ghostFit.after.scrollInert, ghostFit);
+
+      // 6. Closing a chat and opening another within the close animation: closing that one still returns focus to the page.
+      const focusBack = await b.eval(`return (async () => {
+        ${helpers}
+        const list = railOpen();
+        if (list.length < 2) return { count: list.length };
+        await ChatUI.openKey(list[0].key);
+        await wait(450);
+        ChatUI.close();
+        await wait(40);
+        await ChatUI.openKey(list[1].key);
+        await wait(450);
+        ChatUI.close();
+        await wait(450);
+        const el = document.activeElement;
+        return { count: list.length, onBody: el === document.body || !el, active: el ? (el.id || el.className || el.tagName) : null };
+      })()`);
+      t.check('a chat reopened during the close animation still returns focus to the page when it closes',
+        focusBack.count >= 2 && !focusBack.onBody, focusBack);
     },
   },
 ];
