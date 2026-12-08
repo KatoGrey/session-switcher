@@ -2122,13 +2122,19 @@ function fileBase(q) {
   if (q.cwd) { const p = projectAt(q.cwd); if (p) return p.cwd; }
   return null;
 }
-let activityTimer = null;
+let activityTimer = null, activitySaid = '';
 function scheduleActivity() {
   if (activityTimer) return;
   activityTimer = setTimeout(() => {
     activityTimer = null;
     if (!clients.size) return;
-    try { broadcast('activity', { list: activityList(), at: Date.now() }); } catch (err) { log(`Activity: ${err.message}`); }
+    try {
+      // Only when it changed: every window redraws its lists for each one (a window that connects reads it itself, /api/activity).
+      const list = activityList(), said = JSON.stringify(list);
+      if (said === activitySaid) return;
+      activitySaid = said;
+      broadcast('activity', { list, at: Date.now() });
+    } catch (err) { log(`Activity: ${err.message}`); }
   }, 350);
 }
 
