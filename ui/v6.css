@@ -626,17 +626,26 @@
   :root.v6:not([data-family]) .v6-l-who select { max-width: min(270px, 62vw); }
   :root.v6:not([data-family]) .v6-l-s { max-width: 100%; }
 }
-/* Going to another page: only the sheet changes (it lifts in, the old one fades out quickly); the sidebar and the
-   lights behind stay still instead of the whole window fading. */
+/* Going to another page: crisp directional transitions on the sheet only (lateral 170ms, forward/back 210ms);
+   the sidebar and lights behind stay still instead of fading the whole window. */
 @media (min-width:981px) {
   :root.v6:not([data-family]) #page { view-transition-name: v6-page; }
   :root.v6:not([data-family])::view-transition-old(root), :root.v6:not([data-family])::view-transition-new(root) { animation: none; }
+  :root.v6:not([data-family])::view-transition-group(root),
   :root.v6:not([data-family])::view-transition-group(v6-page) { animation-duration: 0s; }
-  :root.v6:not([data-family])::view-transition-old(v6-page) { animation: v6-vt-out .14s var(--v6-ease-out) both; }
-  :root.v6:not([data-family])::view-transition-new(v6-page) { animation: v6-vt-in .42s var(--v6-ease-out) both; }
+  :root.v6:not([data-family])::view-transition-old(v6-page) { animation: v6-vt-out .12s var(--v6-ease-out) both; }
+  :root.v6:not([data-family])::view-transition-new(v6-page) { animation: v6-vt-in .17s var(--v6-ease-out) both; }
+  :root.v6:not([data-family])[data-nav-dir="forward"]::view-transition-old(v6-page) { animation: v6-vt-fwd-out .14s var(--v6-ease-out) both; }
+  :root.v6:not([data-family])[data-nav-dir="forward"]::view-transition-new(v6-page) { animation: v6-vt-fwd-in .21s var(--v6-ease-out) both; }
+  :root.v6:not([data-family])[data-nav-dir="back"]::view-transition-old(v6-page) { animation: v6-vt-back-out .14s var(--v6-ease-out) both; }
+  :root.v6:not([data-family])[data-nav-dir="back"]::view-transition-new(v6-page) { animation: v6-vt-back-in .21s var(--v6-ease-out) both; }
 }
-@keyframes v6-vt-out { to { opacity: 0; transform: scale(.995); } }
-@keyframes v6-vt-in { from { opacity: 0; transform: translateY(14px) scale(.996); } }
+@keyframes v6-vt-out { to { opacity: 0; } }
+@keyframes v6-vt-in { from { opacity: 0; transform: translate3d(0, 5px, 0); } }
+@keyframes v6-vt-fwd-out { to { opacity: 0; transform: translate3d(-10px, 0, 0); } }
+@keyframes v6-vt-fwd-in { from { opacity: 0; transform: translate3d(14px, 0, 0); } }
+@keyframes v6-vt-back-out { to { opacity: 0; transform: translate3d(10px, 0, 0); } }
+@keyframes v6-vt-back-in { from { opacity: 0; transform: translate3d(-14px, 0, 0); } }
 /* The sidebar's highlight, sliding from page to page (ui/v6.js places it). */
 @media (min-width:981px) {
   :root.v6:not([data-family]) .nav .nav-destinations { position: relative; }

@@ -621,7 +621,8 @@ button.c-acct:hover .ca-n,button.c-acct[aria-expanded="true"] .ca-n{color:var(--
 .c-state.watching{color:var(--violet)}.c-state.watching::before{background:var(--violet)}
 .c-mode{background:var(--vellum);border:1px solid var(--seam);border-radius:6px;padding:7px 9px;font:14px var(--f-body);color:var(--parch-2);max-width:170px}
 .c-scroll{flex:1;overflow-y:auto;min-height:0;scroll-behavior:auto}
-.c-feed{position:relative;max-width:860px;margin:0 auto;padding:26px 28px 40px;display:flex;flex-direction:column;gap:18px}
+.c-feed{position:relative;max-width:860px;margin:0 auto;padding:26px 28px 40px;display:flex;flex-direction:column;gap:18px;transition:opacity .12s ease}
+.c-feed.feed-switching{opacity:.42}
 .chat.drop::after{content:"Drop files to attach them";position:absolute;inset:14px;border:1.5px dashed var(--gilt);border-radius:12px;display:grid;place-items:center;font:700 26px var(--f-display);color:var(--gilt);background:rgb(var(--c-0a090c) / .85);pointer-events:none;z-index:5}
 .c-earlier{align-self:center;background:none;border:1px solid var(--seam-2);border-radius:999px;padding:7px 16px;color:var(--ash);font:italic 14px var(--f-body)}
 .c-earlier:hover{color:var(--parch);border-color:var(--ash-2)}
@@ -1267,13 +1268,21 @@ dialog.np-dlg{width:min(600px,calc(calc(100vw / var(--look-ui, 1)) - 32px));padd
 ::view-transition-group(bar),::view-transition-group(nav){animation:none}
 ::view-transition-old(bar),::view-transition-old(nav){display:none}
 ::view-transition-new(bar),::view-transition-new(nav){animation:none}
-::view-transition-old(root){animation:vt-out .18s ease both}
-::view-transition-new(root){animation:vt-in .34s cubic-bezier(.2,.7,.2,1) both}
+::view-transition-old(root){animation:vt-out .13s ease both}
+::view-transition-new(root){animation:vt-in .2s cubic-bezier(.16,1,.3,1) both}
+:root[data-nav-dir="forward"]::view-transition-old(root){animation:vt-fwd-out .14s ease both}
+:root[data-nav-dir="forward"]::view-transition-new(root){animation:vt-fwd-in .22s cubic-bezier(.16,1,.3,1) both}
+:root[data-nav-dir="back"]::view-transition-old(root){animation:vt-back-out .14s ease both}
+:root[data-nav-dir="back"]::view-transition-new(root){animation:vt-back-in .22s cubic-bezier(.16,1,.3,1) both}
 @keyframes vt-out{to{opacity:0}}
-@keyframes vt-in{from{opacity:0;transform:translateY(10px)}}
-::view-transition-group(world-banner){animation-duration:.6s;animation-timing-function:cubic-bezier(.2,.75,.15,1);z-index:2}
+@keyframes vt-in{from{opacity:0;transform:translate3d(0,6px,0)}}
+@keyframes vt-fwd-out{to{opacity:0;transform:translate3d(-10px,0,0)}}
+@keyframes vt-fwd-in{from{opacity:0;transform:translate3d(14px,0,0)}}
+@keyframes vt-back-out{to{opacity:0;transform:translate3d(10px,0,0)}}
+@keyframes vt-back-in{from{opacity:0;transform:translate3d(-14px,0,0)}}
+::view-transition-group(world-banner){animation-duration:.28s;animation-timing-function:cubic-bezier(.16,1,.3,1);z-index:2}
 ::view-transition-old(world-banner),::view-transition-new(world-banner){height:100%;width:100%;object-fit:cover;overflow:hidden}
-::view-transition-old(world-banner){animation:vt-out .3s ease both}
+::view-transition-old(world-banner){animation:vt-out .16s ease both}
 ::view-transition-new(world-banner){animation:none}
 @media (max-width:760px){
   .atlas{grid-template-columns:1fr}

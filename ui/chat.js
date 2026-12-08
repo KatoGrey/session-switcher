@@ -229,27 +229,52 @@ function railSettle(d, keep) {
 /* ---------- open / close ---------- */
 function findSession(id) { const want = String(id || '').toLowerCase(); for (const p of S.projects) { const s = p.sessions.concat(p.done || [], p.headless || []).find(x => x.id.toLowerCase() === want); if (s) return [s, p]; } return [null, null]; }
 
-// A chat's latest page, fetched a moment early (you hovered it, or it's next with Alt+↓), so opening
-// it is instant. Kept for twenty seconds; only the plain first page (no paging, no live replay).
+// A chat's latest page, fetched a moment early (you hovered it, or pressed Alt to switch with Alt+↑/↓),
+// so opening it is instant. Kept for twenty seconds; consumed once so fresh fetches stay honest.
 const HistAhead = new Map();
-function prefetchHistory(sessionId, provider) {
+function prefetchHistory(sessionId, provider, until = null) {
   if (!sessionId) return;
-  const q = new URLSearchParams({ id: sessionId, provider: provider || 'claude' }).toString();
+  const params = new URLSearchParams({ id: sessionId, provider: provider || 'claude' });
+  if (until) params.set('until', until);
+  const q = params.toString();
   const was = HistAhead.get(q);
   if (was && Date.now() - was.at < 20000) return;
   const p = api(`/api/chat/history?${q}`); p.catch(() => {});
   HistAhead.set(q, { at: Date.now(), p });
-  if (HistAhead.size > 12) HistAhead.delete(HistAhead.keys().next().value);
+  if (HistAhead.size > 16) HistAhead.delete(HistAhead.keys().next().value);
 }
-// Pointing at a chat (a row on the hub or a project page, or a closed pinned chat in the side list)
-// fetches it ahead, after a short pause so passing over a list doesn't fetch them all.
+function prefetchActivity(x) {
+  if (!x || !x.sessionId || isViewing(x)) return;
+  const prov = ['codex', 'gemini', 'cursor'].includes(x.provider) ? x.provider : 'claude';
+  prefetchHistory(x.sessionId, prov, x.bufferFrom || x.startedAt || null);
+}
+// Pointing at a chat (hub/project row, Active Now in sidebar/rail, or hub card) fetches it ahead after a brief pause.
 let aheadTimer = 0;
 document.addEventListener('pointerover', e => {
-  const el = e.target.closest && e.target.closest('[data-chat], [data-navchat]');
+  const el = e.target.closest && e.target.closest('[data-chat], [data-navchat], [data-navopen], .ri, [data-a="open"]');
   clearTimeout(aheadTimer);
   if (!el || e.pointerType === 'touch') return;
-  const id = el.dataset.chat || el.dataset.navchat;
-  aheadTimer = setTimeout(() => { const [s] = sessionById(id); if (s && !liveOf(id)) prefetchHistory(id, ['codex', 'gemini', 'cursor'].includes(s.provider) ? s.provider : 'claude'); }, 180);
+  aheadTimer = setTimeout(() => {
+    const navOpen = el.dataset.navopen || (el.classList.contains('ri') ? el.closest('li')?.dataset.k : null) || (el.dataset.a === 'open' ? el.closest('[data-k]')?.dataset.k : null);
+    if (navOpen) { const act = findActivity(navOpen); if (act) prefetchActivity(act); return; }
+    const id = el.dataset.chat || el.dataset.navchat;
+    if (!id) return;
+    const live = liveOf(id);
+    if (live) { prefetchActivity(live); return; }
+    const [s] = sessionById(id);
+    if (s) prefetchHistory(id, ['codex', 'gemini', 'cursor'].includes(s.provider) ? s.provider : 'claude');
+  }, 140);
+});
+// Holding Alt while viewing a chat warms the previous and next open chats for instant Alt+↑ / Alt+↓ switching.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Alt' || e.repeat || $c('chat').hidden || $c('chat').classList.contains('closing')) return;
+  const list = railOpen(); if (list.length < 2) return;
+  const i = list.findIndex(isViewing);
+  if (i < 0) return;
+  for (const step of [-1, 1]) {
+    const next = list[(i + step + list.length) % list.length];
+    if (next && !isViewing(next)) prefetchActivity(next);
+  }
 });
 function historyPage(params) {
   const q = params.toString(), was = HistAhead.get(q);
@@ -423,6 +448,7 @@ function reset() {
   closePreview();
   Review.loop = null;
   closePick();
+  $c('cFeed').classList.remove('feed-switching');
   $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>';
   clearPermissions();
   ledgerReset();
@@ -432,23 +458,69 @@ function reset() {
   $c('cCompose').hidden = false; $c('cWatch').hidden = true; $c('cWatch').innerHTML = '';
   closeSlash(); Slash.dismissed = null;
 }
-// Opening a chat from a card or a row: the window grows out of what you clicked.
+// Opening a chat: GPU-composited transform + opacity reveal (no main-thread clip-path paint work).
 let launchFrom = null;
 document.addEventListener('pointerdown', e => {
-  const el = e.target instanceof Element && e.target.closest('.omen, .qchip, .row, .wb-chip, .welcome, .dial-card, .pal-i, .nav-chat');
+  const el = e.target instanceof Element && e.target.closest('.omen, .qchip, .row, .wb-chip, .welcome, .dial-card, .pal-i, .nav-chat, .ri');
   launchFrom = el ? { rect: el.getBoundingClientRect(), at: Date.now() } : null;
 }, true);
+function cancelCloseAnim() {
+  const chat = $c('chat');
+  if (C.closeAnim) { try { C.closeAnim.cancel(); } catch { /* gone */ } C.closeAnim = null; }
+  clearTimeout(C.closeTimer); C.closeTimer = 0;
+  chat.classList.remove('closing');
+  chat.style.pointerEvents = '';
+}
 function growFrom(chat) {
   const p = launchFrom; launchFrom = null;
-  if (!p || Date.now() - p.at > 1500 || !motionOk()) return;
-  const r = chat.getBoundingClientRect(), s = p.rect;
+  if (!motionOk() || document.hidden) return;
+  const r = chat.getBoundingClientRect();
   if (!r.width || !r.height) return;
-  const px = n => `${Math.max(0, Math.round(n))}px`;
-  const from = `inset(${px(s.top - r.top)} ${px(r.right - s.right)} ${px(r.bottom - s.bottom)} ${px(s.left - r.left)} round 14px)`;
-  chat.animate([{ clipPath: from, opacity: 0.4 }, { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 }], { duration: 440, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  let dx = 0, dy = 10, scale = 0.988, ox = '50%', oy = '50%';
+  if (p && Date.now() - p.at <= 1500) {
+    const s = p.rect;
+    const cx = s.left + s.width / 2, cy = s.top + s.height / 2;
+    const rx = r.left + r.width / 2, ry = r.top + r.height / 2;
+    dx = Math.max(-24, Math.min(24, Math.round((cx - rx) * 0.08)));
+    dy = Math.max(-20, Math.min(20, Math.round((cy - ry) * 0.08)));
+    scale = 0.978;
+    ox = `${Math.max(10, Math.min(90, Math.round(((cx - r.left) / r.width) * 100)))}%`;
+    oy = `${Math.max(10, Math.min(90, Math.round(((cy - r.top) / r.height) * 100)))}%`;
+  }
+  chat.style.transformOrigin = `${ox} ${oy}`;
+  const anim = chat.animate(
+    [{ opacity: 0, transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})` }, { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }],
+    { duration: 190, easing: 'cubic-bezier(.16, 1, .3, 1)' },
+  );
+  anim.finished.catch(() => {}).finally(() => { if (chat.style.transformOrigin) chat.style.transformOrigin = ''; });
+}
+function previewChatShell({ sessionId = null, cwd = null, mode = 'resume', provider = 'claude', title = null, folder = null, accountId = null, accountName = '' } = {}) {
+  const chat = $c('chat');
+  const wasClosed = chat.hidden || chat.classList.contains('closing');
+  cancelCloseAnim();
+  const [s, p] = sessionId ? findSession(sessionId) : [null, null];
+  const prov = provider || (s && s.provider) || 'claude';
+  chat.classList.toggle('codex', prov === 'codex');
+  chat.classList.toggle('cursor', prov === 'cursor');
+  chat.classList.toggle('gemini', prov === 'gemini');
+  const proj = p || (cwd ? S.projects.find(x => x.cwd.toLowerCase() === String(cwd).toLowerCase()) : null);
+  const resolvedTitle = title || (mode === 'new' ? 'New chat' : mode === 'fork' ? `${s ? s.title : 'Chat'} (copy)` : (s ? s.title : 'Chat'));
+  const resolvedFolder = folder || (proj ? proj.name : (cwd ? String(cwd).split(/[\\/]/).filter(Boolean).pop() : ''));
+  $c('cCrest').innerHTML = crestHtml(proj || (resolvedFolder ? { name: resolvedFolder, cwd } : null), 40);
+  $c('cTitle').textContent = resolvedTitle;
+  $c('cFolder').textContent = resolvedFolder;
+  if (accountId || accountName) headerAccount(accountId, accountName);
+  if (wasClosed) {
+    $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>' + (mode !== 'new' && sessionId ? '<div class="c-skel" aria-hidden="true"><i class="u"></i><i></i><i class="s"></i><i class="u"></i><i></i></div>' : '');
+    show();
+  } else {
+    $c('cFeed').classList.add('feed-switching');
+  }
+  return { wasClosed };
 }
 function show() {
-  const chat = $c('chat'), opening = chat.hidden;
+  const chat = $c('chat'), opening = chat.hidden || chat.classList.contains('closing');
+  cancelCloseAnim();
   if (opening && !PANE && !SOLO) Shell.captureReturn();
   chat.hidden = false;
   chat.classList.remove('show-rail', 'show-ledger');
@@ -566,12 +638,18 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
     const alt = await roomierAccount(a);
     if (alt) return openChatView({ sessionId, cwd, mode, force, accountId: alt.id, provider, initialText });
   }
+  const preview = previewChatShell({ sessionId, cwd, mode, provider: prov, accountId: a ? a.id : null, accountName: a ? a.name : '' });
+  const rollback = () => {
+    $c('cFeed').classList.remove('feed-switching');
+    if (seq === openSeq && preview.wasClosed) closeChatView(true);
+  };
   let info;
   try {
     // A Codex chat asked for as one of your Codex accounts (its account menu) runs as that one.
     info = await api('/api/chat/open', { account: prov === 'cursor' ? (cursorAcct(accountId) ? accountId : null) : prov === 'codex' && accountId && codexAcct(accountId) ? accountId : a.id, sessionId, cwd, mode, force, provider: prov, parent: mode === 'new' ? parent : null, ...(mode === 'new' && model ? { model } : {}), ...(mode === 'new' && effort ? { effort } : {}) });
   } catch (err) {
     if (seq !== openSeq) return undefined;
+    rollback();
     if (['codex-signin', 'codex-missing', 'gemini-signin', 'gemini-missing'].includes(err.reason)) { toast(err.message, 9000); return undefined; }
     if (err.reason === 'running') {
       if (await window.appConfirm(`${err.message}\n\nOpen it here anyway, or watch it live without touching it?`, { ok: 'Open it here anyway', cancel: 'Watch it live' })) return openChatView({ sessionId, cwd, mode, force: true, accountId: a.id, provider, initialText, parent });
@@ -593,7 +671,16 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
 
 async function openKey(key, { initialText = '' } = {}) {
   const seq = ++openSeq;
-  const info = await api('/api/chat/attach', { key });
+  const act = findActivity(key);
+  const preview = act ? previewChatShell({ sessionId: act.sessionId, cwd: act.cwd, mode: act.sessionId ? 'resume' : 'new', provider: act.provider || 'claude', title: act.title, folder: act.folder, accountId: act.accountId, accountName: act.accountName }) : { wasClosed: false };
+  let info;
+  try {
+    info = await api('/api/chat/attach', { key });
+  } catch (err) {
+    $c('cFeed').classList.remove('feed-switching');
+    if (seq === openSeq && preview.wasClosed) closeChatView(true);
+    throw err;
+  }
   if (seq !== openSeq) return;
   await begin(info, { mode: info.sessionId ? 'resume' : 'new', sessionId: info.sessionId, cwd: info.cwd });
   if (initialText && !$c('cText').value.trim()) placeText(initialText, true);
@@ -659,7 +746,8 @@ async function refreshWatch() {
     ledgerReset();
     PARTS.clear();
     BLOCKS.clear();
-    $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>';
+    $c('cFeed').classList.remove('feed-switching');
+  $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>';
     for (const it of h.items) renderItem($c('cFeed'), it, false);
     for (const d of $c('cFeed').querySelectorAll('details[data-tool-id]')) if (open.has(d.dataset.toolId)) d.open = true;
     // The rebuilt feed gets its kept changes, reviews and "queued for later" marks again.
@@ -672,19 +760,54 @@ async function refreshWatch() {
   } catch { /* try again next time */ } finally { watchBusy = false; }
 }
 
+function patchCurrentAfterChat() {
+  if (S.view === 'hub' && $('awaitList')) {
+    renderHubLists(); renderLive(); renderQueue(); renderRaces(); renderPrHub();
+  } else if (S.view === 'folder' && $('wpHero')) {
+    renderFolder();
+  } else {
+    const y = pageScrollY();
+    renderMain();
+    pageScroller().scrollTo({ top: y, behavior: 'instant' });
+  }
+}
 function closeChatView(silent) {
   window.ChatReading?.leave();
   ++openSeq; C.gen = (C.gen || 0) + 1;   // anything still opening or loading is for a chat you've left
+  const gen = C.gen;
   if (C.es) { C.es.close(); C.es = null; }
   for (const c of Object.values(C.comps)) if (c && c.es) { c.es.close(); c.es = null; }
   closePick();
   closeAside(); closeLightbox(); closeTogether(); resetRun();
   clearInterval(C.watchTimer);
-  $c('chat').hidden = true;
+  const chat = $c('chat');
+  $c('cFeed').classList.remove('feed-switching');
+  const animateOut = !silent && !chat.hidden && !chat.classList.contains('closing') && motionOk() && !document.hidden;
+  cancelCloseAnim();
   document.body.classList.remove('chat-open');
   C.key = null; C.watch = null;
+  if (animateOut) {
+    chat.classList.add('closing');
+    chat.style.pointerEvents = 'none';
+    const finish = () => {
+      if (C.gen !== gen || !chat.classList.contains('closing')) return;
+      cancelCloseAnim();
+      chat.hidden = true;
+    };
+    C.closeAnim = chat.animate(
+      [{ opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }, { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(.988)' }],
+      { duration: 150, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' },
+    );
+    C.closeAnim.finished.then(finish, finish);
+    C.closeTimer = setTimeout(finish, 200);
+  } else {
+    chat.hidden = true;
+  }
   updateTitle(); renderBar();
-  if (!silent) loadSessions().then(() => { renderSide(); renderMain(); Shell.restoreReturn(); }).catch(() => { Shell.restoreReturn(); });
+  if (!silent) {
+    Shell.restoreReturn();
+    loadSessions().then(() => { if (!ChatUI.isOpen()) { renderSide(); patchCurrentAfterChat(); } }).catch(() => {});
+  }
 }
 
 /* ---------- selecting ---------- */
@@ -1283,5 +1406,5 @@ window.ChatUI = {
   },
   // For the phone's Back button: closes the picker, then the chat. True if it did something.
   back: () => { if (closeLightbox()) return true; if (closeTogether()) return true; if (!$c('cPick').hidden) { closePick(); return true; } if ($c('chat').classList.contains('show-rail') || $c('chat').classList.contains('show-ledger')) { $c('chat').classList.remove('show-rail', 'show-ledger'); return true; } if (!$c('chat').hidden) { closeChatView(); return true; } return false; },
-  isOpen: () => !$c('chat').hidden, key: () => C.key,
+  isOpen: () => !$c('chat').hidden && !$c('chat').classList.contains('closing'), key: () => C.key,
 };

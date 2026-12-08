@@ -3,13 +3,30 @@
 
 /* ---------- motion ---------- */
 const motionOk = () => Local.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Runs a view change as a view transition when the browser can, so banners carry over between pages.
-function transition(fn) {
-  if (!document.startViewTransition || !motionOk() || document.hidden) { fn(); return null; }
+let vtSeq = 0;
+function clearBannerNames() {
+  for (const el of document.querySelectorAll('[style*="view-transition-name"]')) el.style.viewTransitionName = '';
+}
+// Runs a view change as a view transition when the browser can, carrying direction (lateral / forward / back).
+function transition(fn, dir = 'lateral') {
+  if (!document.startViewTransition || !motionOk() || document.hidden) {
+    clearBannerNames();
+    delete document.documentElement.dataset.navDir;
+    fn();
+    return null;
+  }
+  const seq = ++vtSeq;
+  const root = document.documentElement;
+  root.dataset.navDir = dir;
   const t = document.startViewTransition(fn);
   t.updateCallbackDone.catch(err => toast(err.message || String(err)));
   t.ready.catch(() => {});   // going somewhere else before this one's started: nothing's wrong
-  t.finished.catch(() => {}).finally(() => { for (const el of document.querySelectorAll('.w-art[style*="view-transition-name"]')) el.style.viewTransitionName = ''; });
+  t.finished.catch(() => {}).finally(() => {
+    if (seq === vtSeq) {
+      delete root.dataset.navDir;
+      clearBannerNames();
+    }
+  });
   return t;
 }
 function openWorld(cwd, el) {
@@ -120,7 +137,7 @@ function renderFolder() {
     ? (w.images.length ? '<button class="wp-hint" data-wtab="gallery">Choose a banner from the gallery</button>'
       : art && codexReady() ? `<button class="wp-hint" data-prompt="${esc(art.id)}">Make a cover image with Codex</button>` : '')
     : '';
-  const heroH = `<div class="wp-art" style="view-transition-name:world-banner">${worldArt(p, w, '', false)}</div><span class="wp-shade" aria-hidden="true"></span>
+  const heroH = `<div class="wp-art">${worldArt(p, w, '', false)}</div><span class="wp-shade" aria-hidden="true"></span>
     <div class="wp-in"><p class="eyebrow ${prov || ''}">${prov === 'codex' ? 'Codex chats in this project' : prov === 'gemini' ? 'Gemini chats in this project' : prov === 'cursor' ? 'Cursor chats in this project' : prov === 'claude' ? 'Claude Code chats in this project' : prov === 'openclaw' ? 'OpenClaw sessions in this project' : 'Project'}</p><h1>${esc(p.name)}</h1></div>${hint}`;
   const subH = `${briefHtml(p)}<div class="wp-where"><p class="f-path">${esc(p.cwd)}${p.exists ? '' : ' (this folder no longer exists)'}</p>
       <p class="f-meta">${esc(meta[0].toUpperCase() + meta.slice(1))}.${esc(todayLine)}${other ? ` <button class="linkish" data-view="folder" data-cwd="${esc(p.cwd)}" data-prov="${otherProv}">${other === 1 ? `1 ${otherName} ${otherWord}` : `${other} ${otherName} ${otherWord}s`} here too</button>` : ''}</p></div>
@@ -268,30 +285,63 @@ const renderMain = () => renderPage();
 // Where you've been, so Back (a swipe from the left edge, or the phone's Back) returns to the page you
 // came from rather than straight to the hub.
 const Trail = [];
+const PageScroll = new Map();
 const placeKey = x => `${x.view}|${x.folder || ''}|${x.prov || ''}`;
+function savePageScroll(key) {
+  if (!key) return;
+  PageScroll.delete(key);
+  PageScroll.set(key, pageScrollY());
+  if (PageScroll.size > 40) PageScroll.delete(PageScroll.keys().next().value);
+}
 function go(view, folder, prov) {
+  const isBack = !!go.back;
   const here = { view: S.view, folder: S.folder, prov: S.prov }, there = { view, folder: folder !== undefined ? folder : S.folder, prov: view === 'folder' ? prov || null : S.prov };
-  if (!go.back && placeKey(here) !== placeKey(there)) { Trail.push(here); if (Trail.length > 40) Trail.shift(); if (typeof noteStep === 'function') noteStep(); }
-  const from = S.view === 'folder' && !(window.ChatUI && ChatUI.isOpen()) ? S.folder : null;
+  const inChat = !!(window.ChatUI && ChatUI.isOpen());
+  if (!inChat) savePageScroll(placeKey(here));
+  if (!isBack && placeKey(here) !== placeKey(there)) { Trail.push(here); if (Trail.length > 40) Trail.shift(); if (typeof noteStep === 'function') noteStep(); }
+  const from = here.view === 'folder' && !inChat ? here.folder : null;
+  const dir = isBack ? 'back' : (here.view !== 'folder' && view === 'folder') ? 'forward' : (here.view === 'folder' && view === 'hub') ? 'back' : 'lateral';
+  const morphToFolder = here.view === 'hub' && view === 'folder' && !inChat && motionOk();
+  const morphToHub = here.view === 'folder' && view === 'hub' && !inChat && motionOk();
+  let hadOldBanner = false;
+  if (morphToFolder) {
+    let art = document.querySelector('.w-art[style*="world-banner"]');
+    if (!art && there.folder) {
+      const cardArt = document.querySelector(`#atlas > [data-k="${CSS.escape(there.folder)}"] .w-art`);
+      const r = cardArt && cardArt.getBoundingClientRect();
+      if (r && r.top < innerHeight && r.bottom > 0) { cardArt.style.viewTransitionName = 'world-banner'; art = cardArt; }
+    }
+    hadOldBanner = !!art;
+  } else if (morphToHub) {
+    const heroArt = document.querySelector('#wpHero .wp-art');
+    if (heroArt) { heroArt.style.viewTransitionName = 'world-banner'; hadOldBanner = true; }
+  } else {
+    clearBannerNames();
+  }
   if (view === 'folder' && folder !== undefined && folder !== S.folder) S.worldTab = 'chats';
   // The state changes now; the page redraws inside the transition.
   S.view = view; if (folder !== undefined) S.folder = folder;
   if (view === 'folder') S.prov = ['claude', 'codex', 'gemini', 'cursor', 'openclaw'].includes(prov) ? prov : null;
+  const restoreY = isBack ? (PageScroll.get(placeKey(there)) || 0) : 0;
   const run = () => {
     setNavOpen(false);
-    if (window.ChatUI && ChatUI.isOpen()) ChatUI.close(true);
-    renderNav(); renderPage(); renderBar(); pageScroller().scrollTo({ top: 0 });
+    if (window.ChatUI && (ChatUI.isOpen() || !$('chat').hidden)) ChatUI.close(true);
+    renderNav(); renderPage(); renderBar();
+    pageScroller().scrollTo({ top: restoreY, behavior: 'instant' });
     $('page').focus({ preventScroll: true });
     // Said to a screen reader, as a new page would be.
     announce(view === 'hub' ? voice('The hub') : view === 'recent' ? voice('Recent chats') : view === 'headless' ? 'Headless runs' : view === 'routines' ? voice('Routines') : view === 'work' ? voice('Your work') : view === 'skills' ? 'Skills' : view === 'folder' ? (S.projects.find(p => p.cwd === S.folder) || {}).name || '' : '');
-    // Coming back from a project: its banner settles back into its card.
-    if (view === 'hub' && from && motionOk()) {
+    // Scope world-banner morph strictly to hub <-> folder transitions.
+    if (morphToFolder && hadOldBanner) {
+      const heroArt = document.querySelector('#wpHero .wp-art');
+      if (heroArt) heroArt.style.viewTransitionName = 'world-banner';
+    } else if (morphToHub && from && hadOldBanner) {
       const art = document.querySelector(`#atlas > [data-k="${CSS.escape(from)}"] .w-art`);
       const r = art && art.getBoundingClientRect();
       if (r && r.top < innerHeight && r.bottom > 0) art.style.viewTransitionName = 'world-banner';
     }
   };
-  const t = transition(run);
+  const t = transition(run, dir);
   return t ? t.updateCallbackDone.catch(() => {}) : Promise.resolve();
 }
 // Back to the page before this one (skipping any that are gone). False if there's nowhere to go back to.

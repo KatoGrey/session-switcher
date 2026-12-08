@@ -167,4 +167,194 @@ module.exports = [
       await b.eval(`ChatUI.close(true); V6.set(false); return 1`);
     },
   },
+  {
+    name: 'nav motion phase 2',
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 900 });
+      await sleep(700);
+      await b.eval(`Look.set({ theme: 'studio-dark', mode: 'dark' }); V6.set(true); go('hub'); return 1`);
+      await sleep(800);
+
+      // 1. Directional nav-dir (lateral / forward / back) + scoped world-banner cleanup.
+      const dirs = await b.eval(`return (async () => {
+        const seen = [];
+        const orig = document.startViewTransition.bind(document);
+        let lastVt = null;
+        document.startViewTransition = fn => {
+          const d = document.documentElement.dataset.navDir || null;
+          const oldBanner = !!document.querySelector('[style*="world-banner"]');
+          const vt = orig(() => {
+            fn();
+            const newBanner = !!document.querySelector('[style*="world-banner"]');
+            seen.push({ dir: d, oldBanner, newBanner, view: S.view });
+          });
+          lastVt = vt;
+          return vt;
+        };
+        try {
+          await go('work');
+          if (lastVt) await Promise.race([lastVt.finished.catch(() => {}), new Promise(r => setTimeout(r, 1000))]);
+          await go('hub');
+          if (lastVt) await Promise.race([lastVt.finished.catch(() => {}), new Promise(r => setTimeout(r, 1000))]);
+          const p = S.projects[0];
+          await go('folder', p.cwd);
+          if (lastVt) await Promise.race([lastVt.finished.catch(() => {}), new Promise(r => setTimeout(r, 1000))]);
+          const restBanner = !!document.querySelector('#wpHero .wp-art[style*="world-banner"]');
+          await go('work');
+          if (lastVt) await Promise.race([lastVt.finished.catch(() => {}), new Promise(r => setTimeout(r, 1000))]);
+          await go('folder', p.cwd);
+          if (lastVt) await Promise.race([lastVt.finished.catch(() => {}), new Promise(r => setTimeout(r, 1000))]);
+          goBackPage();
+          if (lastVt) await Promise.race([lastVt.finished.catch(() => {}), new Promise(r => setTimeout(r, 1000))]);
+          await new Promise(r => setTimeout(r, 30));
+          return {
+            seen,
+            restBanner,
+            afterDir: document.documentElement.dataset.navDir || null,
+            afterBanner: !!document.querySelector('[style*="world-banner"]'),
+          };
+        } finally {
+          document.startViewTransition = orig;
+        }
+      })()`);
+      const toWork = dirs.seen[0], toFolder = dirs.seen[2], folderToWork = dirs.seen[3], backFromFolder = dirs.seen[5];
+      t.check('navigation sets lateral / forward / back data-nav-dir and clears it after finish',
+        toWork?.dir === 'lateral' && toFolder?.dir === 'forward' && backFromFolder?.dir === 'back' && dirs.afterDir === null, dirs);
+      t.check('world-banner is scoped to hub<->folder and never leaks onto folder->work or at rest',
+        !dirs.restBanner && !folderToWork?.oldBanner && !folderToWork?.newBanner && !dirs.afterBanner, dirs);
+
+      // 2. Back navigation restores saved scroll position; forward opens at top.
+      await b.eval(`await go('hub'); return 1`);
+      await sleep(500);
+      const backScroll = await b.eval(`return (async () => {
+        const sc = pageScroller();
+        sc.scrollTop = 420;
+        const y0 = sc.scrollTop;
+        await go('folder', S.projects[0].cwd);
+        await new Promise(r => setTimeout(r, 320));
+        const yFolder = pageScrollY();
+        goBackPage();
+        await new Promise(r => setTimeout(r, 350));
+        const yBack = pageScrollY();
+        return { y0, yFolder, yBack };
+      })()`);
+      t.check('forward navigation opens at top and Back restores previous scroll position',
+        backScroll.y0 >= 300 && backScroll.yFolder === 0 && Math.abs(backScroll.yBack - backScroll.y0) <= 6, backScroll);
+
+      // 3. Optimistic instant chat open (before /api/chat/open resolves) + GPU transform open (no clip-path).
+      const optOpen = await b.eval(`return (async () => {
+        const origApi = api;
+        let release;
+        const gate = new Promise(r => { release = r; });
+        const animProps = [];
+        const origAnim = Element.prototype.animate;
+        Element.prototype.animate = function(kf, opts) {
+          if (this.id === 'chat') animProps.push(JSON.stringify(kf));
+          return origAnim.call(this, kf, opts);
+        };
+        api = async (url, body) => {
+          if (url === '/api/chat/open') await gate;
+          return origApi(url, body);
+        };
+        try {
+          const p = ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+          await new Promise(r => setTimeout(r, 50));
+          const chat = document.getElementById('chat');
+          const early = {
+            shown: !chat.hidden,
+            title: document.getElementById('cTitle')?.textContent || '',
+            usedClipPath: animProps.some(s => /clipPath/i.test(s)),
+            usedTransform: animProps.some(s => /transform/i.test(s)),
+          };
+          release();
+          await p;
+          return early;
+        } finally {
+          api = origApi;
+          Element.prototype.animate = origAnim;
+        }
+      })()`);
+      t.check('chat opens optimistically with title before /api/chat/open finishes and uses GPU transform instead of clip-path',
+        optOpen.shown && optOpen.title.length > 0 && !optOpen.usedClipPath && optOpen.usedTransform, optOpen);
+
+      // 4. Close animation + immediate interactivity + in-place hub patch (no #v6Launch teardown)
+      //    + synchronous hide when motion is off.
+      await b.eval(`ChatUI.close(true); return 1`);
+      await sleep(300);
+      await b.eval(`await go('hub'); return 1`);
+      await sleep(500);
+      const closeCheck = await b.eval(`return (async () => {
+        const sc = pageScroller();
+        sc.scrollTop = 280;
+        const y0 = sc.scrollTop;
+        const launchBefore = document.getElementById('v6Launch');
+        await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+        await new Promise(r => setTimeout(r, 400));
+        ChatUI.close();
+        const rightAfter = {
+          isOpen: ChatUI.isOpen(),
+          pageInert: document.getElementById('page').inert,
+          closing: document.getElementById('chat').classList.contains('closing'),
+        };
+        await new Promise(r => setTimeout(r, 500));
+        const settled = {
+          hidden: document.getElementById('chat').hidden,
+          sameLaunch: !!launchBefore && document.getElementById('v6Launch') === launchBefore,
+          yAfter: pageScrollY(),
+        };
+        // Reduced motion: close hides synchronously
+        Local.motion = false; applyMotion();
+        await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+        await new Promise(r => setTimeout(r, 300));
+        ChatUI.close();
+        const syncHidden = document.getElementById('chat').hidden;
+        Local.motion = true; applyMotion();
+        return { y0, rightAfter, settled, syncHidden };
+      })()`);
+      t.check('closing chat plays exit transition, releases page immediately, patches hub in place, and hides synchronously with motion off',
+        !closeCheck.rightAfter.isOpen && !closeCheck.rightAfter.pageInert && closeCheck.rightAfter.closing
+        && closeCheck.settled.hidden && closeCheck.settled.sameLaunch
+        && Math.abs(closeCheck.settled.yAfter - closeCheck.y0) <= 6 && closeCheck.syncHidden, closeCheck);
+
+      // 5. Failed optimistic open rolls back cleanly (does not leave blank chat stuck open).
+      const failRollback = await b.eval(`return (async () => {
+        const origApi = api;
+        api = async (url, body) => {
+          if (url === '/api/chat/open') { const e = new Error('Signed out'); e.reason = 'codex-signin'; throw e; }
+          return origApi(url, body);
+        };
+        try {
+          await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+          await new Promise(r => setTimeout(r, 60));
+          return { hidden: document.getElementById('chat').hidden, isOpen: ChatUI.isOpen() };
+        } finally {
+          api = origApi;
+        }
+      })()`);
+      t.check('failed optimistic chat open rolls back cleanly to hidden',
+        failRollback.hidden && !failRollback.isOpen, failRollback);
+
+      // 6. Active Now hover & Alt-key prefetch warm HistAhead.
+      const prefetchCheck = await b.eval(`return (async () => {
+        HistAhead.clear();
+        S.navFold.delete('open'); renderNav();
+        const row = document.querySelector('#nav .nav-chat[data-navopen]');
+        if (row) row.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+        await new Promise(r => setTimeout(r, 260));
+        const afterHover = HistAhead.size;
+        HistAhead.clear();
+        await ChatUI.open({ sessionId: ${JSON.stringify(demo.ID['s-bard'])} });
+        await new Promise(r => setTimeout(r, 400));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt', altKey: true, bubbles: true }));
+        await new Promise(r => setTimeout(r, 80));
+        const afterAlt = HistAhead.size;
+        ChatUI.close(true);
+        return { hasRow: !!row, afterHover, afterAlt };
+      })()`);
+      t.check('hovering Active Now row and pressing Alt in a chat warm HistAhead prefetch',
+        prefetchCheck.hasRow && prefetchCheck.afterHover >= 1 && prefetchCheck.afterAlt >= 1, prefetchCheck);
+
+      await b.eval(`V6.set(false); return 1`);
+    },
+  },
 ];
