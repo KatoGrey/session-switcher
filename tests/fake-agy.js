@@ -109,12 +109,16 @@ function streamJson() {
   });
 }
 
-// `agy acp`: the live session, Agent Client Protocol (JSON-RPC 2.0, one message a line), the way agy 1.5.26
-// answers it. A prompt containing "run" asks permission for a command (v24.0.0 if allowed), "browse" asks for
-// the app’s own browser tool, "write" writes note.txt, "quota" fails out of quota, "crash" ends the process, and
-// "slow" never ends until session/cancel. FAKE_AGY_ACP_LOG, when set, is a file each request it gets is added to (one JSON a line).
+// `agy acp`: the live session, Agent Client Protocol (JSON-RPC 2.0, one message a line), the way agy 1.5.27
+// answers it (its steps and permission requests recorded from the real one, 2026-12-09). A prompt containing "run"
+// asks permission for a command (v24.0.0 if allowed), "twice" asks for two commands at once, "browse" asks for the
+// app’s own browser tool, "write" writes note.txt, "quota" fails out of quota, "crash" ends the process, and "slow"
+// never ends until session/cancel. FAKE_AGY_ACP_LOG, when set, is a file each request it gets, and each answer to its
+// own permission requests (method "answer"), is added to (one JSON a line). FAKE_AGY_ACP_STANDARD leaves out what agy
+// adds to ACP's steps (their name and args), as a strictly standard agent would; FAKE_AGY_NO_IMAGE says it takes no pictures.
 function acp() {
   const inWorld = !!process.env.FAKE_AGY_WORLD;
+  const standard = !!process.env.FAKE_AGY_ACP_STANDARD;
   const send = o => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...o })}\n`);
   const note = (method, params) => { if (process.env.FAKE_AGY_ACP_LOG) fs.appendFileSync(process.env.FAKE_AGY_ACP_LOG, `${JSON.stringify({ method, params, args })}\n`); };
   const keep = (conv, o) => {
@@ -128,10 +132,13 @@ function acp() {
   const asked = new Map();      // our request id -> resolve
   let nextAsk = 0, slow = null, calls = 0;
   const update = (sessionId, u) => send({ method: 'session/update', params: { sessionId, update: u } });
-  const ask = (sessionId, toolCall) => new Promise(resolve => {
+  // What it sends of a step: ACP's own fields, and (unless strictly standard) agy's name and args for it.
+  const step = (c, extra = {}) => ({ toolCallId: c.toolCallId, ...(standard ? {} : { name: c.name, args: c.args }), ...extra, kind: c.kind, title: c.title, rawInput: c.args });
+  const review = { antigravity: { autoReview: { decision: 'escalated', mode: 'accept-edits', trigger: { type: 'default_fallback' } } } };
+  const ask = (sessionId, c) => new Promise(resolve => {
     const id = `perm-${++nextAsk}`;
     asked.set(id, resolve);
-    send({ id, method: 'session/request_permission', params: { sessionId, toolCall, options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }] } });
+    send({ id, method: 'session/request_permission', params: { sessionId, toolCall: { sessionUpdate: 'tool_call', ...step(c, { status: 'pending' }) }, options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }], _meta: review } });
   });
   async function prompt(id, { sessionId, prompt: blocks }) {
     const text = (blocks || []).filter(b => b.type === 'text').map(b => b.text).join('');
@@ -142,26 +149,39 @@ function acp() {
     if (/slow/.test(text)) { update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Working on it' } }); slow = () => send({ id, result: { stopReason: 'cancelled' } }); return undefined; }
     update(sessionId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Thinking it over' } });
     if (/write/.test(text)) {
-      const toolCallId = `call-${++calls}`, a = { TargetFile: path.join(process.cwd(), 'note.txt'), CodeContent: 'written by argon\n' };
-      update(sessionId, { sessionUpdate: 'tool_call', toolCallId, name: 'write_to_file', args: a, rawInput: a, status: 'in_progress', kind: 'edit', title: 'note.txt' });
-      fs.writeFileSync(a.TargetFile, a.CodeContent);
-      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: 'Created file note.txt.', content: [{ type: 'content', content: { type: 'text', text: 'Created file note.txt.' } }] });
+      const c = { toolCallId: `call-${++calls}`, name: 'write_to_file', args: { TargetFile: path.join(process.cwd(), 'note.txt'), CodeContent: 'written by argon\n' }, kind: 'edit', title: 'note.txt' };
+      update(sessionId, { sessionUpdate: 'tool_call', ...step(c, { status: 'in_progress' }) });
+      fs.writeFileSync(c.args.TargetFile, c.args.CodeContent);
+      update(sessionId, { sessionUpdate: 'tool_call_update', ...step(c, { status: 'completed' }), rawOutput: 'Created file note.txt.', content: [{ type: 'content', content: { type: 'text', text: 'Created file note.txt.' } }] });
     }
+    // A step that needs your OK, as real agy goes about it: the step, its "pending" update, the request; then (allowed
+    // or not) "in_progress" and how it ended. Denied, it says so; answered "cancelled", it fails with no output and the
+    // reply still goes on (both seen from agy 1.5.27).
     const asking = async (name, a, kind, title, output) => {
-      const toolCallId = `call-${++calls}`, call = { toolCallId, name, args: a, rawInput: a, status: 'in_progress', kind, title };
-      update(sessionId, { sessionUpdate: 'tool_call', ...call });
-      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'pending' });
-      const answer = await ask(sessionId, call);
-      const ok = answer && answer.outcome && answer.outcome.outcome === 'selected' && answer.outcome.optionId === 'allow';
-      if (ok) update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: { output, exit_code: 0 }, content: [{ type: 'content', content: { type: 'text', text: output } }] });
-      else update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'failed', rawOutput: 'The user denied permission to run this step.', content: [{ type: 'content', content: { type: 'text', text: 'The user denied permission to run this step.' } }] });
+      const c = { toolCallId: `call-${++calls}`, name, args: a, kind, title };
+      const done = (status, rawOutput, said) => update(sessionId, { sessionUpdate: 'tool_call_update', ...step(c, { status }), rawOutput, content: [{ type: 'content', content: { type: 'text', text: said } }] });
+      update(sessionId, { sessionUpdate: 'tool_call', ...step(c, { status: 'in_progress' }) });
+      update(sessionId, { sessionUpdate: 'tool_call_update', ...step(c, { status: 'pending' }), _meta: review });
+      const answer = await ask(sessionId, c);
+      const o = (answer && answer.outcome) || {};
+      const ok = o.outcome === 'selected' && o.optionId === 'allow';
+      if (ok) { update(sessionId, { sessionUpdate: 'tool_call_update', ...step(c, { status: 'in_progress' }) }); done('completed', { output, exit_code: 0 }, output); }
+      else if (o.outcome === 'cancelled') done('failed', { output: '' }, '');
+      else {
+        update(sessionId, { sessionUpdate: 'tool_call_update', ...step(c, { status: 'in_progress' }) });
+        const why = name === 'call_mcp_tool' ? `permission check failed for mcp "${a.ServerName}/${a.ToolName}": user denied permission for mcp(${a.ServerName}/${a.ToolName})` : `permission check failed for unsandboxed "${a.CommandLine}": user denied permission to run command:\n${a.CommandLine}`;
+        const said = `${why}\nDo not attempt to circumvent this denial by rephrasing the command, using alternative tools/scripts (e.g. python, sh, curl), or accessing the same target resource. Proceed without performing this action.`;
+        done('failed', said, said);
+      }
       return ok;
     };
-    if (/run/.test(text)) await asking('run_command', { CommandLine: 'node --version' }, 'execute', 'node --version', 'v24.0.0\r\n');
-    if (/browse/.test(text)) await asking('call_mcp_tool', { ServerName: 'app-browser', ToolName: 'tabs', Arguments: {} }, 'other', 'app-browser: tabs', '[]');
+    const command = c => ({ CommandLine: c, WaitMsBeforeAsync: 5000, toolSummary: `Run ${c}` });
+    if (/twice/.test(text)) await Promise.all([asking('run_command', command('node --version'), 'execute', 'node --version', 'v24.0.0\r\n'), asking('run_command', command('npm --version'), 'execute', 'npm --version', '11.0.0\r\n')]);
+    else if (/run/.test(text)) await asking('run_command', command('node --version'), 'execute', 'node --version', 'v24.0.0\r\n');
+    if (/browse/.test(text)) await asking('call_mcp_tool', { ServerName: 'app-browser', ToolName: 'tabs', Arguments: {} }, 'execute', 'MCP Tool tabs', '[]');
     // Latitude's one tool: a read (its arguments as JSON in a string, as agy sometimes sends them) and a post.
-    if (/latread/.test(text)) await asking('call_mcp_tool', { ServerName: 'latitude', ToolName: 'run', Arguments: JSON.stringify({ category: 'postgres', tool: 'query', params: { sql: 'select 1' } }) }, 'other', 'latitude: run', 'one row');
-    if (/latpost/.test(text)) await asking('call_mcp_tool', { ServerName: 'latitude', ToolName: 'run', Arguments: { category: 'discord', tool: 'send-message', params: { text: 'hi' } } }, 'other', 'latitude: run', 'sent');
+    if (/latread/.test(text)) await asking('call_mcp_tool', { ServerName: 'latitude', ToolName: 'run', Arguments: JSON.stringify({ category: 'postgres', tool: 'query', params: { sql: 'select 1' } }) }, 'execute', 'MCP Tool run', 'one row');
+    if (/latpost/.test(text)) await asking('call_mcp_tool', { ServerName: 'latitude', ToolName: 'run', Arguments: { category: 'discord', tool: 'send-message', params: { text: 'hi' } } }, 'execute', 'MCP Tool run', 'sent');
     update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `Echo: ${text}` } });
     update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: pics ? ` [${pics} picture${pics === 1 ? '' : 's'}]\n` : '\n' } });
     keep(sessionId, { type: 'PLANNER_RESPONSE', content: `Echo: ${text}` });
@@ -172,11 +192,11 @@ function acp() {
   }
   readline.createInterface({ input: process.stdin }).on('line', line => {
     let msg; try { msg = JSON.parse(line); } catch { return; }
-    if (!msg.method) { const r = asked.get(msg.id); if (r) { asked.delete(msg.id); r(msg.result); } return; }
+    if (!msg.method) { const r = asked.get(msg.id); if (r) { asked.delete(msg.id); note('answer', { id: msg.id, result: msg.result }); r(msg.result); } return; }
     note(msg.method, msg.params);
     const { id, method, params = {} } = msg;
     switch (method) {
-      case 'initialize': return send({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: true, audio: false, embeddedContext: true }, mcpCapabilities: { http: true } }, authMethods: [{ id: 'oauth-personal', name: 'Log in with Google' }] } });
+      case 'initialize': return send({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { ...(process.env.FAKE_AGY_NO_IMAGE ? {} : { image: true }), audio: true, embeddedContext: true }, mcpCapabilities: { http: true } }, agentInfo: { name: 'Antigravity ACP Server', version: '1.5.27' }, authMethods: [{ id: 'oauth-personal', name: 'Log in with Google' }] } });
       case 'session/new': {
         const sid = inWorld ? require('crypto').randomUUID() : 'conv-1234-5678';
         sessions.set(sid, { mode: 'default', model: MODELS.currentModelId });

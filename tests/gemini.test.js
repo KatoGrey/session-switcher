@@ -372,3 +372,38 @@ test('gemini: flush waits for finalizer snapshot, and interrupt recovers queued 
   assert.equal(written.length, 1);
   assert.match(written[0], /Second message/);
 });
+
+test('gemini: Full access turned off mid-reply says it applies from the next message, since agy runs on with it', async () => {
+  const { dir, gemini, started } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', mode: 'full' });
+  assert.deepEqual(await chat.setMode('accept-edits'), { later: false }, 'nothing running: at once');
+  await chat.setMode('full');
+  chat.send('be slow');
+  await until(chat, e => e.kind === 'delta' && /Working on it/.test(e.text || ''));
+  assert.ok(started[0].includes('--dangerously-skip-permissions'));
+  const r = await chat.setMode('accept-edits');
+  assert.deepEqual(r, { later: true }, 'this reply keeps Full access');
+  assert.ok(chat.buffer.some(e => e.kind === 'notice' && /started with Full access and keeps it until it ends/.test(e.text)), 'and the chat says so');
+  assert.equal(chat.permissionMode, 'accept-edits');
+  await chat.interrupt();
+  await until(chat, e => e.kind === 'result');
+  chat.send('hello');
+  await until(chat, () => results(chat).length === 2);
+  assert.ok(!started[started.length - 1].includes('--dangerously-skip-permissions'), 'the next message runs without it');
+  await chat.stop();
+});
+
+test('gemini: a message sent while the chat is stopping is refused, and one still waiting comes back', async () => {
+  const { dir, gemini, started } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini' });
+  chat.send('be slow');
+  await until(chat, e => e.kind === 'delta' && /Working on it/.test(e.text || ''));
+  chat.send('queued one');
+  const stopped = chat.stop();
+  assert.throws(() => chat.send('too late'), e => e.status === 409 && /stopping/.test(e.message));
+  await stopped;
+  const back = chat.buffer.filter(e => e.kind === 'unsent');
+  assert.deepEqual(back.map(e => e.text), ['queued one'], 'the waiting message comes back to you');
+  assert.equal(started.length, 1, 'no new agy for it');
+  assert.ok(!chat.buffer.some(e => e.kind === 'user' && e.text === 'too late'));
+});

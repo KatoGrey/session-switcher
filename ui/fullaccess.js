@@ -23,6 +23,15 @@ const FullAccess = (() => {
     if (b._h !== h) { b.innerHTML = h; b._h = h; }
   }
 
+  // Off: how many chats went back, and how many go back only when the reply they're in the middle of ends (it started
+  // with full access and keeps it; each of those says so in its chat). "3 chats went back to how they were; 1 goes
+  // back when its current reply ends."
+  function backSaid(now = 0, later = 0) {
+    const a = now ? `${plural(now, 'chat')} went back to how ${now === 1 ? 'it was' : 'they were'}` : '';
+    const b = later ? `${now ? later : plural(later, 'chat')} ${later === 1 ? 'goes back when its current reply ends' : 'go back when their current replies end'}` : '';
+    return a || b ? `${[a, b].filter(Boolean).join('; ')}.` : '';
+  }
+
   // Turns it on or off; says what changed. false: you changed your mind at the explanation.
   async function set(want) {
     if (want && !store('full-access-told')) {
@@ -36,7 +45,7 @@ const FullAccess = (() => {
     if (typeof renderPage === 'function' && $('setup') && $('setup').open && typeof loadHealth === 'function') loadHealth(true).catch(() => {});
     const bits = want
       ? ['Full access is on: every agent works without asking.', r.switched ? `${plural(r.switched, 'open chat')} switched to it.` : '', r.allowed ? `${plural(r.allowed, 'waiting request')} allowed.` : '']
-      : ['Full access is off.', r.back ? `${plural(r.back, 'chat')} went back to how ${r.back === 1 ? 'it was' : 'they were'}.` : r.failed ? '' : 'New chats ask as each assistant’s default says.'];
+      : ['Full access is off.', backSaid(r.back, r.backLater) || (r.failed ? '' : 'New chats ask as each assistant’s default says.')];
     // A chat that couldn't change is named, so nobody thinks it asks first when it doesn't (pick a mode in it to try again).
     if (r.failed) {
       const names = (r.failedTitles || []).slice(0, 3).map(t => `“${t}”`).join(', ');

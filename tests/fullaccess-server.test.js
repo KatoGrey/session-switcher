@@ -82,3 +82,43 @@ test('full access: open chats switch and come back; new ones start in it; Plan a
   assert.equal(await mode(await open({ provider: 'gemini', cwd: w.courier })), 'full');
   assert.equal((await call('/api/prefs', { geminiMode: 'nonsense' })).status, 400);
 });
+
+test('full access off: a chat mid-reply that keeps it until the reply ends is counted apart, and told so', { skip: process.platform !== 'win32', timeout: 240000 }, async t => {
+  const { build } = require('./fake-world');
+  const w = await build();
+  t.after(() => w.done());
+  const token = (await (await fetch(w.base)).text()).match(/TOKEN = '([a-f0-9]+)'/)[1];
+  const call = async (p, body) => { const r = await fetch(w.base + p.replace(/^\//, ''), { method: body ? 'POST' : 'GET', headers: { 'x-switcher-token': token, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, json: await r.json().catch(() => null) }; };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const open = async extra => {
+    let o = null;
+    for (let i = 0; i < 40; i++) { o = await call('/api/chat/open', { mode: 'new', cwd: w.tavern, ...extra }); if ((o.json && o.json.key) || !/signin|install/.test((o.json && o.json.reason) || '')) break; await sleep(500); }
+    assert.ok(o.json && o.json.key, `opened: ${JSON.stringify(o.json)}`);
+    return o.json.key;
+  };
+  const attach = async key => (await call('/api/chat/attach', { key })).json;
+  // Headless runs: agy is started with --dangerously-skip-permissions for the whole reply.
+  assert.equal((await call('/api/gemini/settings', { transport: 'stream' })).status, 200);
+  const busy = await open({ provider: 'gemini' });
+  const idle = await open({ provider: 'gemini' });
+  const on = await call('/api/full-access', { on: true });
+  assert.equal(on.json.switched, 2);
+  const sent = await call('/api/chat/send', { key: busy, text: 'be slow' });
+  assert.equal(sent.status, 200, JSON.stringify(sent.json));
+  const off = await call('/api/full-access', { on: false });
+  assert.equal(off.json.back, 1, JSON.stringify(off.json));
+  assert.equal(off.json.backLater, 1, 'the one mid-reply goes back when its reply ends');
+  assert.equal(off.json.failed, 0);
+  assert.equal((await attach(idle)).permissionMode, 'accept-edits');
+  const b = await attach(busy);
+  assert.equal(b.permissionMode, 'accept-edits', 'its mode is back for the next message');
+  // What the chat shows (its replay, read to its end).
+  const ctl = new AbortController();
+  const r = await fetch(`${w.base}api/chat/events?key=${encodeURIComponent(busy)}&token=${token}`, { signal: ctl.signal });
+  let text = '';
+  for await (const chunk of r.body) { text += Buffer.from(chunk).toString('utf8'); if (text.includes('event: replayed')) break; }
+  ctl.abort();
+  const shown = text.split('\n').filter(l => l.startsWith('data: ')).map(l => { try { return JSON.parse(l.slice(6)); } catch { return {}; } });
+  assert.ok(shown.some(e => e.kind === 'notice' && /keeps it until it ends/.test(e.text || '')), 'the chat says its reply keeps Full access until it ends');
+  await call('/api/chat/interrupt', { key: busy });
+});

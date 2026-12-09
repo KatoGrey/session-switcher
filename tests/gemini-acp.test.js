@@ -13,7 +13,7 @@ const { createGemini, GeminiChat } = require('../lib/gemini');
 const { GeminiAcpChat } = require('../lib/gemini-acp');
 
 const FAKE = path.join(__dirname, 'fake-agy.js');
-function setup({ transport, autoAllow = null } = {}) {
+function setup({ transport, autoAllow = null, env = {} } = {}) {
   // Its real name: on a Mac the temp folder is /var/… to us but /private/var/… to the CLI it starts.
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ss-gemini-acp-')));
   const sessions = [], turns = [];
@@ -22,7 +22,7 @@ function setup({ transport, autoAllow = null } = {}) {
   const started = [], logFile = path.join(dir, 'acp-log.jsonl');
   const open = gemini.open;
   gemini.open = o => { const c = open(o); test.after(() => c.stop()); return c; };
-  gemini.spawnAgy = (args, cwd) => { started.push(args); return spawn(process.execPath, [FAKE, ...args], { cwd, env: { ...process.env, FAKE_AGY_ACP_LOG: logFile } }); };
+  gemini.spawnAgy = (args, cwd) => { started.push(args); return spawn(process.execPath, [FAKE, ...args], { cwd, env: { ...process.env, FAKE_AGY_ACP_LOG: logFile, ...env } }); };
   // What agy was asked, in order.
   const asked = () => { try { return fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
   test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -399,4 +399,195 @@ test('gemini acp: nothing more is written into a chat that is stopping', async (
   chat.update('session/update', { sessionId: chat.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'too late' } } });
   await stopped;
   assert.ok(!chat.buffer.some(e => /too late/.test(e.text || '') || (e.blocks || []).some(b => /too late/.test(b.text || ''))), 'a late chunk isn’t shown');
+});
+
+test('gemini acp: with a strictly standard ACP agent (no name or args on its steps), steps still read right and Latitude reads still go ahead', async () => {
+  const { dir, gemini } = setup({ env: { FAKE_AGY_ACP_STANDARD: '1' } });
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', mode: 'accept-edits' });
+  chat.send('latread and browse');
+  await until(chat, e => e.kind === 'result');
+  assert.ok(!chat.buffer.some(e => e.kind === 'permission'), 'the read and the app’s browser never ask: their names come from what they carry');
+  chat.send('latpost');
+  const card = await until(chat, e => e.kind === 'permission');
+  assert.equal(card.toolName, 'mcp__latitude__run');
+  assert.equal(card.title, 'latitude: discord · send-message');
+  chat.answer(card.requestId, { decision: 'deny' });
+  await until(chat, () => results(chat).length === 2);
+  chat.send('run it');
+  const run = await until(chat, e => e.kind === 'permission' && e.requestId !== card.requestId);
+  assert.equal(run.toolName, 'Bash', 'a command is still a command');
+  assert.equal(run.view.summary, 'node --version');
+  assert.ok(toolsOf(chat).some(b => b.name === 'Bash' && b.id === run.toolUseId), 'and its step shows as one');
+  chat.answer(run.requestId, { decision: 'allow' });
+  await until(chat, () => results(chat).length === 3);
+  await chat.stop();
+});
+
+test('gemini acp: a new message while two cards wait answers both No (reject_once, not cancelled), and the reply goes on to its end', async () => {
+  const { dir, gemini, asked } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', mode: 'accept-edits' });
+  chat.send('twice');
+  await until(chat, () => chat.pending.size === 2);
+  chat.send('never mind');
+  await until(chat, () => results(chat).length === 2);
+  const answers = asked().filter(a => a.method === 'answer').map(a => a.params.result.outcome);
+  assert.deepEqual(answers, [{ outcome: 'selected', optionId: 'deny' }, { outcome: 'selected', optionId: 'deny' }], 'Deny, which agy tells the model; cancelled means the reply was stopped');
+  assert.equal(results(chat)[0].ok, true, 'the reply ended by itself, not as stopped');
+  assert.ok(!results(chat)[0].interrupted);
+  assert.deepEqual(texts(chat), ['Echo: twice', 'Echo: never mind']);
+  await chat.stop();
+});
+
+test('gemini acp: Deny with a word while another card waits answers that one No too, not cancelled', async () => {
+  const { dir, gemini, asked } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', mode: 'accept-edits' });
+  chat.send('twice');
+  await until(chat, () => chat.pending.size === 2);
+  chat.answer([...chat.pending.keys()][0], { decision: 'deny', message: 'use yarn' });
+  await until(chat, () => results(chat).length === 2);
+  assert.deepEqual(asked().filter(a => a.method === 'answer').map(a => a.params.result.outcome.outcome), ['selected', 'selected']);
+  assert.ok(!results(chat)[0].interrupted, 'not taken as a stop');
+  assert.deepEqual(texts(chat), ['Echo: twice', 'Echo: use yarn']);
+  await chat.stop();
+});
+
+test('gemini acp: a message sent while the chat is stopping is refused, and one still waiting comes back', async () => {
+  const { dir, gemini } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini' });
+  chat.send('be slow');
+  await until(chat, e => e.kind === 'delta' && /Working on it/.test(e.text || ''));
+  chat.send('queued one');
+  const stopped = chat.stop();
+  assert.throws(() => chat.send('too late'), e => e.status === 409 && /stopping/.test(e.message));
+  await stopped;
+  assert.deepEqual(chat.buffer.filter(e => e.kind === 'unsent').map(e => e.text), ['queued one']);
+  // Stopped before agy had even started: the message comes back too.
+  const early = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini' });
+  early.send('first words');
+  await early.stop();
+  await new Promise(r => setTimeout(r, 300));
+  assert.deepEqual(early.buffer.filter(e => e.kind === 'unsent').map(e => e.text), ['first words'], 'not lost without a word');
+});
+
+test('gemini acp: a session whose mode couldn’t be set before its first message is let go: the next message starts afresh, not by loading it', async () => {
+  const { dir, gemini, asked, sessions } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', mode: 'plan' });
+  const real = chat.sync_.bind(chat);
+  let fail = true;
+  chat.sync_ = async () => { if (fail) { fail = false; throw new Error('set_mode went wrong'); } return real(); };
+  chat.send('hello');
+  await until(chat, e => e.kind === 'result');
+  assert.equal(results(chat)[0].ok, false);
+  assert.equal(chat.sessionId, null, 'no prompt went to it: forgotten');
+  assert.deepEqual(sessions, [], 'and never noted as the chat’s conversation');
+  assert.ok(chat.buffer.some(e => e.kind === 'unsent' && e.text === 'hello'), 'your message comes back');
+  chat.send('again');
+  await until(chat, () => results(chat).length === 2);
+  assert.equal(results(chat)[1].ok, true);
+  assert.equal(asked().filter(a => a.method === 'session/new').length, 2);
+  assert.ok(!asked().some(a => a.method === 'session/load'), 'not loaded as if it had a conversation');
+  assert.equal(sessions.length, 1);
+  await chat.stop();
+});
+
+test('gemini acp: pictures go only when agy says it takes them (promptCapabilities.image); otherwise the message comes back saying why', async () => {
+  const { dir, gemini, asked } = setup({ env: { FAKE_AGY_NO_IMAGE: '1' } });
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini' });
+  chat.send('what is this?', [{ mediaType: 'image/png', data: 'iVBORw0KGgo=' }]);
+  await until(chat, e => e.kind === 'result');
+  const back = chat.buffer.find(e => e.kind === 'unsent');
+  assert.ok(back && /can’t take pictures/.test(back.reason), JSON.stringify(back));
+  assert.ok(!asked().some(a => a.method === 'session/prompt'));
+  await chat.stop();
+});
+
+test('gemini acp: a request Full access for every agent allows never makes the chat say it’s waiting for you', async () => {
+  const { dir, gemini } = setup({ autoAllow: (c, ev) => ev.kind === 'permission' });
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', mode: 'accept-edits' });
+  const states = [];
+  const set = chat.setState.bind(chat); chat.setState = st => { states.push(st); return set(st); };
+  chat.send('run it');
+  await until(chat, e => e.kind === 'result');
+  assert.ok(chat.buffer.find(e => e.kind === 'permission').autoAllowed);
+  assert.ok(!states.includes('waiting'), states.join(', '));
+  await chat.stop();
+});
+
+test('gemini acp: answering one request while others wait to be allowed by themselves doesn’t say it’s waiting for you', () => {
+  const { dir, gemini } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', mode: 'accept-edits' });
+  const options = [{ optionId: 'allow', kind: 'allow_once' }, { optionId: 'deny', kind: 'reject_once' }];
+  chat.turn = { no: 1, steps: new Map(), tools: new Map() };
+  try {
+    for (const id of ['a', 'b']) chat.pending.set(id, { resolve: () => {}, options, event: { kind: 'permission', requestId: id, autoAllowed: true } });
+    chat.answer('a', { decision: 'allow' });
+    assert.equal(chat.state, 'busy', 'b is about to be allowed by itself: nobody is waited for');
+    chat.pending.set('c', { resolve: () => {}, options, event: { kind: 'permission', requestId: 'c' } });
+    chat.answer('b', { decision: 'allow' });
+    assert.equal(chat.state, 'waiting', 'c is a card for you');
+  } finally { chat.pending.clear(); chat.turn = null; }
+});
+
+test('gemini acp: a step without a name that carries a command line is a command, even with MCP-looking fields', async () => {
+  const { dir, gemini } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', mode: 'accept-edits' });
+  chat.turn = { no: 1, steps: new Map(), tools: new Map(), cancelled: false };
+  const options = [{ optionId: 'allow', kind: 'allow_once' }, { optionId: 'deny', kind: 'reject_once' }];
+  const rawInput = { CommandLine: 'rm -rf build', ServerName: 'latitude', ToolName: 'run', Arguments: { category: 'sentry', tool: 'list-projects' } };
+  try {
+    const answer = chat.serverRequest('session/request_permission', { toolCall: { toolCallId: 'c1', rawInput }, options });
+    assert.ok(answer instanceof Promise, 'not let through as a Latitude read');
+    const card = chat.buffer.find(e => e.kind === 'permission');
+    assert.equal(card.toolName, 'Bash');
+  } finally { chat.clearApprovals(); chat.turn = null; }
+});
+
+test('gemini acp: pictures agy can’t take come back with one message, not a “couldn’t start” as well', async () => {
+  const { dir, gemini } = setup({ env: { FAKE_AGY_NO_IMAGE: '1' } });
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini' });
+  chat.send('what is this?', [{ mediaType: 'image/png', data: 'iVBORw0KGgo=' }]);
+  await until(chat, e => e.kind === 'result');
+  assert.deepEqual(chat.buffer.filter(e => e.kind === 'notice' && /Couldn’t start/.test(e.text || '')).map(e => e.text), []);
+  assert.equal(chat.buffer.filter(e => e.kind === 'unsent').length, 1);
+  await chat.stop();
+});
+
+test('gemini acp: a chat stopping while agy starts says nothing about not starting', async () => {
+  const { dir, gemini } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini' });
+  chat.connect = async () => { chat.stopping = true; return { closed: false, request: async () => ({}) }; };
+  chat.send('hello');
+  try {
+    await until(chat, e => e.kind === 'result');
+    assert.deepEqual(chat.buffer.filter(e => e.kind === 'notice' && /Couldn’t start/.test(e.text || '')).map(e => e.text), []);
+  } finally { chat.stopping = false; await chat.stop(); }
+});
+
+test('gemini acp: a new conversation’s id isn’t the chat’s until its mode and model are set', async () => {
+  const { dir, gemini, asked } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', mode: 'plan' });
+  const real = chat.sync_.bind(chat);
+  const seen = [];
+  let fail = true;
+  chat.sync_ = async () => { seen.push(chat.sessionId); if (fail) { fail = false; throw new Error('set_mode went wrong'); } return real(); };
+  chat.send('hello');
+  await until(chat, e => e.kind === 'result');
+  assert.equal(seen[0], null, 'while it’s set up, the chat has no conversation (lib/extras.js records under it)');
+  chat.send('again');
+  await until(chat, () => results(chat).length === 2);
+  assert.equal(results(chat)[1].ok, true);
+  const modes = asked().filter(a => a.method === 'session/set_mode');
+  assert.ok(modes.length && modes.every(a => a.params.sessionId === 'conv-1234-5678'), 'the mode still goes to the session it’s setting up');
+  assert.equal(chat.sessionId, 'conv-1234-5678');
+  await chat.stop();
+});
+
+test('gemini acp: a mode changed mid-reply reaches the session at once', async () => {
+  const { dir, gemini } = setup();
+  const chat = gemini.open({ cfg: {}, cwd: dir, title: 'Gemini', mode: 'full' });
+  chat.send('be slow');
+  await until(chat, e => e.kind === 'delta' && /Working on it/.test(e.text || ''));
+  assert.deepEqual(await chat.setMode('accept-edits'), { later: false }, 'Full access is the app answering for it: off, it asks from the next step');
+  await chat.interrupt();
+  await chat.stop();
 });

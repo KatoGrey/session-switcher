@@ -304,3 +304,24 @@ test('codex: a chat’s thread starts with its subagents (roles in config, what 
   assert.equal(none.config, undefined);
   assert.equal(none.developerInstructions, undefined);
 });
+
+test('codex: a mode picked mid-reply says when it applies: a reply started with Full access keeps it until it ends', async t => {
+  const {chat,ready,turns}=pendingCodex(t);
+  chat.permissionMode='full';
+  ready(); await nextTick();
+  assert.deepEqual(await chat.setMode('agent'),{later:false},'nothing running: at once');
+  await chat.setMode('full');
+  chat.send('Go.');
+  assert.equal(turns[0].params.approvalPolicy,'never'); assert.deepEqual(turns[0].params.sandboxPolicy,{type:'dangerFullAccess'});
+  turns[0].resolve({turn:{id:'running'}}); await nextTick();
+  const r=await chat.setMode('agent');
+  assert.deepEqual(r,{later:true},'the running reply keeps Full access');
+  assert.ok(chat.buffer.some(e=>e.kind==='notice'&&/started with Full access and keeps it until it ends/.test(e.text)),'and the chat says so');
+  assert.equal(chat.permissionMode,'agent');
+  assert.deepEqual(await chat.setMode('read-only'),{later:true},'still that reply');
+  chat.onNotify('turn/completed',{turn:{id:'running',status:'completed'}});
+  await nextTick();
+  assert.deepEqual(await chat.setMode('agent'),{later:false},'once it ends, at once again');
+  chat.send('Next.');
+  assert.equal(turns[1].params.approvalPolicy,'on-request','the next reply asks');
+});

@@ -154,3 +154,24 @@ test('a Gemini subagent that changes things follows the defaults for new chats w
   assert.match(run({ claudeMode: 'bypassPermissions', geminiMode: 'accept-edits' }), /--mode accept-edits/, 'Gemini’s own default wins');
   assert.match(run({ claudeMode: 'default', fullAccess: true }), /--dangerously-skip-permissions/, 'the switch on: full access');
 });
+
+test('a Gemini subagent started through cmd.exe (agy as a .cmd) gets its --settings JSON and its prompt whole, quotes and all', { skip: process.platform !== 'win32' && 'only Windows starts a .cmd through cmd.exe' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'subagents-q ')); gone.push(dir);
+  const home = path.join(dir, 'home'), stamp = path.join(home, '.gemini', 'antigravity-cli', 'last_check.timestamp');
+  fs.mkdirSync(path.dirname(stamp), { recursive: true }); fs.writeFileSync(stamp, '');
+  const record = path.join(dir, 'argv.json'), stub = path.join(dir, 'stub-agy.js'), launcher = path.join(dir, 'agy.cmd'), accounts = path.join(dir, 'accounts.json');
+  fs.writeFileSync(stub, "if (process.argv[2] !== 'update') require('fs').writeFileSync(process.env.STUB_RECORD, JSON.stringify(process.argv.slice(2))); console.log('The answer.');\n");
+  fs.writeFileSync(launcher, `@echo off\r\n${process.versions.electron ? 'set ELECTRON_RUN_AS_NODE=1\r\n' : ''}"${process.execPath}" "${stub}" %*\r\n`);
+  const prompt = 'Say "hi" & then <stop> | 100% ^done (really) \\"x\\" end\\';
+  const files = sub.pluginFiles({ defaults: {}, roster: [{ name: 'gm', engine: 'gemini', description: 'x', model: '', effort: '', tools: 'read', prompt }] }, { gemini: { command: launcher }, access: { file: accounts } }, dir.replace(/\\/g, '/'));
+  fs.writeFileSync(accounts, JSON.stringify({ prefs: { claudeMode: 'default' } }));
+  const plugin = path.join(dir, 'plugin');
+  for (const [name, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(plugin, name)), { recursive: true }); fs.writeFileSync(path.join(plugin, name), text); }
+  fs.writeFileSync(path.join(dir, 'task.txt'), 'Look it up.');
+  const r = require('node:child_process').spawnSync(process.execPath, [path.join(plugin, 'relay.js'), 'gm', path.join(dir, 'task.txt')], { encoding: 'utf8', cwd: dir, env: { ...process.env, USERPROFILE: home, HOME: home, STUB_RECORD: record } });
+  assert.equal(r.status, 0, r.stderr);
+  const argv = JSON.parse(fs.readFileSync(record, 'utf8'));
+  const settings = argv[argv.indexOf('--settings') + 1];
+  assert.deepEqual(JSON.parse(settings), { permissions: { allow: ['read_file(*)', 'read_url(*)'], deny: ['write_file(*)'] } }, 'the settings arrive as JSON');
+  assert.equal(argv[argv.indexOf('-p') + 1], `${prompt} Do the task written in this file, then give your answer: ${path.join(dir, 'task.txt')}`, 'and the prompt word for word');
+});

@@ -362,6 +362,8 @@ function handleEvent(ev, src) {
 /* ---------- permissions & questions ---------- */
 // Each is the one decision control (ui/decision.js), as on the hub: the same words, default and Deny.
 function addPermission(p, src = 'main') {
+  // Allowed by itself (Full access for every agent, lib/chat.js autoAllowed): no card to flash, nothing to take focus.
+  if (p.autoAllowed) return;
   const box = $c('cPending');
   if (box.querySelector(`[data-req="${CSS.escape(`${src}:${p.requestId}`)}"]`)) return;
   const card = document.createElement('div');

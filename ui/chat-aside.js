@@ -67,8 +67,9 @@ function asideEvent(ev) {
     if (t) Aside.text.set(ev.mid, t); else if (!Aside.text.get(ev.mid)) { Aside.text.delete(ev.mid); Aside.order = Aside.order.filter(m => m !== ev.mid); }
     renderAsideSoon();
   } else if (ev.kind === 'result' || ev.kind === 'ended') { Aside.busy = false; Aside.perm = null; renderAside(); }
-  else if (ev.kind === 'permission') { Aside.perm = ev; renderAside(); }
-  else if (ev.kind === 'permission_done' || ev.kind === 'permission_cancel') { Aside.perm = null; renderAside(); }
+  // (Allowed by itself, Full access for every agent: nothing to press. One request finishing leaves another waiting.)
+  else if (ev.kind === 'permission') { if (ev.autoAllowed) return; Aside.perm = ev; renderAside(); }
+  else if (ev.kind === 'permission_done' || ev.kind === 'permission_cancel') { if (Aside.perm && ev.requestId === Aside.perm.requestId) { Aside.perm = null; renderAside(); } }
 }
 let asideRaf = 0;
 function renderAsideSoon() { if (!asideRaf) asideRaf = requestAnimationFrame(() => { asideRaf = 0; renderAside(); }); }
