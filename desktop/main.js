@@ -324,16 +324,18 @@ app.on('before-quit', e => {
 
 app.whenReady().then(async () => {
   log(`Starting ${app.getVersion()} (${app.isPackaged ? 'installed' : 'from source'}), data in ${DATA_DIR}`);
-  // Allow microphone capture only for Session Switcher's own local pages (needed for local Voice Control).
+  // The microphone only for Session Switcher's own local pages (local Voice Control). Every other permission
+  // (notifications, the clipboard, full screen…) stays as Electron gives it, as before 6.21: refusing them all
+  // silenced the app's own "needs you" and "replied" notifications.
   session.defaultSession.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
-    if (permission === 'media' && ours(requestingOrigin || (wc && wc.getURL()) || '')) {
-      if (IS_MAC && systemPreferences.getMediaAccessStatus('microphone') === 'denied') return false;
-      return true;
-    }
-    return false;
+    if (permission !== 'media') return true;
+    if (!ours(requestingOrigin || (wc && wc.getURL()) || '')) return false;
+    return !(IS_MAC && systemPreferences.getMediaAccessStatus('microphone') === 'denied');
   });
-  session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
-    if (permission !== 'media' || !ours((wc && wc.getURL()) || '')) return callback(false);
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+    if (permission !== 'media') return callback(true);
+    // The frame that asks (a site preview's frame inside the app is not the app), not only the page around it.
+    if (!ours((details && details.requestingUrl) || (wc && wc.getURL()) || '')) return callback(false);
     if (!IS_MAC) return callback(true);
     const st = systemPreferences.getMediaAccessStatus('microphone');
     if (st === 'granted') return callback(true);
