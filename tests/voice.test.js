@@ -96,6 +96,55 @@ test('voice-models: platform addon mapping and install inspection auto-discovers
   assert.ok(full.totalBytes > 0);
 });
 
+test('voice-models: the real engine package (entry from package.json, no index.js) counts as installed, another version does not', () => {
+  const vm = require('../lib/voice-models');
+  const dataDir = tmp('ss-vm-realpkg-');
+  const root = vm.voiceRoot(dataDir);
+  const core = 'runtime/node_modules/sherpa-onnx-node';
+  const addon = 'runtime/node_modules/sherpa-onnx-win-x64';
+  const writePkgs = (coreVer, addonVer) => {
+    put(root, `${core}/package.json`, JSON.stringify({ name: 'sherpa-onnx-node', version: coreVer, main: 'sherpa-onnx.js' }));
+    put(root, `${addon}/package.json`, JSON.stringify({ name: 'sherpa-onnx-win-x64', version: addonVer, main: 'index.js' }));
+  };
+  put(root, `${core}/sherpa-onnx.js`, 'module.exports = {};');
+  put(root, `${addon}/sherpa-onnx.node`, 'fake-binary');
+  writePkgs(vm.SHERPA_VERSION, vm.SHERPA_VERSION);
+  const ok = vm.inspectInstall(dataDir, { platform: 'win32', arch: 'x64' });
+  assert.equal(ok.items.runtime.installed, true, 'the downloaded engine is seen');
+  assert.ok(ok.paths.runtimeEntry.endsWith('sherpa-onnx.js'));
+  assert.equal(ok.items.runtime.stale, undefined);
+
+  // An engine left from another version (6.21.2 downloaded 2.0.3) shows Download again so it gets replaced.
+  writePkgs('2.0.3', '2.0.3');
+  const old = vm.inspectInstall(dataDir, { platform: 'win32', arch: 'x64' });
+  assert.equal(old.items.runtime.installed, false);
+  assert.equal(old.items.runtime.stale, true);
+  assert.equal(old.paths.runtimeEntry, null);
+  writePkgs(vm.SHERPA_VERSION, '2.0.3');
+  assert.equal(vm.inspectInstall(dataDir, { platform: 'win32', arch: 'x64' }).items.runtime.installed, false, 'a mismatched native part too');
+});
+
+test('voice pre-roll: puts the half second before a speech segment back in front of it', () => {
+  const { createPreroll } = require('../lib/voice-preroll');
+  const pr = createPreroll({ preroll: 5, keep: 100 });
+  const ramp = (from, n) => Float32Array.from({ length: n }, (_, i) => from + i);
+  pr.remember(ramp(0, 4));
+  pr.remember(ramp(4, 4));
+  pr.remember(ramp(8, 4)); // samples 0..11 fed, each holding its own position
+  // The detector says speech started at 9 and hands over samples 9..11.
+  assert.deepEqual([...pr.prepend({ start: 9, samples: ramp(9, 3) })], [4, 5, 6, 7, 8, 9, 10, 11]);
+  // Close to the start, only what there is.
+  assert.deepEqual([...pr.prepend({ start: 2, samples: ramp(2, 2) })], [0, 1, 2, 3]);
+  // No start, or one from before a reset: the segment as it came.
+  assert.deepEqual([...pr.prepend({ samples: ramp(9, 3) })], [9, 10, 11]);
+  pr.reset();
+  assert.deepEqual([...pr.prepend({ start: 9, samples: ramp(9, 3) })], [9, 10, 11]);
+  // Old audio is let go once it is further back than `keep`.
+  const small = createPreroll({ preroll: 5, keep: 2 });
+  for (let i = 0; i < 5; i++) small.remember(ramp(i * 4, 4)); // keeps only the chunk holding 16..19
+  assert.deepEqual([...small.prepend({ start: 18, samples: ramp(18, 2) })], [0, 0, 0, 16, 17, 18, 19], 'samples already let go are left as silence');
+});
+
 test('voice-models: downloader tracks progress, supports cancel rollback, and deletes cleanly', async () => {
   const vm = require('../lib/voice-models');
   const dataDir = tmp('ss-vm-dl-');

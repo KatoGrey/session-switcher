@@ -98,12 +98,12 @@ function renderVoiceBox() {
         ? '<span class="vc-badge dl">Queued</span>'
         : m.installed
           ? `<span class="vc-badge ok">✓ Ready${m.bytes ? ` · ${esc(voiceFmtBytes(m.bytes))}` : ''}</span>`
-          : `<span class="vc-badge">~${m.sizeMB} MB</span>`;
+          : `<span class="vc-badge">${m.stale ? 'New version · ' : ''}~${m.sizeMB} MB</span>`;
     const btn = active
       ? '<button type="button" class="btn quiet sm" data-vc-act="cancel">Cancel</button>'
       : m.installed
         ? `<button type="button" class="btn quiet sm" data-vc-del="${esc(m.id)}" ${dl.active ? 'disabled' : ''}>Remove</button>`
-        : `<button type="button" class="btn sm" data-vc-dl="${esc(m.id)}" ${dl.active || !inst.supported ? 'disabled' : ''}>Download</button>`;
+        : `<button type="button" class="btn sm" data-vc-dl="${esc(m.id)}" ${dl.active || !inst.supported ? 'disabled' : ''}>${m.stale ? 'Update' : 'Download'}</button>`;
     const prog = active
       ? `<div class="vc-prog" role="progressbar" aria-valuenow="${dl.pct || 0}" aria-valuemin="0" aria-valuemax="100"><i style="width:${dl.pct || 0}%"></i></div>
          <div class="vc-prog-txt"><span>${esc(dl.phase === 'extracting' ? 'Unpacking locally…' : 'Downloading directly from official release…')}</span><span>${dl.total ? `${voiceFmtBytes(dl.bytes)} / ${voiceFmtBytes(dl.total)}` : `${dl.pct || 0}%`}</span></div>`
