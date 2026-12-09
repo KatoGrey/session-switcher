@@ -402,7 +402,7 @@ rl.on('line', line => {
   if (m.op === 'shutdown') { if (mode === 'stubborn') return; send({ id: m.id, ok: true }); process.exit(0); }
   if (m.op === 'transcribe') {
     if (m.sampleRate === 8000) return;
-    if (m.sampleRate === 11025) { const end = Date.now() + 700; while (Date.now() < end) { /* a long native call: nothing else is read meanwhile */ } }
+    if (m.sampleRate === 11025) { const end = Date.now() + 400; while (Date.now() < end) { /* a long native call: nothing else is read meanwhile */ } }
     loaded.stt = true;
     return send({ id: m.id, ok: true, text: 'pid ' + process.pid, ms: 1 });
   }
@@ -821,7 +821,7 @@ test('voice manager: a quick call waiting behind a long one is not taken for a s
   const { mgr, spawns } = robustVoice(dataDir, { timing: { callScale: 0.02 } }); // transcription 1.2 s, reset 100 ms
   try {
     await mgr.transcribe(PCM);
-    const slow = mgr.transcribe(PCM, { sampleRate: 11025 }); // the worker spends 700 ms on this one
+    const slow = mgr.transcribe(PCM, { sampleRate: 11025 }); // the worker spends 400 ms on this one
     await sleep(20);
     const [a] = await Promise.all([slow, mgr.resetStream()]);
     assert.match(a.text, /^pid /);
