@@ -533,6 +533,39 @@ module.exports = [
     // On a phone, through phone access: plain http, where the clipboard API is refused.
     async run(t) {
       const b = await t.open({ width: 412, height: 880, mobile: true });
+      // Copy picture in the file viewer, as you'd use it: a picture opened as a file comes as a data: address (which
+      // the page's own rules don't let it fetch), and a drawing (SVG) is copied as a picture too.
+      // (Each puts back what it stood in for, even when a step fails, so later checks see the real page.)
+      const catching = `let got = null; navigator.clipboard.write = async items => { const it = items[0], png = await it.getType('image/png'), bmp = await createImageBitmap(png); got = { types: it.types, w: bmp.width, h: bmp.height }; };
+        const settle = async () => { for (let i = 0; i < 30 && !got && !document.getElementById('toast').textContent; i++) await new Promise(r => setTimeout(r, 100)); };`;
+      const viewPic = src => b.eval(`const realW = navigator.clipboard.write, realF = window.fetch;
+        ${catching}
+        try {
+          const f = { kind: 'image', name: 'pic', path: '/x/pic', dir: '/x', size: 100, mtime: Date.now(), src: ${JSON.stringify(src)} };
+          window.fetch = (u, o) => String(u).startsWith('/api/file?') ? Promise.resolve(new Response(JSON.stringify(f), { status: 200 })) : realF(u, o);
+          await Viewer.open({ path: f.path }); window.fetch = realF;
+          document.getElementById('toast').textContent = '';
+          document.querySelector('#viewer [data-v="copyimg"]').click(); await settle();
+          return { got, toast: document.getElementById('toast').textContent };
+        } finally { navigator.clipboard.write = realW; window.fetch = realF; const x = document.querySelector('#viewer [data-v="close"]'); if (x) x.click(); }`);
+      const b64 = s => `data:image/svg+xml;base64,${Buffer.from(s).toString('base64')}`;
+      const png = await viewPic('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==');
+      t.check('Copy picture in the file viewer copies the picture', png.got && png.got.types.includes('image/png') && png.got.w === 1 && /Picture copied/.test(png.toast), png);
+      const sized = await viewPic(b64('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="red"/></svg>'));
+      t.check('and a drawing (SVG), as a picture in its shape', sized.got && sized.got.types.includes('image/png') && sized.got.w > 0 && Math.abs(sized.got.w / sized.got.h - 4 / 3) < 0.02 && /Picture copied/.test(sized.toast), sized);
+      const boxed = await viewPic(b64('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect width="200" height="100" fill="blue"/></svg>'));
+      t.check('and one with only a viewBox', boxed.got && boxed.got.w > 0 && Math.abs(boxed.got.w / boxed.got.h - 2) < 0.02 && /Picture copied/.test(boxed.toast), boxed);
+      // Written out rather than in base64, with a bare % in it (a width of 100%: its shape comes from its viewBox).
+      const plain = await viewPic('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 300 100"><rect width="300" height="100" fill="green"/></svg>');
+      t.check('and one written out in its address, not in base64', plain.got && plain.got.w > 0 && Math.abs(plain.got.w / plain.got.h - 3) < 0.02 && /Picture copied/.test(plain.toast), plain);
+      // A picture you're about to send (a blob: address, which the page can't fetch either).
+      const sending = await b.eval(`const realW = navigator.clipboard.write;
+        ${catching}
+        const c = document.createElement('canvas'); c.width = 6; c.height = 3; c.getContext('2d').fillRect(0, 0, 6, 3);
+        const url = URL.createObjectURL(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+        try { document.getElementById('toast').textContent = ''; await copyImage(url); await settle(); return { got, toast: document.getElementById('toast').textContent }; }
+        finally { navigator.clipboard.write = realW; URL.revokeObjectURL(url); }`);
+      t.check('and a picture about to be sent', sending.got && sending.got.w === 6 && sending.got.h === 3 && /Picture copied/.test(sending.toast), sending);
       await b.eval(`ChatUI.watch({ sessionId: ${JSON.stringify(demo.ID['s-brawl'])}, source: 'terminal' }); return 1`); await sleep(2200);
       // Like a phone on http: no clipboard API. The older copy command records what it copied.
       await b.eval(`Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true });
@@ -575,7 +608,29 @@ module.exports = [
       await b.eval(`document.execCommand('selectAll'); await new Promise(r => setTimeout(r, 200)); return 1`);
       const all = await sel(), title = await b.eval(`return document.getElementById('cTitle').textContent`);
       t.check('again, the whole conversation and not the page around it', all.includes(code.trim()) && /Harvest Festival/.test(all) && !all.includes(title) && !/Watching live/.test(all), all.slice(0, 120));
-      await b.eval(`getSelection().removeAllRanges(); return 1`);
+      await b.eval(`getSelection().removeAllRanges(); ChatUI.close(); return 1`); await sleep(300);
+
+      // The file viewer is a window over the page: everything outside it can't take focus while it's open, so the
+      // copy has to happen inside it. (It used to copy nothing there and still say "Copied ✓".)
+      const viewerCopy = focusless => b.eval(`window._ok = true; window._copied = '';
+        document.execCommand = cmd => { if (cmd !== 'copy') return false; const a = document.activeElement; window._copied = a && a.value !== undefined ? a.value.slice(a.selectionStart, a.selectionEnd) : String(getSelection()); return window._ok; };
+        const realHost = copyHost; ${focusless ? 'copyHost = () => document.body;' : ''}
+        const real = window.fetch, f = { kind: 'text', markdown: true, lang: 'markdown', name: 'plan.md', path: '/x/plan.md', dir: '/x', size: 30, mtime: Date.now(), text: '# Plan' + String.fromCharCode(10, 10) + '- one' + String.fromCharCode(10) + '- two' };
+        try {
+          window.fetch = (u, o) => String(u).startsWith('/api/file?') ? Promise.resolve(new Response(JSON.stringify(f), { status: 200 })) : real(u, o);
+          await Viewer.open({ path: f.path }); window.fetch = real;
+          const btn = document.querySelector('#viewer [data-v="copy"]'); btn.click(); await new Promise(r => setTimeout(r, 300));
+          const cd = document.getElementById('copyDlg');
+          return { copied: window._copied, want: f.text, label: btn.textContent, sheet: !!(cd && cd.open), sheetText: cd && cd.open ? document.getElementById('copyTa').value : '' };
+        } finally {
+          const cd = document.getElementById('copyDlg'); if (cd && cd.open) cd.close();
+          copyHost = realHost; delete document.execCommand; window.fetch = real;
+          const x = document.querySelector('#viewer [data-v="close"]'); if (x) x.click();
+        }`);
+      const vc = await viewerCopy(false);
+      t.check('the file viewer’s Copy markdown copies the file, on a phone too', vc.copied === vc.want && /Copied/.test(vc.label) && !vc.sheet, vc);
+      const vs = await viewerCopy(true);
+      t.check('when that copy can’t happen, the sheet opens with the text rather than saying “Copied”', vs.sheet && vs.sheetText === vs.want && !/Copied/.test(vs.label), vs);
     },
   },
   {

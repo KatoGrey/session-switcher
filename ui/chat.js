@@ -1449,16 +1449,70 @@ function copiedButton(b) {
   b._copied = setTimeout(() => { b.textContent = b.dataset.label; b.classList.remove('copied'); }, 1600);
 }
 const quote = text => text.trim().split('\n').map(l => `> ${l}`).join('\n');
+// Copy picture, wherever a picture is shown: on the clipboard as a PNG, the one kind every clipboard takes.
 async function copyImage(src) {
+  const cant = () => toast(window.REMOTE || !window.isSecureContext ? 'Press and hold the picture to copy or save it.' : 'This picture can’t be copied here. Use “Show in folder” instead.');
+  if (!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem)) return cant();
   try {
-    let blob = await (await fetch(src)).blob();
-    if (blob.type !== 'image/png') {
-      const bmp = await createImageBitmap(blob); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
-      c.getContext('2d').drawImage(bmp, 0, 0); blob = await new Promise(r => c.toBlob(r, 'image/png'));
-    }
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    // Written at once, with the picture still on its way: Safari lets a tap copy only while it's still that tap.
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': picBlob(src).then(pngOf) })]);
     toast('Picture copied.', 1500);
-  } catch { toast(window.REMOTE || !window.isSecureContext ? 'Press and hold the picture to copy or save it.' : 'This picture can’t be copied here. Use “Show in folder” instead.'); }
+  } catch { cant(); }
+  return undefined;
+}
+// A picture's bytes. The page may fetch only from the PC (its rules say connect-src 'self'), so a data: address (a
+// picture opened as a file) is read here, and a blob: one (a picture about to be sent) is drawn.
+async function picBlob(src) {
+  src = String(src || '');
+  if (/^data:/i.test(src)) {
+    const comma = src.indexOf(','), head = src.slice(5, comma), body = src.slice(comma + 1).split('#')[0];
+    const bytes = /;base64$/i.test(head) ? Uint8Array.from(atob(body), ch => ch.charCodeAt(0)) : percentBytes(body);
+    return new Blob([bytes], { type: head.split(';')[0] || 'application/octet-stream' });
+  }
+  if (/^blob:/i.test(src)) { const img = await loadedImg(src); return canvasPng(img, img.naturalWidth, img.naturalHeight); }
+  const r = await fetch(src);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.blob();
+}
+// As a PNG. A drawing (SVG) can't be read by createImageBitmap, so it goes through a picture element, at least
+// 1024 px on its long side (it's sharp at any size), in its own shape even when it gives only a viewBox.
+async function pngOf(blob) {
+  if (blob.type === 'image/png') return blob;
+  if (!/svg/i.test(blob.type)) {
+    const bmp = await createImageBitmap(blob);
+    try { return await canvasPng(bmp, bmp.width, bmp.height); } finally { bmp.close(); }
+  }
+  const text = await blob.text(), url = URL.createObjectURL(blob);
+  try {
+    const img = await loadedImg(url);
+    let w = img.naturalWidth, h = img.naturalHeight;
+    const box = /viewBox\s*=\s*["']\s*[-\d.e]+[\s,]+[-\d.e]+[\s,]+([\d.e]+)[\s,]+([\d.e]+)/i.exec(text);
+    // Its own size only when it gives one in numbers (a width of 100% leaves the browser guessing).
+    if (box && Number(box[1]) > 0 && Number(box[2]) > 0 && (!w || !h || !/<svg[^>]*\swidth\s*=\s*["']?\s*[\d.]+(px)?\s*["'\s/>]/i.test(text))) { w = Number(box[1]); h = Number(box[2]); }
+    if (!w || !h) { w = 1024; h = 768; }
+    const up = Math.max(1, 1024 / Math.max(w, h));
+    return await canvasPng(img, Math.round(w * up), Math.round(h * up));
+  } finally { URL.revokeObjectURL(url); }
+}
+// A data: address's words, as a browser reads them: %XX is that byte, anything else its UTF-8.
+function percentBytes(s) {
+  const b = new TextEncoder().encode(s), out = [];
+  for (let i = 0; i < b.length; i++) {
+    const hex = i + 2 < b.length ? String.fromCharCode(b[i + 1], b[i + 2]) : '';
+    if (b[i] === 37 && /^[0-9a-f]{2}$/i.test(hex)) { out.push(parseInt(hex, 16)); i += 2; } else out.push(b[i]);
+  }
+  return new Uint8Array(out);
+}
+async function loadedImg(url) { const img = new Image(); img.src = url; await img.decode(); return img; }
+// Drawn as a PNG, at most 8192 px on its long side (a canvas much bigger than that can't be made).
+async function canvasPng(pic, w, h) {
+  if (!w || !h) throw new Error('no size');
+  const k = Math.min(1, 8192 / Math.max(w, h)); w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(pic, 0, 0, w, h);
+  const png = await new Promise(r => c.toBlob(r, 'image/png'));
+  if (!png) throw new Error('too big to copy');
+  return png;
 }
 function modelItems(src) {
   const name = PROV_NAME[provFor(src)];

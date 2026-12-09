@@ -188,7 +188,7 @@ document.addEventListener('click', e => {
   else if (act === 'files') viewFilesList();
   else if (act === 'source') { VW.source = !VW.source; paintViewer(); }
   else if (act === 'reload') { const f = $('viewer')?.querySelector('iframe.vw-frame'); if (f) f.src = VW.target; }
-  else if (act === 'copy' && VW.data && VW.data.text) navigator.clipboard.writeText(VW.data.text).then(() => toast('Copied.'), () => toast('Couldn’t copy.'));
+  else if (act === 'copy' && VW.data && VW.data.text) liteCopy(VW.data.text).then(ok => toast(ok ? 'Copied.' : 'Couldn’t copy.'));
 }, true);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && VW.open && S.view === 'chat' && !document.querySelector('#popRoot :is(.pop, .menu), #modalRoot :not(:empty)')) {

@@ -176,10 +176,10 @@ function wrap(fn) { return async (...args) => { try { return await fn(...args); 
 // window); phone access is plain http on the home network, where phones refuse it. There the
 // browser's older copy command still works, and if even that's refused, a sheet opens with the text
 // selected, to copy by hand. Phones only allow copying during a tap, so call this straight from one.
-// what: the toast to show (null: none). Resolves true when it copied.
-function copyText(text, what = 'Copied.') {
+// what: the toast to show (null: none), for ms. Resolves true when it copied.
+function copyText(text, what = 'Copied.', ms = 1600) {
   text = String(text ?? '');
-  const done = () => { if (what) toast(what, 1600); return true; };
+  const done = () => { if (what) toast(what, ms); return true; };
   if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
     return navigator.clipboard.writeText(text).then(done, () => (legacyCopy(text) ? done() : copySheet(text)));
   }
@@ -193,13 +193,24 @@ function legacyCopy(text) {
   ta.setAttribute('readonly', '');
   // Out of sight; 16px so an iPhone doesn't zoom in on it.
   ta.style.cssText = 'position:fixed;top:0;left:-9999px;width:2em;height:2em;padding:0;border:0;opacity:0;font-size:16px';
-  document.body.appendChild(ta);
+  copyHost().appendChild(ta);
   let ok = false;
-  try { ta.focus({ preventScroll: true }); ta.select(); ta.setSelectionRange(0, text.length); ok = document.execCommand('copy'); } catch { ok = false; }
+  // Only a box that really has focus is copied from; otherwise the command "works" and copies nothing.
+  try { ta.focus({ preventScroll: true }); ta.select(); ta.setSelectionRange(0, text.length); ok = document.activeElement === ta && document.execCommand('copy'); } catch { ok = false; }
   ta.remove();
   sel.removeAllRanges(); for (const r of ranges) sel.addRange(r);
   if (active && active !== document.body && active.focus) active.focus({ preventScroll: true });
   return ok;
+}
+// Where that box goes: inside the window that's open, if one is. An open modal window (the file viewer, a sheet)
+// makes everything outside it unreachable, so a box in the page behind it can't take focus.
+function copyHost() {
+  const a = document.activeElement, mine = a && a.closest ? a.closest('dialog[open]') : null;
+  if (mine) return mine;
+  // Nothing in one has focus: the open modal window on top, which is the one at the middle of the screen if any is.
+  const modal = [...document.querySelectorAll('dialog[open]')].filter(d => { try { return d.matches(':modal'); } catch { return false; } });
+  const mid = document.elementFromPoint(innerWidth / 2, innerHeight / 2), atMid = mid && mid.closest('dialog[open]');
+  return (atMid && modal.includes(atMid) ? atMid : modal.pop()) || document.body;
 }
 // The last resort: the text in a sheet, selected. In a text box, a phone's Select all keeps to the box.
 function copySheet(text) {

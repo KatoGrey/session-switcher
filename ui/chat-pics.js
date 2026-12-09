@@ -247,7 +247,8 @@ async function galleryAct(what) {
   if (what === 'save') return gallerySave(x);
   if (what === 'in' || what === 'out') return galleryScaleTo(galleryScale() * (what === 'in' ? 1.25 : 0.8));
   if (what === 'attach') {
-    const blob = await (await fetch(x.src)).blob();
+    let blob;
+    try { blob = await picBlob(x.src); } catch { toast('That picture couldn’t be read, so it can’t be attached.'); return; }
     if (!/^image\/(png|jpeg|gif|webp)$/.test(blob.type)) { toast('That picture’s format can’t be attached.'); return; }
     if (blob.size > 5 * 1024 * 1024) { toast('That picture is over 5 MB, so it can’t be attached. Mention its path instead.', 6000); return; }
     const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(blob); });

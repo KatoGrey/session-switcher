@@ -476,8 +476,8 @@ const Skills = (() => {
       { label: 'Try it…', run: () => tryIt(name) },
       ...(s.editable ? [{ label: 'Edit with Claude', run: () => editIt(name) }] : []),
       '-',
-      { label: 'Open its folder', run: () => api('/api/skills/reveal', { name, cwd: cwdNow() }).catch(() => { navigator.clipboard.writeText(s.path); toast(`Its location is copied: paste it into ${navigator.platform.startsWith('Mac') ? 'Finder (Go → Go to Folder)' : 'File Explorer'}.`, 4000); }) },
-      { label: 'Copy its location', run: () => { navigator.clipboard.writeText(s.path); toast('Copied.', 1500); } },
+      { label: 'Open its folder', run: () => api('/api/skills/reveal', { name, cwd: cwdNow() }).catch(() => copyText(s.path, `Its location is copied: paste it into ${navigator.platform.startsWith('Mac') ? 'Finder (Go → Go to Folder)' : 'File Explorer'}.`, 4000)) },
+      { label: 'Copy its location', run: () => copyText(s.path) },
       ...(s.origin === 'plugin' ? [] : ['-', { label: 'Remove…', danger: true, run: () => remove(name) }]),
     ]);
   }
@@ -556,7 +556,7 @@ const Skills = (() => {
     const tr = t.closest('[data-sk-try]'); if (tr) return tryIt(tr.dataset.skTry);
     const ed = t.closest('[data-sk-edit]'); if (ed) return editIt(ed.dataset.skEdit);
     const rs = t.closest('[data-sk-restore]'); if (rs) return api('/api/skills/restore', { id: rs.dataset.skRestore }).then(() => { toast('Restored.', 3000); load(); }).catch(err => toast(`Couldn’t restore it: ${err.message}`, 7000));
-    const cp = t.closest('[data-sk-copy]'); if (cp) { navigator.clipboard.writeText(cp.dataset.skCopy); toast('Copied. Paste it into a terminal, then restart the app so chats can see the tool.', 6000); return; }
+    const cp = t.closest('[data-sk-copy]'); if (cp) { copyText(cp.dataset.skCopy, 'Copied. Paste it into a terminal, then restart the app so chats can see the tool.', 6000); return; }
     const cc = t.closest('[data-sk-chat]'); if (cc) { closeDrawer(); return ChatUI.open({ sessionId: cc.dataset.skChat }); }
     const pi = t.closest('[data-sk-pick]'); if (pi) { const r = st.review; if (pi.checked) r.picked.add(pi.dataset.skPick); else r.picked.delete(pi.dataset.skPick); refreshReviewFoot(); return; }
     const wh = t.closest('[data-sk-who]'); if (wh) { const r = st.review, w = wh.dataset.skWho; if (r.who.has(w)) r.who.delete(w); else r.who.add(w); wh.setAttribute('aria-pressed', String(r.who.has(w))); refreshReviewFoot(); return; }

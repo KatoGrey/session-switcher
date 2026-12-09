@@ -428,6 +428,24 @@ function toast(text, undo = null, { label = null } = {}) {
   if (!label) r.querySelector('#undoBtn')?.addEventListener('click', () => { const u = lastUndo; lastUndo = null; r.innerHTML = ''; if (u) wrap(u)(); });
   clearTimeout(toast.t); toast.t = setTimeout(() => { r.innerHTML = ''; lastUndo = null; }, 6000);
 }
+// Copies text wherever Lite runs. The clipboard API needs a secure page; a phone over plain http has none, so there the
+// older copy command copies from a box out of sight. Resolves true only when it copied.
+async function liteCopy(text) {
+  text = String(text ?? '');
+  if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* the older way, below */ }
+  }
+  const active = document.activeElement, ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', '');
+  // Out of sight; 16px so an iPhone doesn't zoom in on it.
+  ta.style.cssText = 'position:fixed;top:0;left:-9999px;width:2em;height:2em;padding:0;border:0;opacity:0;font-size:16px';
+  document.body.appendChild(ta);
+  let ok = false;
+  try { ta.focus({ preventScroll: true }); ta.select(); ta.setSelectionRange(0, text.length); ok = document.activeElement === ta && document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  if (active && active !== document.body && active.focus) active.focus({ preventScroll: true });
+  return ok;
+}
 function closePop() { $('popRoot').innerHTML = ''; }
 function pop(anchor, html, onPick, at) {
   const r = at || anchor.getBoundingClientRect();

@@ -207,6 +207,20 @@ test('page scripts: every ui/ file is loaded, and no top-level name is declared 
   }
 });
 
+// Text goes to the clipboard through copyText (ui/base.js), which falls back where the clipboard is refused (a phone
+// on plain http, a desktop app that refuses the permission) and says so honestly. A direct
+// navigator.clipboard.writeText throws on a phone, and its "Copied." toast can come when nothing was copied.
+// Lite's pages do the same through liteCopy (ui-lite/core.js).
+test('page scripts: text is copied through copyText (Lite: liteCopy), never navigator.clipboard.writeText directly', () => {
+  const direct = [];
+  for (const [dir, helper] of [['ui', 'base.js'], ['ui-lite', 'core.js']]) {
+    for (const f of fs.readdirSync(path.join(APP, dir)).filter(x => x.endsWith('.js') && x !== helper)) {
+      fs.readFileSync(path.join(APP, dir, f), 'utf8').split('\n').forEach((line, i) => { if (/clipboard\s*\.\s*writeText\b/.test(line)) direct.push(`${dir}/${f}:${i + 1}`); });
+    }
+  }
+  assert.deepEqual(direct, [], 'use copyText(text, message) (Lite: liteCopy(text)) instead');
+});
+
 /* ---------- Codex's code review, read into findings ---------- */
 const { parseReview } = require('../lib/codex');
 

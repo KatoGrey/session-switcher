@@ -117,7 +117,7 @@ document.addEventListener('click', wrap(async e => {
   if (what === 'report' || what === 'copy') {
     const d = Problems.data, x = d && d.problems.find(y => y.id === b.dataset.id); if (!x) return undefined;
     const body = problemReport(x, d.log);
-    if (what === 'copy') { await navigator.clipboard.writeText(body); toast('Copied, with nothing personal in it. Paste it to whoever looks after Session Switcher.', 4000); return undefined; }
+    if (what === 'copy') { await copyText(body, 'Copied, with nothing personal in it. Paste it to whoever looks after Session Switcher.', 4000); return undefined; }
     const url = `https://github.com/${REPORT_REPO}/issues/new?title=${encodeURIComponent(`Problem: ${x.message.slice(0, 90)}`)}&body=${encodeURIComponent(body.slice(0, 6000))}`;
     window.open(url, '_blank', 'noopener');
     return undefined;

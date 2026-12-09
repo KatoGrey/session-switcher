@@ -196,8 +196,11 @@ async function signInFlow(planId) {
       if (b.dataset.m === 'close') { if (run && run.id && run.state !== 'done') api('/api/lite/signin/cancel', { id: run.id }).catch(() => {}); root.innerHTML = ''; loadPlans(true).then(renderPlansOnly).catch(() => {}); }
       if (b.dataset.m === 'again') startRun();
       if (b.dataset.m === 'copy' || b.dataset.m === 'copym') {
-        const i = $(b.dataset.m === 'copy' ? 'siUrl' : 'siManual'); i.select();
-        try { await navigator.clipboard.writeText(i.value); b.textContent = 'Copied'; } catch { document.execCommand('copy'); b.textContent = 'Copied'; }
+        const i = $(b.dataset.m === 'copy' ? 'siUrl' : 'siManual');
+        const ok = await liteCopy(i.value);
+        // Not copied: it's left selected in its box, to copy by hand.
+        if (!ok) { i.focus(); i.select(); }
+        b.textContent = ok ? 'Copied' : 'Selected: copy it';
         setTimeout(() => { b.textContent = b.dataset.m === 'copy' ? 'Copy link' : 'Copy'; }, 1600);
       }
     });

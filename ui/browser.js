@@ -329,7 +329,7 @@ function brMoreMenu(anchor) {
     ...(t ? [
       { glyph: t.muted ? '♪' : '∅', label: t.muted ? 'Unmute this tab' : 'Mute this tab', run: () => brCall('mute', { id: t.id, muted: !t.muted }).catch(() => {}) },
       { glyph: t.dialogs === 'accept' ? '✓' : '', label: 'Answer the page’s boxes with OK', hint: t.dialogs === 'accept' ? 'on: confirm and prompt boxes get OK' : 'off: they get Cancel', run: () => brCall('dialogs', { id: t.id, mode: t.dialogs === 'accept' ? 'dismiss' : 'accept' }).catch(() => {}) },
-      { glyph: '⧉', label: 'Copy the address', run: () => navigator.clipboard.writeText(t.url).then(() => toast('Copied.', 1500)).catch(() => {}) },
+      { glyph: '⧉', label: 'Copy the address', run: () => copyText(t.url) },
       { glyph: '↗', label: 'Open in your own browser', run: () => window.open(t.url, '_blank', 'noopener') },
       { glyph: '⚙', label: 'Developer tools', hint: 'for this tab', run: () => brCall('devtools', { id: t.id }).catch(() => {}) },
       '-',
