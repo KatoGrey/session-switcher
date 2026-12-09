@@ -29,8 +29,16 @@ module.exports = [{
     await waitFor(row);
     t.check('the selection survives reopening the workspace', await b.eval(`return document.querySelector('${row}').textContent.includes('Tavern brawl')`));
     const question = 'Use the <compact> layout?';
-    await push(activity.map(x => x.key === 'k-brawl' ? { ...x, phase: 'waiting', pending: [{ question: true, questions: [{ question, options: [] }] }] } : x));
-    t.check('the focused row shows what the agent is asking', await b.eval(`const r = document.querySelector('${row}'); return r.textContent.includes('Has a question') && r.querySelector('.focus-preview')?.textContent === ${JSON.stringify(question)}`));
+    // Just after the reload the page's own first load can land after this update and replace it with the stand-in's
+    // list (no question), as on a slow CI runner; a live server keeps sending, so send it again until it shows.
+    const asking = activity.map(x => x.key === 'k-brawl' ? { ...x, phase: 'waiting', pending: [{ question: true, questions: [{ question, options: [] }] }] } : x);
+    let showsQuestion = false;
+    for (let i = 0; i < 30 && !showsQuestion; i++) {
+      await push(asking);
+      await sleep(100);
+      showsQuestion = await b.eval(`const r = document.querySelector('${row}'); return !!r && r.textContent.includes('Has a question') && r.querySelector('.focus-preview')?.textContent === ${JSON.stringify(question)}`);
+    }
+    t.check('the focused row shows what the agent is asking', showsQuestion);
     await t.shot(b, 'sidebar');
     await b.eval(`document.querySelector('${row}').click(); return 1`);
     await waitFor('#cFocus[aria-pressed="true"]');

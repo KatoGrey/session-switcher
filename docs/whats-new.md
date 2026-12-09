@@ -63,7 +63,7 @@ Click a chat to open it; **Got it** puts the card away. It's in the new design, 
 - Long chats do about half the work while a reply streams.
 - In the tray or minimized, the window doesn't redraw or reload the chat list until it's back. It used to do both every few seconds, all day.
 
-## Fixed in 6.21.3
+## Fixed in 6.21.4
 
 - Voice: the Speech engine downloaded but still showed Download, so nothing in Voice could start. It now shows Ready. If you downloaded it in 6.21.2, it shows **Update** once (about 22 MB).
 - Talk-back couldn't speak with the engine 6.21.2 downloaded. Voice now uses an engine version that can.
