@@ -3,16 +3,11 @@
    subtle Web Audio cues, and local Kokoro WAV playback with instant barge-in cancellation. */
 
 const VoiceAudio = (() => {
-  let stream = null;
-  let ctx = null;
-  let src = null;
-  let node = null;
-  let muteGain = null;
-  let chunks = [];
-  let totalBytes = 0;
-  let active = false;
-  let onChunkCb = null;
-  let onLevelCb = null;
+  // The live capture, or null: { stream, ctx, nodes, node, keepBuffer, chunks, bytes, onChunk, onLevel, onFlushed }.
+  let cur = null;
+  // Bumped by every start and stop. A start still opening the mic when a newer start or a stop comes gives back
+  // what it opened instead of leaving the microphone on with nothing listening (a quick tap of push-to-talk).
+  let gen = 0;
 
   // TTS playback state (supports instant barge-in stop).
   let playCtx = null;
@@ -37,100 +32,155 @@ const VoiceAudio = (() => {
     return { pcm: new Uint8Array(out.buffer), rms: Math.sqrt(sumSq / outLen) };
   }
 
-  function pushFrame(u8, rms, keepBuffer) {
-    if (!active) return;
+  function pushFrame(cap, u8, rms) {
+    if (cap !== cur) return;
     const norm = Math.min(1, Math.pow(Math.max(0, rms) * 4.5, 0.75));
-    if (keepBuffer) {
-      chunks.push(u8);
-      totalBytes += u8.byteLength;
+    if (cap.keepBuffer) {
+      cap.chunks.push(u8);
+      cap.bytes += u8.byteLength;
     }
-    if (typeof onLevelCb === 'function') onLevelCb(norm);
-    if (typeof onChunkCb === 'function') onChunkCb(u8, norm);
+    if (typeof cap.onLevel === 'function') cap.onLevel(norm);
+    if (typeof cap.onChunk === 'function') cap.onChunk(u8, norm);
+  }
+
+  function release(cap) {
+    for (const n of cap.nodes) { try { n.disconnect(); } catch { /* ignore */ } }
+    if (cap.stream) for (const t of cap.stream.getTracks()) { try { t.stop(); } catch { /* ignore */ } }
+    if (cap.ctx) cap.ctx.close().catch(() => {});
+    cap.nodes = []; cap.stream = null; cap.ctx = null; cap.node = null;
+  }
+
+  // A context at 16 kHz, so the browser does the resampling with a proper filter. Without one, cutting 48 kHz
+  // down to 16 kHz folds everything above 8 kHz back into the speech band, which blurs it for the recogniser.
+  function contextFor(stream) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    try {
+      const ctx = new AudioCtx({ sampleRate: 16000 });
+      try { return { ctx, src: ctx.createMediaStreamSource(stream) }; } catch { ctx.close().catch(() => {}); }
+    } catch { /* this browser can't make one at 16 kHz */ }
+    const ctx = new AudioCtx();
+    return { ctx, src: ctx.createMediaStreamSource(stream) };
   }
 
   async function start({ deviceId = '', onLevel = null, onChunk = null, keepBuffer = true } = {}) {
-    if (active) await stop();
+    // This start's number is taken before the old capture closes, so a stop() meanwhile cancels it too.
+    const my = ++gen;
+    const gone = () => Object.assign(new Error('Voice capture was stopped before the microphone opened.'), { name: 'AbortError', cancelled: true });
+    await closeCurrent();
+    if (my !== gen) throw gone();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error('Microphone capture is not available in this browser.');
     }
-    const audioConstraint = {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-      channelCount: 1,
-      ...(deviceId ? { deviceId: { ideal: deviceId } } : {}),
-    };
-    stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: false });
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    ctx = new AudioCtx();
-    if (ctx.state === 'suspended') await ctx.resume();
-    src = ctx.createMediaStreamSource(stream);
-    muteGain = ctx.createGain();
-    muteGain.gain.value = 0;
-    chunks = [];
-    totalBytes = 0;
-    onLevelCb = onLevel;
-    onChunkCb = onChunk;
-    active = true;
-
-    let usedWorklet = false;
-    if (ctx.audioWorklet && typeof globalThis.AudioWorkletNode === 'function') {
-      try {
-        await ctx.audioWorklet.addModule('/ui/voice-worklet.js');
-        const worklet = new globalThis.AudioWorkletNode(ctx, 'voice-capture', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1 });
-        worklet.port.onmessage = e => {
-          if (e.data && e.data.pcm) pushFrame(new Uint8Array(e.data.pcm), e.data.rms || 0, keepBuffer);
+    const cap = { stream: null, ctx: null, nodes: [], node: null, keepBuffer, chunks: [], bytes: 0, onChunk, onLevel, onFlushed: null };
+    try {
+      cap.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...(deviceId ? { deviceId: { ideal: deviceId } } : {}) },
+        video: false,
+      });
+      if (my !== gen) throw gone();
+      const { ctx, src } = contextFor(cap.stream);
+      cap.ctx = ctx;
+      cap.nodes.push(src);
+      if (ctx.state === 'suspended') await ctx.resume();
+      if (my !== gen) throw gone();
+      let input = src;
+      if (ctx.sampleRate > 16000) {
+        // The context runs faster than 16 kHz after all: take off what can't survive the cut first.
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 7200;
+        lp.Q.value = 0.707;
+        src.connect(lp);
+        cap.nodes.push(lp);
+        input = lp;
+      }
+      const muteGain = ctx.createGain();
+      muteGain.gain.value = 0;
+      cap.nodes.push(muteGain);
+      if (ctx.audioWorklet && typeof globalThis.AudioWorkletNode === 'function') {
+        try {
+          await ctx.audioWorklet.addModule('/ui/voice-worklet.js');
+          if (my !== gen) throw gone();
+          const worklet = new globalThis.AudioWorkletNode(ctx, 'voice-capture', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1 });
+          worklet.port.onmessage = e => {
+            if (!e.data) return;
+            if (e.data.pcm) pushFrame(cap, new Uint8Array(e.data.pcm), e.data.rms || 0);
+            if (e.data.flushed && cap.onFlushed) cap.onFlushed();
+          };
+          input.connect(worklet);
+          worklet.connect(muteGain);
+          cap.nodes.push(worklet);
+          cap.node = worklet;
+        } catch (err) { if (err && err.cancelled) throw err; /* fall back below */ }
+      }
+      if (!cap.node) {
+        const sp = ctx.createScriptProcessor(4096, 1, 1);
+        const inRate = ctx.sampleRate || 48000;
+        sp.onaudioprocess = ev => {
+          const { pcm, rms } = downsampleFloatToInt16(ev.inputBuffer.getChannelData(0), inRate, 16000);
+          pushFrame(cap, pcm, rms);
         };
-        src.connect(worklet);
-        worklet.connect(muteGain);
-        muteGain.connect(ctx.destination);
-        node = worklet;
-        usedWorklet = true;
-      } catch { /* fall back below */ }
-    }
-    if (!usedWorklet) {
-      const sp = ctx.createScriptProcessor(4096, 1, 1);
-      const inRate = ctx.sampleRate || 48000;
-      sp.onaudioprocess = ev => {
-        if (!active) return;
-        const input = ev.inputBuffer.getChannelData(0);
-        const { pcm, rms } = downsampleFloatToInt16(input, inRate, 16000);
-        pushFrame(pcm, rms, keepBuffer);
-      };
-      src.connect(sp);
-      sp.connect(muteGain);
+        input.connect(sp);
+        sp.connect(muteGain);
+        cap.nodes.push(sp);
+        cap.node = sp;
+      }
       muteGain.connect(ctx.destination);
-      node = sp;
+      if (my !== gen) throw gone();
+      cur = cap;
+    } catch (err) {
+      release(cap);
+      if (my !== gen && !(err && err.cancelled)) throw gone();
+      throw err;
     }
     // Refresh device labels now that mic permission is granted.
     if (typeof loadVoiceDevices === 'function') loadVoiceDevices().catch(() => {});
     return { sampleRate: 16000 };
   }
 
+  // Ends the capture (or a start still opening the mic) and gives back everything it kept, including the last
+  // partly filled frame: the worklet is asked to hand it over before anything is closed.
   async function stop() {
-    if (!active && !stream && !ctx) return new Uint8Array(0);
-    active = false;
-    try {
-      if (node && node.port) node.port.postMessage('stop');
-    } catch { /* ignore */ }
-    try { if (node) node.disconnect(); } catch { /* ignore */ }
-    try { if (src) src.disconnect(); } catch { /* ignore */ }
-    try { if (muteGain) muteGain.disconnect(); } catch { /* ignore */ }
-    if (stream) {
-      for (const t of stream.getTracks()) { try { t.stop(); } catch { /* ignore */ } }
-    }
-    if (ctx) {
-      try { await ctx.close(); } catch { /* ignore */ }
-    }
-    stream = null; ctx = null; src = null; node = null; muteGain = null;
-    onChunkCb = null; onLevelCb = null;
+    gen++;
+    return closeCurrent();
+  }
 
-    const out = new Uint8Array(totalBytes);
-    let off = 0;
-    for (const c of chunks) { out.set(c, off); off += c.byteLength; }
-    chunks = [];
-    totalBytes = 0;
-    return out;
+  // Two at once (a stop while a start closes the old capture) share the one close.
+  function closeCurrent() {
+    const cap = cur;
+    if (!cap) return Promise.resolve(new Uint8Array(0));
+    if (!cap.closing) {
+      cap.closing = (async () => {
+        if (cap.node && cap.node.port) {
+          await new Promise(resolve => {
+            const t = setTimeout(resolve, 250);
+            cap.onFlushed = () => { clearTimeout(t); resolve(); };
+            try { cap.node.port.postMessage('flush'); } catch { clearTimeout(t); resolve(); }
+          });
+        }
+        if (cur === cap) cur = null;
+        release(cap);
+        const out = new Uint8Array(cap.bytes);
+        let off = 0;
+        for (const c of cap.chunks) { out.set(c, off); off += c.byteLength; }
+        return out;
+      })();
+    }
+    return cap.closing;
+  }
+
+  // Hands the running capture to new listeners without closing the mic (wake word → the command after it), so
+  // words said in the same breath aren't lost while a new capture opens.
+  // seed: audio from before the handover that belongs to what follows (the wake phrase and what came after it),
+  // so stop() gives back the whole command.
+  function retarget({ onLevel = null, onChunk = null, keepBuffer = true, seed = [] } = {}) {
+    if (!cur || cur.closing) return false;
+    cur.onLevel = onLevel;
+    cur.onChunk = onChunk;
+    cur.keepBuffer = keepBuffer;
+    cur.chunks = keepBuffer ? seed.slice() : [];
+    cur.bytes = cur.chunks.reduce((n, c) => n + c.byteLength, 0);
+    return true;
   }
 
   function cue(kind) {
@@ -199,10 +249,11 @@ const VoiceAudio = (() => {
   return {
     start,
     stop,
+    retarget,
     cue,
     playWav,
     stopPlayback,
-    isActive: () => active,
+    isActive: () => !!cur,
     isPlaying: () => playing,
   };
 })();

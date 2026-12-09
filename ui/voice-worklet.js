@@ -17,9 +17,11 @@ if (typeof globalThis.AudioWorkletProcessor === 'function' && typeof globalThis.
       this.rmsCount = 0;
       this.active = true;
       this.port.onmessage = e => {
-        if (e.data === 'stop') {
+        // 'flush' (or the older 'stop'): hand over the partly filled frame, say so, and stop.
+        if (e.data === 'flush' || e.data === 'stop') {
           this.flush();
           this.active = false;
+          this.port.postMessage({ flushed: true });
         }
       };
     }

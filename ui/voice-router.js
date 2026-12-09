@@ -4,7 +4,11 @@
    Dual-mode: works in both Node unit tests and the browser page. */
 
 const VoiceRouter = (() => {
-  const RISKY_TOOLS = new Set(['Bash', 'PowerShell', 'Delete', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+  // Allowing by voice asks for a spoken "confirm" first unless the tool only reads. Anything else (a command, an
+  // edit, Codex asking for more access, Gemini, an MCP tool, Cursor) is treated as one that changes things.
+  const READ_ONLY_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'WebSearch', 'TodoWrite', 'NotebookRead']);
+  // The open chat's state. `C` is a top-level const in chat-feed.js, so it is never on window.
+  const openChat = () => (typeof window === 'object' && window.ChatUI && ChatUI.isOpen && ChatUI.isOpen() && typeof C === 'object' && C) ? C : null;
 
   const ORDINALS = {
     '1': 0, one: 0, first: 0,
@@ -26,6 +30,47 @@ const VoiceRouter = (() => {
     const pat = new RegExp(`^${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s,.-]+')}(?:[\\s,.:;!?-]+(?:please[\\s,]+)?|$)`, 'i');
     const stripped = raw.replace(pat, '').trim();
     return stripped;
+  }
+
+  // The words after the wake phrase in what was heard: '' when there's nothing after it yet, null when the
+  // phrase isn't in it at all. Matched on letters only, so "Hey, Switcher" and "hey switcher" both count, and the
+  // first time it's said, so "Hey Switcher, open Session Switcher" keeps its last word.
+  function afterWake(text, wakePhrase = 'hey switcher') {
+    text = String(text || '');
+    const words = String(wakePhrase || 'hey switcher').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return text;
+    const want = words.join(''), last = words[words.length - 1];
+    let letters = '';
+    const at = [];
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i].toLowerCase();
+      if (/[a-z0-9]/.test(ch)) { letters += ch; at.push(i); }
+    }
+    const rest = end => text.slice(end).replace(/^[\s,.:;!?'’-]+/, '').replace(/^please\b[\s,]*/i, '').trim();
+    let k = letters.indexOf(want);
+    if (k >= 0) return rest(at[k + want.length - 1] + 1);
+    const spoken = [...text.matchAll(/[a-z0-9]+/gi)];
+    // Heard a letter differently at the start ("Hey, switch her, …"): the opening words, one letter off at most.
+    if (want.length >= 8) {
+      let joined = '';
+      for (let n = 0; n < Math.min(spoken.length, words.length + 1); n++) {
+        joined += spoken[n][0].toLowerCase();
+        if (editDistance(joined, want) <= 1) return rest(spoken[n].index + spoken[n][0].length);
+      }
+    }
+    // Only its last word came through ("Switcher, open my work").
+    const w = spoken.find(m => m[0].toLowerCase() === last);
+    return w ? rest(w.index + w[0].length) : null;
+  }
+
+  function editDistance(a, b) {
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const row = [i];
+      for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = row;
+    }
+    return prev[b.length];
   }
 
   function parseProvider(word) {
@@ -95,7 +140,7 @@ const VoiceRouter = (() => {
     if (!p) return false;
     if (p.question) return false;
     if (p.defaultToNo) return true;
-    return RISKY_TOOLS.has(p.toolName || '');
+    return !READ_ONLY_TOOLS.has(p.toolName || '');
   }
 
   function parse(rawText, ctx = {}) {
@@ -270,8 +315,9 @@ const VoiceRouter = (() => {
   /* ---------- Browser Execution (only runs when invoked in the app UI) ---------- */
   function findPendingTarget() {
     const inChat = !!(window.ChatUI && ChatUI.isOpen && ChatUI.isOpen());
-    if (inChat && window.C && C.key) {
-      const cur = (S.activity || []).find(x => x.key === C.key);
+    const oc = openChat();
+    if (inChat && oc && oc.key) {
+      const cur = (S.activity || []).find(x => x.key === oc.key);
       if (cur && cur.pending && cur.pending.length) return { chat: cur, pending: cur.pending[0] };
     }
     const waiting = typeof awaiting === 'function' ? awaiting().filter(x => x.pending && x.pending.length) : [];
@@ -293,7 +339,7 @@ const VoiceRouter = (() => {
     const ta = inChat ? $('cText') : $('v6LText');
     const ctx = {
       inChat,
-      chatBusy: !!(inChat && window.C && (C.state === 'busy' || C.state === 'waiting')),
+      chatBusy: !!(inChat && openChat() && (C.state === 'busy' || C.state === 'waiting')),
       hasDraft: !!(ta && ta.value.trim()),
       projects: (S && S.projects) || [],
       activity: (S && S.activity) || [],
@@ -378,7 +424,7 @@ const VoiceRouter = (() => {
     if (cmd.type === 'next-chat' || cmd.type === 'prev-chat') {
       const list = (S.activity || []).filter(x => !x.parentKey);
       if (!list.length) { flashHud('done', 'No open chats', '', 1600); return { handled: true }; }
-      const idx = inChat && window.C ? list.findIndex(x => x.key === C.key) : -1;
+      const idx = inChat && openChat() ? list.findIndex(x => x.key === C.key) : -1;
       const nextIdx = cmd.type === 'next-chat' ? (idx + 1) % list.length : (idx - 1 + list.length) % list.length;
       openActivity(list[nextIdx]);
       flashHud('done', list[nextIdx].title || 'Switched chat', '', 1600);
@@ -399,14 +445,14 @@ const VoiceRouter = (() => {
     }
 
     if (cmd.type === 'race' || cmd.type === 'split') {
-      const cwd = cmd.project ? cmd.project.cwd : (inChat && window.C && C.info ? C.info.cwd : null);
+      const cwd = cmd.project ? cmd.project.cwd : (inChat && openChat() && C.info ? C.info.cwd : null);
       openRaceDialog(cwd, cmd.type === 'split' ? 'split' : undefined);
       flashHud('done', cmd.type === 'split' ? 'Split work' : 'Race', cmd.project ? cmd.project.name : '', 1800);
       return { handled: true };
     }
 
     if (cmd.type === 'queue') {
-      const cwd = cmd.project ? cmd.project.cwd : (inChat && window.C && C.info ? C.info.cwd : null);
+      const cwd = cmd.project ? cmd.project.cwd : (inChat && openChat() && C.info ? C.info.cwd : null);
       openTaskDialog(cwd);
       flashHud('done', 'Queue task', cmd.project ? cmd.project.name : '', 1800);
       return { handled: true };
@@ -419,7 +465,7 @@ const VoiceRouter = (() => {
         speakFeedback('confirm', 'Stopped.');
         return { handled: true };
       }
-      if (inChat && window.C && C.key) {
+      if (inChat && openChat() && C.key) {
         await api('/api/chat/stop', { key: C.key }).catch(() => {});
         flashHud('done', 'Stopped chat', '', 1500);
         speakFeedback('confirm', 'Stopped.');
@@ -440,7 +486,7 @@ const VoiceRouter = (() => {
     }
 
     if (cmd.type === 'close-chat') {
-      if (inChat && window.C && C.key) {
+      if (inChat && openChat() && C.key) {
         const cur = (S.activity || []).find(x => x.key === C.key);
         if (cur && typeof closeActivity === 'function') await closeActivity(cur);
         else ChatUI.close();
@@ -476,7 +522,7 @@ const VoiceRouter = (() => {
     }
 
     if (cmd.type === 'add-partner' && cmd.provider && cmd.provider !== 'both') {
-      if (!inChat || !window.C || !C.key) { flashHud('done', 'Open a chat first', '', 1800); return { handled: true }; }
+      if (!inChat || !openChat() || !C.key) { flashHud('done', 'Open a chat first', '', 1800); return { handled: true }; }
       await api('/api/chat/companion', { key: C.key, kind: cmd.provider });
       flashHud('done', `Brought in ${cmd.provider}`, '', 1800);
       speakFeedback('confirm', `Brought in ${cmd.provider}.`);
@@ -484,7 +530,7 @@ const VoiceRouter = (() => {
     }
 
     if (cmd.type === 'target-crew') {
-      if (!inChat || !window.C) { flashHud('done', 'Open a chat first', '', 1600); return { handled: true }; }
+      if (!inChat || !openChat()) { flashHud('done', 'Open a chat first', '', 1600); return { handled: true }; }
       const btn = cmd.target === 'both'
         ? document.querySelector('#cCrew [data-crew="both"]')
         : document.querySelector(`#cCrew [data-crew*="${cmd.target}"]`);
@@ -574,6 +620,7 @@ const VoiceRouter = (() => {
 
   const exported = {
     stripWakePrefix,
+    afterWake,
     parseProvider,
     matchProject,
     matchActivity,

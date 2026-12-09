@@ -29,8 +29,25 @@ const VoiceUI = (() => {
     speaking: false,
     lastVoiceChatKey: null,
     lastReplySeen: new Map(),
+    // Bumped whenever a capture starts, finishes or is cancelled: an answer that comes back for an older one
+    // (a transcription after Escape, a voice-activity result after Done) is dropped instead of acted on.
+    gen: 0,
+    target: null,      // where the capture began: { chatKey } (a chat) or { chatKey: null } (Home)
+    abort: null,       // the transcription request in flight
+    maxTimer: null,
+    wakeQueue: [],     // wake-word audio not sent yet; after a wake, the words that followed it
+    wakeSent: [],      // the last ~2.5 s sent to the wake word: a wake hands it on with the phrase in it
+    wakeHeard: false,
+    wakeChecking: false, // a wake being checked by the speech model before it counts (checkWake)
+    quietTimer: null,
+    heardSpeech: false,
+    vadReady: null,    // the voice-activity reset, which the first chunk waits for
+    routingSource: null,
+    confirmTimer: null,
   };
 
+  // The open chat's state. `C` is a top-level const in chat-feed.js, so it is never on window.
+  const openChat = () => (window.ChatUI && ChatUI.isOpen && ChatUI.isOpen() && typeof C === 'object' && C) ? C : null;
   const cfg = () => (st.status && st.status.config) || {};
   const inst = () => (st.status && st.status.install) || {};
   const canTranscribe = () => !!inst().canTranscribe;
@@ -39,7 +56,8 @@ const VoiceUI = (() => {
   const canSpeak = () => !!inst().canSpeak;
 
   function activeTint() {
-    if (window.ChatUI && ChatUI.isOpen && ChatUI.isOpen() && window.C && C.provider) return C.provider;
+    const c = openChat();
+    if (c && c.provider) return c.provider;
     if (S && S.navProv && S.navProv !== 'all') return S.navProv;
     return 'claude';
   }
@@ -102,7 +120,9 @@ const VoiceUI = (() => {
 
     const acts = $('vcHudActs');
     if (acts) {
-      if (st.mode === 'listening') {
+      if (st.mode === 'listening' && st.source === 'confirm') {
+        acts.innerHTML = '<button type="button" class="btn prime sm" data-vh="confirm-yes">Confirm</button><button type="button" class="btn quiet sm" data-vh="confirm-no">Cancel</button>';
+      } else if (st.mode === 'listening') {
         acts.innerHTML = st.source === 'ptt'
           ? '<button type="button" class="btn quiet sm" data-vh="cancel">Cancel</button>'
           : '<button type="button" class="btn prime sm" data-vh="stop">Done</button><button type="button" class="btn quiet sm" data-vh="cancel">Cancel</button>';
@@ -170,6 +190,8 @@ const VoiceUI = (() => {
         st.title = '';
         st.sub = '';
         renderHud();
+        // Everything that finishes shows a moment of HUD first, so this is when listening for the wake word resumes.
+        maybeResumeWake();
       }
     }, ms);
   }
@@ -232,7 +254,17 @@ const VoiceUI = (() => {
   async function resolvePendingConfirm(yes) {
     const fn = st.pendingConfirm;
     st.pendingConfirm = null;
-    if (!fn) { st.mode = 'idle'; renderHud(); return; }
+    clearTimeout(st.confirmTimer);
+    // Answered with a button while listening for "confirm": that capture is done with.
+    if (st.mode === 'listening' && st.source === 'confirm') {
+      st.gen++;
+      clearTimeout(st.maxTimer);
+      clearTimeout(st.quietTimer);
+      st.vadQueue = [];
+      await VoiceAudio.stop().catch(() => {});
+      st.source = null;
+    }
+    if (!fn) { st.mode = 'idle'; renderHud(); maybeResumeWake(); return; }
     if (yes) {
       await fn();
       flashHud('done', 'Confirmed', '', 1400);
@@ -249,19 +281,35 @@ const VoiceUI = (() => {
     st.title = title;
     st.sub = sub;
     renderHud();
-    speakFeedback('confirm', `${title}. Say confirm to proceed.`);
+    // Unanswered, it lapses: a "yes" said minutes later must not approve something.
+    clearTimeout(st.confirmTimer);
+    st.confirmTimer = setTimeout(() => {
+      if (st.pendingConfirm === onConfirm) resolvePendingConfirm(false).catch(() => {});
+    }, 30000);
+    // Asked hands-free (wake word or tap-and-talk): listen for the answer straight away, after the spoken prompt.
+    const handsFree = ['wake', 'toggle', 'confirm'].includes(st.routingSource) && canVad();
+    const prompt = speak(`${title}. Say confirm to proceed.`).catch(() => {});
+    if (handsFree) {
+      prompt.then(() => {
+        if (st.pendingConfirm === onConfirm && st.mode === 'confirm') beginListening('confirm').catch(() => {});
+      });
+    }
   }
 
   async function cancelAll() {
+    st.gen++; // whatever is still on its way back (a transcription, a voice-activity result) is dropped
+    if (st.abort) { try { st.abort.abort(); } catch { /* done */ } st.abort = null; }
     clearTimeout(st.hideTimer);
+    clearTimeout(st.maxTimer);
+    clearTimeout(st.quietTimer);
+    clearTimeout(st.confirmTimer);
     clearCountdown();
     st.pendingConfirm = null;
     st.vadQueue = [];
+    st.inPageHold = false;
     VoiceAudio.stopPlayback();
-    if (st.mode === 'listening') {
-      await VoiceAudio.stop().catch(() => {});
-      if (st.source === 'setup-test') { VoiceSetup.testing = false; renderVoiceBox(); }
-    }
+    if (!st.wakeRunning) await VoiceAudio.stop().catch(() => {});
+    if (st.source === 'setup-test' && typeof VoiceSetup === 'object') { VoiceSetup.testing = false; renderVoiceBox(); }
     st.mode = 'idle';
     st.source = null;
     st.title = '';
@@ -271,35 +319,95 @@ const VoiceUI = (() => {
   }
 
   // Pump PCM chunks into Silero VAD during tap-to-toggle or post-wake listening.
+  // Voice-activity detection: chunks go to the server one at a time, in order, after its reset.
   async function pumpVadQueue() {
-    if (st.vadInFlight || st.mode !== 'listening') return;
-    const chunk = st.vadQueue.shift();
-    if (!chunk) return;
+    if (st.vadInFlight || st.mode !== 'listening' || !st.vadQueue.length) return;
+    const gen = st.gen;
     st.vadInFlight = true;
     try {
+      if (st.vadReady) await st.vadReady;
+      if (gen !== st.gen || st.mode !== 'listening') return;
+      // Everything waiting goes in one request, so a slow answer never leaves a backlog.
+      const parts = st.vadQueue.splice(0);
+      const body = parts.length === 1 ? parts[0] : concatBytes(parts);
       const r = await fetch('/api/voice/chunk?rate=16000&mode=vad', {
         method: 'POST',
         headers: { 'x-switcher-token': TOKEN, 'content-type': 'application/octet-stream' },
-        body: chunk,
+        body,
       });
-      if (r.ok && st.mode === 'listening') {
-        const j = await r.json();
-        if (j.ended) {
-          st.vadQueue = [];
-          await VoiceAudio.stop().catch(() => {});
-          st.mode = 'idle';
-          const src = st.source;
-          st.source = null;
+      if (!r.ok || gen !== st.gen || st.mode !== 'listening') return;
+      const j = await r.json();
+      if (gen !== st.gen || st.mode !== 'listening') return;
+      if (j.speech || j.ended) st.heardSpeech = true;
+      if (j.ended && st.source === 'wake' && !st.wakeHeard) {
+        const rest = VoiceRouter.afterWake(j.text || '', cfg().wakePhrase);
+        if (rest === '') {
+          // Only the wake phrase so far ("Hey Switcher." … pause): keep listening; what comes next is the command.
+          st.wakeHeard = true;
+          st.heardSpeech = false;
+          st.title = 'Listening for your command…';
           renderHud();
-          await handleTranscript(j.text || '', j.ms || 0, src);
+          armQuiet(gen, 8000);
           return;
         }
+        // A wake with no wake phrase in what it heard was a false one: nothing is done with someone else's words.
+        if (rest === null) {
+          st.gen++;
+          clearTimeout(st.maxTimer);
+          clearTimeout(st.quietTimer);
+          st.vadQueue = [];
+          st.source = null;
+          await VoiceAudio.stop().catch(() => {});
+          flashHud('done', 'Didn’t catch that', '', 1200);
+          return;
+        }
+        j.text = rest;
       }
-    } catch { /* ignore chunk error; manual Done still works */ }
+      if (j.ended) {
+        st.gen++;
+        clearTimeout(st.quietTimer);
+        clearTimeout(st.maxTimer);
+        st.vadQueue = [];
+        st.mode = 'idle';
+        const src = st.source, target = st.target;
+        st.source = null;
+        renderHud();
+        const ended = st.gen;
+        await VoiceAudio.stop().catch(() => {});
+        // Esc or a new capture while the microphone closed: what was said is dropped, not acted on.
+        if (ended !== st.gen) return;
+        await handleTranscript(j.text || '', j.ms || 0, src, target);
+      }
+    } catch { /* a chunk that failed; Done still transcribes everything heard */ }
     finally {
       st.vadInFlight = false;
       if (st.vadQueue.length && st.mode === 'listening') pumpVadQueue();
     }
+  }
+
+  // Hands-free listening that hears nobody ends quietly, rather than holding the mic for two minutes after a
+  // false wake or a tap nobody followed up.
+  function armQuiet(gen, ms) {
+    clearTimeout(st.quietTimer);
+    st.heardSpeech = false;
+    st.quietTimer = setTimeout(async () => {
+      if (gen !== st.gen || st.mode !== 'listening' || st.heardSpeech) return;
+      const src = st.source;
+      st.gen++;
+      clearTimeout(st.maxTimer);
+      st.vadQueue = [];
+      st.source = null;
+      await VoiceAudio.stop().catch(() => {});
+      if (src === 'confirm' && st.pendingConfirm) { await resolvePendingConfirm(false); return; }
+      flashHud('done', 'Didn’t hear anything', '', 1200);
+    }, ms);
+  }
+
+  function concatBytes(parts) {
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
+    let off = 0;
+    for (const p of parts) { out.set(p, off); off += p.byteLength; }
+    return out;
   }
 
   async function beginListening(source = 'toggle') {
@@ -307,6 +415,8 @@ const VoiceUI = (() => {
     VoiceAudio.stopPlayback();
     clearTimeout(st.hideTimer);
     clearCountdown();
+    // One capture at a time.
+    if (st.mode === 'listening' || st.mode === 'transcribing') return false;
 
     if (!st.status) await loadVoiceStatus();
     if (!canTranscribe()) {
@@ -315,38 +425,65 @@ const VoiceUI = (() => {
       return false;
     }
 
-    // Pause background wake word while actively capturing a command.
-    if (st.wakeRunning) await stopWakeLoop();
+    const gen = ++st.gen;
+    // From the wake word, the microphone stays open and the command capture starts from the last ~2.3 s the wake
+    // word heard, the phrase itself included, plus everything since. The spotter only fires a moment after the
+    // phrase, by when "Hey Switcher, open my work" said in one breath is already into "open"; the words that
+    // count are the ones after the phrase in the transcript (afterWake).
+    const fromWake = source === 'wake' && st.wakeRunning && VoiceAudio.isActive();
+    const carry = fromWake ? [...st.wakeSent.slice(-18), ...st.wakeQueue] : [];
+    if (st.wakeRunning) {
+      // Not awaited: Listening must show at once, so a key let go straight away finds it and ends it.
+      // VoiceAudio.start below closes the wake word's capture first.
+      st.wakeRunning = false;
+      st.wakeInFlight = false;
+      syncMicButtons();
+    }
+    st.wakeQueue = [];
+    st.wakeSent = [];
+    st.wakeHeard = false; // the wake phrase on its own has been heard, so the next words are the command
 
-    const useVad = canVad() && (source === 'toggle' || source === 'wake');
+    const useVad = canVad() && ['toggle', 'wake', 'confirm'].includes(source);
+    const c = openChat();
     st.source = source;
+    st.target = { chatKey: c ? c.key : null };
     st.tint = activeTint();
     st.mode = 'listening';
-    st.title = source === 'ptt' ? 'Listening…' : useVad ? 'Listening (auto-stop)…' : 'Listening…';
-    st.sub = source === 'ptt' ? 'Release key to transcribe' : 'Speak now · click Done or press Esc';
-    st.vadQueue = [];
+    st.title = source === 'confirm' ? 'Say “confirm” or “cancel”' : source === 'ptt' ? 'Listening…' : useVad ? 'Listening (auto-stop)…' : 'Listening…';
+    st.sub = source === 'confirm' ? st.sub : source === 'ptt' ? 'Release key to transcribe' : 'Speak now · click Done or press Esc';
+    st.vadQueue = useVad ? carry : [];
     renderHud();
     if (cfg().chimes !== false) VoiceAudio.cue(source === 'wake' ? 'wake' : 'start');
 
-    if (useVad) {
-      fetch('/api/voice/reset', { method: 'POST', headers: { 'x-switcher-token': TOKEN } }).catch(() => {});
-    }
+    st.vadReady = useVad
+      ? fetch('/api/voice/reset', { method: 'POST', headers: { 'x-switcher-token': TOKEN } }).catch(() => {})
+      : null;
 
+    const listeners = {
+      // Kept for Done: what was said is transcribed whole even before the pause that ends it on its own.
+      keepBuffer: true,
+      onLevel: lvl => {
+        if (gen !== st.gen) return;
+        updateBars(lvl);
+        if (st.mode === 'listening') pushDesktopHud(true);
+      },
+      onChunk: useVad ? chunk => {
+        if (gen !== st.gen) return;
+        if (st.vadQueue.length < 60) st.vadQueue.push(chunk);
+        pumpVadQueue();
+      } : null,
+    };
     try {
-      await VoiceAudio.start({
-        deviceId: cfg().deviceId || '',
-        keepBuffer: !useVad,
-        onLevel: lvl => {
-          updateBars(lvl);
-          if (st.mode === 'listening') pushDesktopHud(true);
-        },
-        onChunk: useVad ? chunk => {
-          if (st.vadQueue.length < 30) st.vadQueue.push(chunk);
-          pumpVadQueue();
-        } : null,
-      });
+      // Done transcribes the kept audio, so it starts with the carried phrase too (afterWake takes it off).
+      if (!(fromWake && VoiceAudio.retarget({ ...listeners, seed: carry }))) await VoiceAudio.start({ deviceId: cfg().deviceId || '', ...listeners });
+      if (gen !== st.gen) return false;
+      // Long enough for any command; a capture nobody ends doesn't run on.
+      st.maxTimer = setTimeout(() => { if (gen === st.gen && st.mode === 'listening') finishListening().catch(() => {}); }, 110000);
+      if (useVad) armQuiet(gen, source === 'toggle' ? 12000 : 8000);
+      if (useVad && st.vadQueue.length) pumpVadQueue();
       return true;
     } catch (err) {
+      if ((err && err.cancelled) || gen !== st.gen) return false;
       st.mode = 'error';
       st.title = 'Microphone unavailable';
       const macDenied = S && S.platform === 'darwin' && (err.name === 'NotAllowedError' || /denied|permission/i.test(err.message || ''));
@@ -361,44 +498,60 @@ const VoiceUI = (() => {
 
   async function finishListening() {
     if (st.mode !== 'listening') return;
-    const src = st.source;
+    const gen = ++st.gen; // a voice-activity answer still on its way is for this capture: everything heard goes below instead
+    clearTimeout(st.maxTimer);
+    clearTimeout(st.quietTimer);
+    const src = st.source, target = st.target;
+    st.vadQueue = [];
+    st.mode = 'transcribing';
+    st.title = 'Transcribing locally…';
+    st.sub = 'Parakeet CPU';
+    renderHud();
     const pcm = await VoiceAudio.stop().catch(() => new Uint8Array(0));
-    if (src === 'setup-test') { VoiceSetup.testing = false; }
+    if (gen !== st.gen) return;
+    if (src === 'setup-test' && typeof VoiceSetup === 'object') VoiceSetup.testing = false;
 
     if (!pcm || pcm.byteLength < 640) {
       st.mode = 'idle';
       st.source = null;
       renderHud();
       if (src === 'setup-test') { VoiceSetup.testResult = { text: '', ms: 0 }; renderVoiceBox(); }
+      if (src === 'confirm' && st.pendingConfirm) await resolvePendingConfirm(false);
       maybeResumeWake();
       return;
     }
 
-    st.mode = 'transcribing';
-    st.title = 'Transcribing locally…';
-    st.sub = 'Parakeet CPU';
-    renderHud();
     if (cfg().chimes !== false) VoiceAudio.cue('stop');
-
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    st.abort = ctl;
     try {
       const r = await fetch('/api/voice/transcribe?rate=16000', {
         method: 'POST',
         headers: { 'x-switcher-token': TOKEN, 'content-type': 'application/octet-stream' },
         body: pcm,
+        ...(ctl ? { signal: ctl.signal } : {}),
       });
       const j = await r.json().catch(() => ({}));
+      if (gen !== st.gen) return; // cancelled while it was transcribing
       if (!r.ok) throw new Error(j.error || `Transcription failed (${r.status}).`);
       st.source = null;
-      await handleTranscript(j.text || '', j.ms || 0, src);
+      let text = j.text || '';
+      // Done after a wake: what was kept starts with the wake phrase.
+      if (src === 'wake') { const rest = VoiceRouter.afterWake(text, cfg().wakePhrase); if (rest !== null) text = rest; }
+      await handleTranscript(text, j.ms || 0, src, target);
+      // A command that showed nothing of its own still clears the HUD.
+      if (st.mode === 'transcribing') { st.mode = 'idle'; renderHud(); maybeResumeWake(); }
     } catch (err) {
+      if (gen !== st.gen) return;
       st.source = null;
       flashHud('error', 'Voice error', err.message || 'Could not transcribe.', 3500);
       if (cfg().chimes !== false) VoiceAudio.cue('err');
-      maybeResumeWake();
+    } finally {
+      if (st.abort === ctl) st.abort = null;
     }
   }
 
-  async function handleTranscript(rawText, ms, src) {
+  async function handleTranscript(rawText, ms, src, target = null) {
     let text = String(rawText || '').trim();
     if (src === 'setup-test') {
       VoiceSetup.testResult = { text, ms };
@@ -432,17 +585,35 @@ const VoiceUI = (() => {
         maybeResumeWake();
         return;
       }
+      // Anything else isn't a yes. Said as the answer, it cancels; said as a new command, the old question lapses.
+      if (src === 'confirm') {
+        await resolvePendingConfirm(false);
+        flashHud('done', 'Not confirmed', `Heard “${text.slice(0, 60)}”`, 2200);
+        return;
+      }
+      st.pendingConfirm = null;
+      clearTimeout(st.confirmTimer);
     }
 
     // Phase 3 Command Router hook (if loaded and not forced to a single input box).
     if (window.VoiceRouter && typeof window.VoiceRouter.route === 'function') {
-      const routed = await window.VoiceRouter.route(text, {
-        source: src,
-        confirmRisky: cfg().confirmRiskyApproval !== false,
-        askConfirm,
-        flashHud,
-        speakFeedback,
-      });
+      st.routingSource = src;
+      let routed;
+      try {
+        routed = await window.VoiceRouter.route(text, {
+          source: src,
+          confirmRisky: cfg().confirmRiskyApproval !== false,
+          askConfirm,
+          flashHud,
+          speakFeedback,
+        });
+      } catch (err) {
+        flashHud('error', 'Couldn’t do that', (err && err.message) || '', 3200);
+        if (cfg().chimes !== false) VoiceAudio.cue('err');
+        return;
+      } finally {
+        st.routingSource = null;
+      }
       if (routed && routed.handled) {
         if (cfg().chimes !== false && routed.ok !== false) VoiceAudio.cue('ok');
         maybeResumeWake();
@@ -451,15 +622,21 @@ const VoiceUI = (() => {
     }
 
     // Dictation fallback: insert into active chat or Home launcher.
-    await dictateText(text, src);
+    await dictateText(text, src, target);
     maybeResumeWake();
   }
 
-  async function dictateText(text, src) {
+  async function dictateText(text, src, from = null) {
     const mode = cfg().sendMode || 'countdown';
-    const inChat = !!(window.ChatUI && ChatUI.isOpen && ChatUI.isOpen());
-    const taChat = inChat ? $('cText') : null;
-    const taHome = !inChat && src !== 'chat' ? $('v6LText') : null;
+    const c = openChat();
+    // Only where the capture began: switching chats (or between Home and a chat) while it was being transcribed
+    // mustn't put the words, or send them, somewhere else.
+    if (from && (from.chatKey || null) !== (c ? c.key : null)) {
+      flashHud('done', 'Not added: you moved on', `“${text.slice(0, 90)}”`, 3600);
+      return;
+    }
+    const taChat = c ? $('cText') : null;
+    const taHome = !c && src !== 'chat' ? $('v6LText') : null;
     const target = taChat || taHome;
 
     if (!target) {
@@ -473,12 +650,20 @@ const VoiceUI = (() => {
     if (taChat && typeof grow === 'function') grow();
     target.focus();
 
+    const chatKey = c ? c.key : null;
     const doSend = async () => {
-      if (taChat) {
-        if (window.C && C.key) st.lastVoiceChatKey = C.key;
+      // Sent only if it's still the same chat (or Home) with the words still there.
+      const now = openChat();
+      const box = chatKey ? $('cText') : $('v6LText');
+      if ((now ? now.key : null) !== chatKey || !box || !box.value.includes(text)) {
+        toast('Not sent: the chat or the message changed. It’s still in its box.', 3000);
+        return;
+      }
+      if (chatKey) {
+        st.lastVoiceChatKey = chatKey;
         const form = $('cCompose');
         if (form) form.requestSubmit ? form.requestSubmit() : $('cSend')?.click();
-      } else if (taHome && typeof V6Home === 'object' && V6Home.launch) {
+      } else if (typeof V6Home === 'object' && V6Home.launch) {
         await V6Home.launch();
       }
     };
@@ -521,40 +706,101 @@ const VoiceUI = (() => {
     if (cfg().muteWake || st.wakeMute) return;
     if (typeof inQuietHours === 'function' && inQuietHours()) return;
     if (navigator.webdriver) return;
+    // Only at the PC: the wake word listens on this computer's microphone, not a phone's or another PC's view.
+    if (window.REMOTE) return;
     st.wakeRunning = true;
+    st.wakeQueue = [];
     syncMicButtons();
     try {
       await VoiceAudio.start({
         deviceId: cfg().deviceId || '',
         keepBuffer: false,
         onChunk: chunk => {
-          if (!st.wakeRunning || st.wakeInFlight) return;
-          st.wakeInFlight = true;
-          fetch('/api/voice/chunk?rate=16000&mode=wake', {
-            method: 'POST',
-            headers: { 'x-switcher-token': TOKEN, 'content-type': 'application/octet-stream' },
-            body: chunk,
-          })
-            .then(r => (r.ok ? r.json() : null))
-            .then(j => {
-              if (j && j.wake && st.wakeRunning) {
-                beginListening('wake').catch(() => {});
-              }
-            })
-            .catch(() => {})
-            .finally(() => { st.wakeInFlight = false; });
+          if (!st.wakeRunning) return;
+          // Talk-back playing: its own words aren't listened to.
+          if (VoiceAudio.isPlaying()) { st.wakeQueue = []; return; }
+          st.wakeQueue.push(chunk);
+          // Audio that waits while the server is busy is kept (up to ~3 s) and sent together, not dropped:
+          // a phrase with a hole in it isn't recognised.
+          const cap = st.wakeChecking ? 120 : 24;
+          if (st.wakeQueue.length > cap) st.wakeQueue.splice(0, st.wakeQueue.length - cap);
+          sendWakeAudio();
         },
       });
+      // (Stopped while the mic was opening: VoiceAudio.stop cancelled the start, which threw into the catch.)
     } catch {
       st.wakeRunning = false;
       syncMicButtons();
     }
   }
 
+  function sendWakeAudio() {
+    if (st.wakeInFlight || st.wakeChecking || !st.wakeRunning || !st.wakeQueue.length) return;
+    const parts = st.wakeQueue.splice(0);
+    st.wakeSent.push(...parts);
+    if (st.wakeSent.length > 20) st.wakeSent.splice(0, st.wakeSent.length - 20);
+    st.wakeInFlight = true;
+    fetch('/api/voice/chunk?rate=16000&mode=wake', {
+      method: 'POST',
+      headers: { 'x-switcher-token': TOKEN, 'content-type': 'application/octet-stream' },
+      body: parts.length === 1 ? parts[0] : concatBytes(parts),
+    })
+      .then(async r => {
+        if (r.ok) return r.json();
+        // Not allowed here, the models being replaced, or an engine that keeps failing: stop instead of asking eight
+        // times a second. The minute check starts it again once it can. What needs you is said, once.
+        if ([403, 409, 503].includes(r.status)) {
+          stopWakeLoop().catch(() => {});
+          const j = await r.json().catch(() => ({}));
+          const say = { 'voice-wake-phrase': 'The wake phrase can’t be listened for. Pick another in Setup → Voice.', 'voice-engine-crashing': 'The speech engine keeps stopping, so the wake word is paused for a few minutes.' }[j.reason];
+          if (say && st.wakeWarned !== j.reason) { st.wakeWarned = j.reason; toast(say, 6000); }
+        }
+        return null;
+      })
+      .then(j => {
+        if (j && j.wake && st.wakeRunning) checkWake().catch(() => {});
+      })
+      .catch(() => {})
+      .finally(() => {
+        st.wakeInFlight = false;
+        if (st.wakeRunning) sendWakeAudio();
+      });
+  }
+
+  // The spotter now and then fires on a look-alike ("Hey, can you check the stitches…"). Before it chimes, the
+  // speech model checks the last couple of seconds really hold the wake phrase; ordinary talk goes by without a
+  // sound. Meanwhile nothing more is sent to the spotter: what's said next waits in st.wakeQueue, and
+  // beginListening carries it, with the phrase, into the command.
+  async function checkWake() {
+    if (st.wakeChecking) return;
+    const heard = st.wakeSent.slice(-18);
+    if (!heard.length) return;
+    const queue = st.wakeQueue; // a new array once the loop stops or listening starts: then this wake is old news
+    st.wakeChecking = true;
+    let go = true;
+    try {
+      const r = await fetch('/api/voice/transcribe?rate=16000', {
+        method: 'POST',
+        headers: { 'x-switcher-token': TOKEN, 'content-type': 'application/octet-stream' },
+        body: concatBytes(heard),
+      });
+      // Couldn't check: the spotter is trusted.
+      if (r.ok) {
+        const j = await r.json().catch(() => ({}));
+        go = VoiceRouter.afterWake(j.text || '', cfg().wakePhrase) !== null;
+      }
+    } catch { /* trusted, as above */ }
+    finally { st.wakeChecking = false; }
+    if (!st.wakeRunning || st.mode !== 'idle' || st.wakeQueue !== queue) return;
+    if (go) await beginListening('wake');
+    else sendWakeAudio();
+  }
+
   async function stopWakeLoop() {
     if (!st.wakeRunning) return;
     st.wakeRunning = false;
     st.wakeInFlight = false;
+    st.wakeQueue = [];
     await VoiceAudio.stop().catch(() => {});
     syncMicButtons();
   }
@@ -637,7 +883,8 @@ const VoiceUI = (() => {
       const msg = window.VoiceDigest && typeof window.VoiceDigest.summarizeReply === 'function'
         ? window.VoiceDigest.summarizeReply(x)
         : `${x.title || 'Your chat'} finished replying.`;
-      const viewing = !!(window.ChatUI && ChatUI.isOpen && ChatUI.isOpen() && window.C && C.key && x.key === C.key);
+      const oc = openChat();
+      const viewing = !!(oc && oc.key && x.key === oc.key);
       const rearm = !!(cfg().continuousMode && viewing && st.lastVoiceChatKey === x.key && st.mode === 'idle' && canVad());
       if (cfg().talkBack === 'summaries' && canSpeak()) {
         speak(msg).then(() => { if (rearm && st.mode === 'idle') beginListening('toggle').catch(() => {}); }).catch(() => {});
@@ -649,6 +896,8 @@ const VoiceUI = (() => {
 
   function onStatus(next) {
     st.status = next;
+    // Voice turned off: everything stops, the capture under way and a countdown too, not only the wake word.
+    if (!cfg().enabled && st.mode !== 'idle') cancelAll().catch(() => {});
     syncMicButtons();
     if (cfg().enabled && cfg().wakeEnabled && canWake() && !cfg().muteWake && !st.wakeMute) {
       if (st.mode === 'idle' && !st.wakeRunning) startWakeLoop().catch(() => {});
@@ -729,6 +978,14 @@ const VoiceUI = (() => {
       finishListening().catch(() => {});
     }
   }, true);
+  // The window losing focus mid-hold never gets the key-up: treat it as letting go.
+  const letGo = () => {
+    if (!st.inPageHold) return;
+    st.inPageHold = false;
+    finishListening().catch(() => {});
+  };
+  window.addEventListener('blur', letGo);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
 
   // Cleanly stop TTS playback if user starts typing into a chat box.
   document.addEventListener('keydown', e => {

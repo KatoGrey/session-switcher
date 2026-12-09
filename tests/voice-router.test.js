@@ -27,6 +27,25 @@ test('voice-router: strips wake phrase prefix cleanly for one-breath commands', 
   assert.equal(vr.stripWakePrefix('Switch to Rebirth', 'hey switcher'), 'Switch to Rebirth');
 });
 
+test('voice-router: afterWake keeps the words after the first wake phrase, waits on the phrase alone, and refuses a false wake', () => {
+  const { afterWake } = require('../ui/voice-router');
+  assert.equal(afterWake('Hey Switcher, open my work.', 'hey switcher'), 'open my work.');
+  assert.equal(afterWake('Hey, switcher. Please go home', 'hey switcher'), 'go home');
+  assert.equal(afterWake('Hey Switcher.', 'hey switcher'), '');
+  // The first time it's said: a later "switcher" belongs to the command.
+  assert.equal(afterWake('Hey Switcher, open Session Switcher', 'hey switcher'), 'open Session Switcher');
+  assert.equal(afterWake('Hey Switcher, fix the switcher bug', 'hey switcher'), 'fix the switcher bug');
+  // Heard a letter off at the start, or only its last word.
+  assert.equal(afterWake('Hey switch her, go home.', 'hey switcher'), 'go home.');
+  assert.equal(afterWake('Switcher, open my work', 'hey switcher'), 'open my work');
+  // Ordinary talk the spotter mistook: nothing to act on.
+  assert.equal(afterWake('Hey, switch it off for a second.', 'hey switcher'), null);
+  assert.equal(afterWake('The switch in the hallway is broken.', 'hey switcher'), null);
+  // A short last word is matched as a whole word, not inside another.
+  assert.equal(afterWake('Set the maximum to ten', 'hey max'), null);
+  assert.equal(afterWake('Hey Max, go home', 'hey max'), 'go home');
+});
+
 test('voice-router: parses new chat, race, split, and queue commands with fuzzy projects & assistants', () => {
   const vr = require('../ui/voice-router');
   const ctx = sampleCtx();
@@ -151,6 +170,15 @@ test('voice-router: parses approvals, safety risk detection, deny notes, and mul
   assert.equal(vr.isRiskyPending({ toolName: 'Bash', detail: 'rm -rf dist' }), true);
   assert.equal(vr.isRiskyPending({ toolName: 'Write' }), true);
   assert.equal(vr.isRiskyPending({ toolName: 'WebSearch' }), false);
+  assert.equal(vr.isRiskyPending({ toolName: 'Read' }), false);
+  // Anything that isn't a plain read asks for a spoken confirm: Codex asking for more access, Gemini, MCP, Cursor.
+  assert.equal(vr.isRiskyPending({ toolName: 'Permissions' }), true);
+  assert.equal(vr.isRiskyPending({ toolName: 'Gemini' }), true);
+  assert.equal(vr.isRiskyPending({ toolName: 'mcp__latitude__run' }), true);
+  assert.equal(vr.isRiskyPending({ toolName: 'Cursor tool' }), true);
+  assert.equal(vr.isRiskyPending({ toolName: 'WebFetch' }), true);
+  assert.equal(vr.isRiskyPending({}), true);
+  assert.equal(vr.isRiskyPending({ toolName: 'AskUserQuestion', question: true }), false);
 });
 
 test('voice-router: natural prose falls through cleanly to dictation without false command hijacks', () => {

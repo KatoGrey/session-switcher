@@ -2281,15 +2281,20 @@ function readBinary(req, max = 12 * 1024 * 1024) {
 
 async function voiceApi(req, res, url, remote) {
   const route = `${req.method} ${url.pathname}`;
+  // A microphone's sample rate, kept to what one gives.
+  const voiceRate = () => Math.max(8000, Math.min(48000, Math.round(Number(url.searchParams.get('rate')) || 16000)));
   if (route === 'GET /api/voice/status') return send(res, 200, voice.status());
   if (route === 'POST /api/voice/transcribe') {
     const buf = await readBinary(req, 12 * 1024 * 1024);
-    const rate = Number(url.searchParams.get('rate')) || 16000;
-    return send(res, 200, await voice.transcribe(buf, { sampleRate: rate }));
+    return send(res, 200, await voice.transcribe(buf, { sampleRate: voiceRate() }));
   }
+  // The wake word and speech detector are one live stream, the PC's own microphone: another device's audio
+  // would mix into it, and its reset would wipe a command being spoken at the PC. (Transcribe and speak are
+  // one-off and stay open to paired devices.)
+  if (remote && (route === 'POST /api/voice/chunk' || route === 'POST /api/voice/reset')) throw fail(403, 'Live listening works only at the PC itself.', 'voice-pc-only');
   if (route === 'POST /api/voice/chunk') {
     const buf = await readBinary(req, 512 * 1024);
-    const rate = Number(url.searchParams.get('rate')) || 16000;
+    const rate = voiceRate();
     const mode = url.searchParams.get('mode') === 'wake' ? 'wake' : 'vad';
     return send(res, 200, await voice.streamChunk(buf, { sampleRate: rate, mode }));
   }

@@ -31,7 +31,8 @@ function findBrowser() {
 const open = new Set();
 process.on('exit', () => { for (const b of [...open]) b.close(); });
 
-async function launchOnce({ width = 1440, height = 900, mobile = false, scale = null } = {}) {
+// args: extra browser flags, for a check that needs them (the real-voice check's audio flags).
+async function launchOnce({ width = 1440, height = 900, mobile = false, scale = null, args = [] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-browser-'));
   const proc = spawn(findBrowser(), [
     '--remote-debugging-pipe', '--headless=new', `--user-data-dir=${dir}`, `--window-size=${width},${height}`,
@@ -40,6 +41,7 @@ async function launchOnce({ width = 1440, height = 900, mobile = false, scale = 
     // background, where timers, animation frames and resize observers slow down or stop.
     '--disable-extensions', '--disable-sync', '--disable-features=msEdgeSyncConsent,EdgeSync',
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+    ...args,
     'about:blank',
   ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   // The protocol's own pipe: messages are JSON, each ended by a NUL.

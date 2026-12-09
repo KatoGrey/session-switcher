@@ -188,7 +188,7 @@ function renderVoiceBox() {
         </select>
       </div>
 
-      <label class="toggle"><input type="checkbox" data-vc-cfg="confirmRiskyApproval" ${c.confirmRiskyApproval !== false ? 'checked' : ''}><span><b>Confirm before approving shell/write actions by voice</b><span>Safer for hands-free use: saying “allow” on a command asks for a quick second “confirm” before running.</span></span></label>
+      <label class="toggle"><input type="checkbox" data-vc-cfg="confirmRiskyApproval" ${c.confirmRiskyApproval !== false ? 'checked' : ''}><span><b>Confirm before approving by voice</b><span>Safer for hands-free use: saying “allow” to anything but reading files or searching (a command, an edit, more access, a tool) asks for a quick second “confirm” first.</span></span></label>
       <label class="toggle"><input type="checkbox" data-vc-cfg="continuousMode" ${c.continuousMode ? 'checked' : ''}><span><b>Continuous conversation mode inside chats</b><span>After you speak to an open chat and it finishes replying, the mic automatically re-arms for your next turn (say “stop” or press Esc to pause).</span></span></label>
       <label class="toggle"><input type="checkbox" data-vc-cfg="chimes" ${c.chimes !== false ? 'checked' : ''}><span><b>Subtle voice cues</b><span>Soft audio ticks when listening begins and when a command matches.</span></span></label>
     </div>
