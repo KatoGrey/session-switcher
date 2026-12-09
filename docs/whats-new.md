@@ -63,6 +63,36 @@ Click a chat to open it; **Got it** puts the card away. It's in the new design, 
 - Long chats do about half the work while a reply streams.
 - In the tray or minimized, the window doesn't redraw or reload the chat list until it's back. It used to do both every few seconds, all day.
 
+## Fixed in 6.21.5
+
+- Since 6.21, the desktop app didn't show its notifications (a chat needs you, a chat replied). They're back.
+
+**Voice**
+
+- The wake word missed "Hey Switcher" about one time in ten, and more often after it had woken once. It now listens twice, a fifth of a second apart, and catches it nearly every time.
+- Before it chimes, it checks that what it heard really was the wake phrase, so talk that only sounds a bit like it ("hey, switch it off") no longer sets it off.
+- "Hey Switcher, open my work" in one breath lost words or did nothing. It works now, and so does "Hey Switcher", a pause, then the command. Words after the wake phrase are kept even when they repeat it ("Hey Switcher, open Session Switcher").
+- Words could go missing from the start of what you said when the PC was busy. Every word is kept now.
+- A quick tap of the key, switching to another window while holding it, or pressing Esc could leave the microphone on. It always turns off now.
+- After a wake word or a tap, if you say nothing, it stops listening after a few seconds instead of keeping the microphone open for two minutes. Clicking Done keeps everything you said after the wake word.
+- What you dictate goes to the chat you were in when you spoke. If you've moved to another chat by the time it's ready, it isn't added there.
+- Saying "allow" now asks for a quick "confirm" for anything except reading files and searching. Before, only commands and file edits did. When you spoke the request hands-free, you can answer "confirm" or "cancel" by voice too, and an unanswered confirm lapses after 30 seconds.
+- If the speech engine stops answering or keeps crashing, it restarts by itself, waits between tries, and tells you once instead of failing on every word. A long transcription no longer makes it restart.
+- Cancel now works while a voice download is being put in place, and the copy you had stays as it was.
+- The wake word listens only at the PC itself, not in the app on your phone or another computer.
+
+**Latitude, Gemini and Full access**
+
+- A Postgres or other database query that changes data (delete, update, insert and the like) now asks before it runs, in Claude, Codex and Gemini. Before, any Postgres query ran without asking. Plain reads still run straight away.
+- Latitude tools that change something now ask wherever the change sits in the tool's name (like "get-and-resolve-…"), not only when it comes first.
+- Turning Full access off while a Codex, Gemini or Cursor chat is mid-reply: that chat goes back when its reply ends, and the message says so. Before, it counted that chat as already changed back.
+- If a request a chat was going to allow by itself can't be answered, you now get the usual card to answer it. Before, the chat could sit waiting with nothing to press.
+- Gemini: sending a new message while Gemini waits for your OK now tells Gemini you declined, so it can carry on knowing that. Before, the step just failed.
+- Gemini: a message sent while the chat is stopping is refused with a clear note, and messages that were waiting come back to you.
+- Gemini: requests it runs without asking (Full access, Latitude reads) no longer flash a card or show the chat as waiting.
+- Gemini: a chat whose start-up failed no longer tries to reopen an empty conversation.
+- Gemini subagents on Windows: prompts with quotes or other special characters arrive whole.
+
 ## Fixed in 6.21.4
 
 - Voice: the Speech engine downloaded but still showed Download, so nothing in Voice could start. It now shows Ready. If you downloaded it in 6.21.2, it shows **Update** once (about 22 MB).
