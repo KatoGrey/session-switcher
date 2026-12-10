@@ -1232,6 +1232,24 @@ document.addEventListener('DOMContentLoaded', () => {
     const thumb = t.closest('.thumb, .pic-b'); if (thumb) return lightbox(thumb.dataset.full, thumb);
     const cc = t.closest('.code-copy');
     if (cc) return copyText(cc.closest('.code').querySelector('code').textContent, null).then(ok => { if (ok) copiedButton(cc); });
+    const codeRun = t.closest('.code-run');
+    if (codeRun && window.TermUI) {
+      const raw = codeRun.closest('.code').querySelector('code').textContent;
+      const cmd = window.TermSafety ? TermSafety.extractCommand(raw) : raw.trim();
+      return TermUI.run(cmd, { cwd: C.info && C.info.cwd });
+    }
+    const codePaste = t.closest('.code-paste');
+    if (codePaste && window.TermUI) {
+      const raw = codePaste.closest('.code').querySelector('code').textContent;
+      return TermUI.paste(raw, { execute: false, cwd: C.info && C.info.cwd }).then(tab => {
+        if (!tab) return;
+        const lbl = codePaste.querySelector('span');
+        const was = lbl ? lbl.textContent : '';
+        if (lbl) lbl.textContent = 'Sent ✓';
+        codePaste.classList.add('copied');
+        setTimeout(() => { if (lbl) lbl.textContent = was; codePaste.classList.remove('copied'); }, 1500);
+      });
+    }
     const more = t.closest('.tg-more'); if (more) { const g = more.closest('.tools'); g.classList.toggle('open'); updateGroup(g); return; }
     const rm = t.closest('[data-rm]'); if (rm) { const [a] = C.attachments.splice(+rm.dataset.rm, 1); if (a && a.url) URL.revokeObjectURL(a.url); renderAttachments(); return; }
     // A picture you're about to send: full size, to check it (and copy or save it).
@@ -1463,6 +1481,12 @@ const copyOut = (text, what = 'Copied.') => copyText(text, what);
 // A Copy button says so for a moment once it has copied.
 function copiedButton(b) {
   clearTimeout(b._copied);
+  if (b.querySelector('svg') && !b.textContent.trim()) {
+    if (!b._origHtml) b._origHtml = b.innerHTML;
+    b.textContent = '✓'; b.classList.add('copied');
+    b._copied = setTimeout(() => { b.innerHTML = b._origHtml; b.classList.remove('copied'); }, 1600);
+    return;
+  }
   if (!b.dataset.label) b.dataset.label = b.textContent;
   b.textContent = 'Copied ✓'; b.classList.add('copied');
   b._copied = setTimeout(() => { b.textContent = b.dataset.label; b.classList.remove('copied'); }, 1600);

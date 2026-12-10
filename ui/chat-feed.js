@@ -142,7 +142,17 @@ function hl(code, lang) {
   return out + esc(code.slice(last));
 }
 function codeBlock(code, lang) {
-  return `<div class="code"><div class="code-h"><span>${esc(lang || 'code')}</span><button type="button" class="code-copy">Copy</button></div><pre tabindex="0"><code>${hl(code, lang)}</code></pre></div>`;
+  const ts = window.TermSafety;
+  const runnable = !!(ts && ts.isRunnableBlock && ts.isRunnableBlock(code, lang));
+  const compact = !!(runnable && ts.isCompactCommand && ts.isCompactCommand(code, lang));
+  const runIcon = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.2 9.8 6 3 9.8z"/></svg>';
+  const pasteIcon = '<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.2 5.7 7 2.5 9.8M7 9.8h4.5"/></svg>';
+  const copyIcon = '<svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1.2"/><path d="M9.5 4.5V3.2A1.2 1.2 0 0 0 8.3 2H3.2A1.2 1.2 0 0 0 2 3.2v5.1a1.2 1.2 0 0 0 1.2 1.2h1.3"/></svg>';
+  if (compact) {
+    return `<div class="code code-cmd"><pre tabindex="0"><code>${hl(code, lang || 'sh')}</code></pre><div class="code-acts"><button type="button" class="code-run" title="Run in terminal" aria-label="Run command in terminal">${runIcon}</button><button type="button" class="code-copy" title="Copy command" aria-label="Copy command">${copyIcon}</button></div></div>`;
+  }
+  const acts = `<div class="code-acts">${runnable ? `<button type="button" class="code-run" title="Run in terminal">${runIcon}<span>Run</span></button>` : ''}<button type="button" class="code-paste" title="Paste into terminal without pressing Enter">${pasteIcon}<span>Terminal</span></button><button type="button" class="code-copy">Copy</button></div>`;
+  return `<div class="code"><div class="code-h"><span>${esc(lang || 'code')}</span>${acts}</div><pre tabindex="0"><code>${hl(code, lang)}</code></pre></div>`;
 }
 const LIST_RE = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/;
 function list(lines, i) {
@@ -888,7 +898,7 @@ footer{margin-top:40px;color:var(--soft);font-size:13px;border-top:1px solid var
 function pageHtml(markdown) {
   const div = document.createElement('div');
   div.innerHTML = md(markdown);
-  div.querySelectorAll('button').forEach(b => { if (b.classList.contains('code-copy')) b.remove(); else { const c = document.createElement('code'); c.textContent = b.textContent; b.replaceWith(c); } });
+  div.querySelectorAll('button').forEach(b => { if (b.classList.contains('code-copy') || b.classList.contains('code-run') || b.classList.contains('code-paste')) b.remove(); else { const c = document.createElement('code'); c.textContent = b.textContent; b.replaceWith(c); } });
   return div.innerHTML;
 }
 function chatPage() {

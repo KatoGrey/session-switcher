@@ -277,3 +277,88 @@ body.solo .c-termbtn { display: none; }
 body.remote-device .c-termbtn,
 body.remote-device .code-run,
 body.remote-device .code-paste { display: none !important; }
+
+/* ---------- Inline Run (▷) & Paste-to-terminal (>_) controls on chat code blocks ---------- */
+.code-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.code-run, .code-paste {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: none;
+  border: 1px solid var(--seam-2);
+  border-radius: 5px;
+  padding: 3px 8px;
+  font: 550 11px/1.2 var(--f-ui, var(--f-label));
+  letter-spacing: .04em;
+  text-transform: none;
+  color: var(--ash);
+  cursor: pointer;
+  transition: color .14s ease, border-color .14s ease, background-color .14s ease;
+}
+.code-run:hover {
+  color: var(--parch);
+  border-color: color-mix(in srgb, var(--ok, #6db57d) 55%, var(--seam-2));
+  background: color-mix(in srgb, var(--ok, #6db57d) 12%, transparent);
+}
+.code-paste:hover {
+  color: var(--parch);
+  border-color: color-mix(in srgb, var(--focus, var(--gilt)) 55%, var(--seam-2));
+  background: color-mix(in srgb, var(--focus, var(--gilt)) 10%, transparent);
+}
+.code-paste.copied {
+  color: var(--parch);
+  border-color: color-mix(in srgb, var(--ok, #6db57d) 65%, var(--seam-2));
+}
+
+/* Compact single-line runnable command card (matches Claude Code Desktop's inline `claude --resume ... ▷ ⧉` bar). */
+.code.code-cmd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 8px;
+  margin: 0 0 10px;
+}
+.code.code-cmd > pre {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0 !important;
+  background: transparent;
+  font: 450 13px/1.45 var(--f-mono);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.code.code-cmd > pre::-webkit-scrollbar { display: none; }
+.code.code-cmd .code-run,
+.code.code-cmd .code-copy {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+}
+[data-mode="light"] .code.code-cmd {
+  background: var(--vellum-2, #f1ede5);
+  border-color: var(--seam-2);
+}
+[data-mode="light"] .code.code-cmd > pre {
+  color: var(--parch);
+}
+:root.v6:not([data-family]) .chat .md .code.code-cmd {
+  border-radius: var(--v6-r-lg);
+  border: 1px solid var(--v6-line-2);
+  background: var(--vellum);
+  box-shadow: inset 0 1px 0 var(--v6-edge-hi);
+}
+:root.v6:not([data-family]) .chat .md .code.code-cmd > pre {
+  color: var(--parch);
+}
+
