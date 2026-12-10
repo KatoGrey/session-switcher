@@ -1,0 +1,279 @@
+/* Docked side-by-side interactive PTY Terminal pane (ui/terminal.js) — styled cleanly for V6 Dark, V6 Light, and Classic themes. */
+
+.c-term {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--abyss-2, var(--abyss, #0f0e13));
+  color: var(--parch, #ede6d9);
+  position: relative;
+  overflow: hidden;
+}
+.c-term + *, * + .c-term {
+  border-left: 1px solid var(--seam);
+}
+[data-mode="light"] .c-term {
+  background: var(--vellum, #f7f5f0);
+}
+
+.ct-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 5px 8px 5px 10px;
+  border-bottom: 1px solid var(--seam);
+  background: var(--vellum);
+  font-family: var(--f-ui, var(--f-body));
+}
+:root.v6:not([data-family]) .ct-head {
+  border-bottom-color: var(--v6-line);
+}
+
+.ct-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ct-tabs::-webkit-scrollbar { display: none; }
+
+.ct-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  height: 28px;
+  padding: 0 7px 0 9px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ash);
+  font: 550 12.5px/1 var(--f-ui, var(--f-body));
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+  transition: background-color .14s ease, color .14s ease, border-color .14s ease;
+}
+.ct-tab:hover {
+  color: var(--parch);
+  background: color-mix(in srgb, var(--parch) 5%, transparent);
+}
+.ct-tab[aria-selected="true"] {
+  color: var(--parch);
+  background: var(--vellum-2, color-mix(in srgb, var(--parch) 8%, transparent));
+  border-color: var(--seam-2, var(--v6-line-2));
+}
+:root.v6:not([data-family]) .ct-tab[aria-selected="true"] {
+  background: var(--vellum-3);
+  border-color: var(--v6-line-2);
+  box-shadow: inset 0 1px 0 var(--v6-edge-hi);
+}
+.ct-tab-ico {
+  font: 700 11px/1 var(--f-mono);
+  color: var(--focus, var(--gilt));
+  flex: none;
+}
+.ct-tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--ok, #6db57d);
+}
+.ct-tab.exited .ct-tab-dot {
+  background: var(--ash-2);
+}
+.ct-tab-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.ct-tab-x {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  border-radius: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ash);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+  padding: 0;
+}
+.ct-tab-x:hover {
+  color: var(--parch);
+  background: color-mix(in srgb, var(--parch) 10%, transparent);
+}
+
+.ct-add {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ash);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ct-add:hover {
+  color: var(--parch);
+  background: color-mix(in srgb, var(--parch) 7%, transparent);
+  border-color: var(--seam);
+}
+
+.ct-acts {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ct-acts .icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.ct-acts .btn.sm {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.ct-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  padding: 10px 10px 38px 12px;
+  overflow: hidden;
+}
+.ct-host {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+.ct-slot {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+.ct-slot.active {
+  display: block;
+}
+.ct-slot .xterm {
+  height: 100%;
+}
+.ct-slot .xterm-viewport {
+  scrollbar-width: thin;
+}
+
+.ct-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 24px;
+  color: var(--ash);
+  font: 450 13.5px/1.5 var(--f-ui, var(--f-body));
+}
+
+.ct-foot {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 4;
+}
+.ct-cwd {
+  pointer-events: auto;
+  max-width: 58%;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vellum) 88%, transparent);
+  border: 1px solid var(--seam);
+  color: var(--ash);
+  font: 500 11px/1.2 var(--f-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ct-zoom {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vellum) 90%, transparent);
+  border: 1px solid var(--seam);
+  color: var(--ash);
+  font: 500 11px/1 var(--f-ui, var(--f-body));
+}
+.ct-zoom button {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ash);
+  cursor: pointer;
+  font: 600 13px/1 var(--f-ui, var(--f-body));
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+}
+.ct-zoom button:hover {
+  color: var(--parch);
+  background: color-mix(in srgb, var(--parch) 10%, transparent);
+}
+.ct-zoom input[type="range"] {
+  width: 64px;
+  height: 4px;
+  accent-color: var(--focus, var(--gilt));
+  cursor: pointer;
+}
+
+/* Header Terminal button active badge */
+.c-termbtn { position: relative; display: inline-grid; }
+body.solo .c-termbtn { display: none; }
+.c-termbtn[aria-pressed="true"] {
+  color: var(--parch);
+  background: color-mix(in srgb, var(--focus, var(--gilt)) 16%, transparent);
+  border-color: color-mix(in srgb, var(--focus, var(--gilt)) 38%, var(--seam));
+}
+.c-termbtn.has-live::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok, #6db57d);
+}
+@media (max-width: 859px) { .c-termbtn { display: none; } }
+
+/* Remote / phone sessions hide PC-only terminal controls cleanly. */
+body.remote-device .c-termbtn,
+body.remote-device .code-run,
+body.remote-device .code-paste { display: none !important; }

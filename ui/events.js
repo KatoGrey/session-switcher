@@ -279,6 +279,13 @@ document.addEventListener('keydown', e => {
     if (typeof Mission === 'object' && Mission.open) Mission.open();
     return undefined;
   }
+  if (!SOLO && !window.REMOTE && !e.altKey && !e.shiftKey && window.TermUI && window.ChatUI && ChatUI.isOpen()
+    && (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') || (e.ctrlKey && !e.metaKey && e.code === 'Backquote' && S.platform !== 'darwin'))) {
+    e.preventDefault();
+    if (!$('palette').hidden) closePalette();
+    TermUI.toggle();
+    return undefined;
+  }
   if (!$('palette').hidden) return;
   const overlay = !$('menu').hidden || !$('acctPop').hidden || ($('tour') && !$('tour').hidden) || ($('cLight') && !$('cLight').hidden);
   if (e.key === '/' && !typing && !overlay && !document.body.classList.contains('chat-open')) { e.preventDefault(); return openPalette(); }

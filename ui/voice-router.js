@@ -170,6 +170,12 @@ const VoiceRouter = (() => {
     if (/^(?:open\s+)?(?:mission\s+control|live\s+grid|flight\s+deck)(?:\s+grid)?$|^show\s+(?:the\s+)?(?:live\s+grid|mission\s+control)$/i.test(lo)) {
       return { type: 'mission' };
     }
+    if (/^(?:open|show|toggle)\s+(?:the\s+)?terminal$|^new\s+terminal(?:\s+tab)?$/i.test(lo)) {
+      return { type: 'terminal', action: /^new\b/.test(lo) ? 'new' : 'open' };
+    }
+    if (/^(?:close|hide)\s+(?:the\s+)?terminal$/i.test(lo)) {
+      return { type: 'terminal', action: 'close' };
+    }
     if (/^(?:open\s+)?triage(?:\s+(?:what\s+needs\s+me|approvals|waiting|deck|queue|all))?$|^review\s+(?:all\s+)?approvals$/i.test(lo)) {
       return { type: 'triage' };
     }
@@ -628,6 +634,15 @@ const VoiceRouter = (() => {
         Mission.open('all');
         flashHud('done', 'Mission control', 'Live agents side by side', 1800);
         speakFeedback('confirm', 'Opened mission control.');
+        return { handled: true };
+      }
+      return { handled: false, cmd };
+    }
+    if (cmd.type === 'terminal') {
+      if (window.TermUI && !window.REMOTE) {
+        if (cmd.action === 'close') { TermUI.close(); flashHud('done', 'Terminal hidden', '', 1400); return { handled: true }; }
+        await TermUI.open({ newTab: cmd.action === 'new' });
+        flashHud('done', cmd.action === 'new' ? 'New terminal tab' : 'Opened terminal', '', 1600);
         return { handled: true };
       }
       return { handled: false, cmd };

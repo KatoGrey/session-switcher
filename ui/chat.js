@@ -1280,6 +1280,7 @@ document.addEventListener('DOMContentLoaded', () => {
     switch (c.dataset.c) {
       case 'back': if (PANE) return parent.splitFromPane(window, 'close'); if (SOLO) { window.close(); return undefined; } return closeChatView();
       case 'split': return c.getAttribute('aria-expanded') === 'true' ? closeMenu() : splitMenu(c);
+      case 'terminal': return window.TermUI ? TermUI.toggle() : undefined;
       case 'acct': return c.getAttribute('aria-expanded') === 'true' ? closeMenu() : acctMenu(c);
       case 'acctcancel': return cancelSwitch();
       case 'paneclose': return parent.splitFromPane(window, 'close');

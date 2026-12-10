@@ -8,6 +8,7 @@ const Split = {
   panes: [],   // { id, key, sessionId, title, frame }
   max: () => (window.innerWidth / uiScale() >= 1900 ? 2 : 1),
   can: () => !window.REMOTE && !window.Android && !SOLO && window.innerWidth / uiScale() >= 1100,
+  canTerm: () => !window.REMOTE && !window.Android && !SOLO && window.innerWidth / uiScale() >= 860,
   // Is this chat showing in a frame right now?
   shows(x) {
     if (!x || !$('chat') || $('chat').hidden) return false;
@@ -16,13 +17,36 @@ const Split = {
 };
 window.Split = Split;
 
-const splitSave = () => { try { sessionStorage.setItem('split', JSON.stringify(Split.panes.map(({ key, sessionId, title, url }) => ({ key, sessionId, title, url })))); } catch { /* fine */ } };
+const splitSave = () => { try { sessionStorage.setItem('split', JSON.stringify(Split.panes.filter(p => !p.term).map(({ key, sessionId, title, url }) => ({ key, sessionId, title, url })))); } catch { /* fine */ } };
 function splitSync() {
-  const on = Split.panes.length > 0 && Split.can();
+  const hasTerm = Split.panes.some(p => p.term);
+  const on = Split.panes.length > 0 && (hasTerm ? Split.canTerm() : Split.can());
   $('chat').classList.toggle('split', on);
   $('cSplit').hidden = !on; $('cSplitBar').hidden = !on;
   $('cSplit').dataset.n = String(Split.panes.length);
   if (window.ChatUI && ChatUI.renderRail) ChatUI.renderRail();
+  if (on && hasTerm && window.TermUI && TermUI.fitSoon) TermUI.fitSoon();
+}
+function openTerminalPane(el) {
+  if (!Split.canTerm()) return false;
+  $c('chat').classList.remove('show-ledger');
+  const existing = Split.panes.find(p => p.term);
+  if (existing) {
+    if (!$('cSplit').contains(el)) $('cSplit').appendChild(el);
+    splitSync();
+    return true;
+  }
+  const pane = { id: 'terminal', term: true, key: null, sessionId: null, title: 'Terminal', frame: el };
+  if (Split.panes.length >= Split.max()) closePane(Split.panes[Split.panes.length - 1], true);
+  Split.panes.push(pane);
+  $('cSplit').appendChild(el);
+  splitSync();
+  return true;
+}
+function closeTerminalPane() {
+  const p = Split.panes.find(x => x.term);
+  if (!p) return;
+  closePane(p, true);
 }
 // target: { sessionId } or an open chat ({ key, sessionId, title }).
 function openBeside(target) {
@@ -117,6 +141,7 @@ function closePane(pane, quiet = false) {
   if (i < 0) return;
   Split.panes.splice(i, 1);
   pane.frame.remove();
+  if (pane.term && window.TermUI && TermUI.onPaneClosed) TermUI.onPaneClosed();
   splitSync(); splitSave();
   if (!quiet) { const box = $('cText'); if (box && !box.closest('[hidden]')) box.focus({ preventScroll: true }); }
 }
@@ -159,6 +184,7 @@ function splitRatio(r) {
   $('chat').style.setProperty('--sa', `${v}fr`); $('chat').style.setProperty('--sb', `${1 - v}fr`);
   $('cSplitBar').setAttribute('aria-valuenow', String(Math.round(v * 100)));
   store('splitRatio', String(v));
+  if (window.TermUI && TermUI.fitSoon) TermUI.fitSoon();
 }
 (function startSplit() {
   if (SOLO) return;

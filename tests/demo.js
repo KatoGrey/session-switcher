@@ -363,6 +363,9 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
     if (p === '/api/voice/chunk') return { body: { wake: null, speech: false, ended: false, text: '', ms: 0 } };
     if (p === '/api/voice/reset') return { body: { ok: true } };
     if (p === '/api/voice/speak') return { type: 'audio/wav', body: Buffer.alloc(44) };
+    if (p === '/api/terminal/list') return { body: { sessions: [] } };
+    if (p === '/api/terminal/create') return { body: { session: { id: `t-demo-${++aideNewId}`, cwd: (body && body.cwd) || ROOT, title: (body && body.title) || 'PowerShell', shell: 'PowerShell', pty: true, cols: (body && body.cols) || 96, rows: (body && body.rows) || 28, alive: true, exitCode: null } } };
+    if (p === '/api/terminal/write' || p === '/api/terminal/resize' || p === '/api/terminal/kill') return { body: { ok: true } };
     if (p === '/api/aide/open') {
       const found = body.sessionId && AIDE_GROUPS().find(g => g.chats.some(c => c.id === body.sessionId));
       const chat = found && found.chats.find(c => c.id === body.sessionId);
