@@ -159,9 +159,56 @@ const VoiceUI = (() => {
     }
     const bar = $('vcHudBar');
     if (bar) bar.hidden = st.mode !== 'countdown';
+    syncInlineWave();
     updateBars(st.level);
     syncMicButtons();
     pushDesktopHud(visible);
+  }
+
+  // Inline reactive voice waveform inside the chat composer (.c-box) or V6 Home box (.v6-l-box)
+  // while actively listening/transcribing inside the app.
+  function syncInlineWave() {
+    const active = st.mode === 'listening' || st.mode === 'transcribing';
+    const inChat = !!openChat();
+    const chatBox = document.querySelector('#cCompose .c-box');
+    const homeBox = document.querySelector('.v6-l-box');
+    const targets = [
+      { box: chatBox, on: active && inChat },
+      { box: homeBox, on: active && !inChat },
+    ];
+    for (const { box, on } of targets) {
+      if (!box) continue;
+      box.classList.toggle('vc-listening', on);
+      let strip = box.querySelector(':scope > .vc-inline-wave');
+      if (!on) {
+        if (strip) strip.hidden = true;
+        continue;
+      }
+      if (!strip) {
+        box.insertAdjacentHTML('afterbegin', `
+          <div class="vc-inline-wave" role="status" aria-live="polite">
+            <span class="vc-iw-dot" aria-hidden="true"></span>
+            <span class="vc-iw-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="vc-iw-txt">Listening…</span>
+            <button type="button" class="btn quiet sm" data-vc-iw="stop">Done</button>
+            <button type="button" class="btn quiet sm" data-vc-iw="cancel">Cancel</button>
+          </div>
+        `);
+        strip = box.querySelector(':scope > .vc-inline-wave');
+        strip.addEventListener('click', wrap(async e => {
+          const b = e.target.closest('[data-vc-iw]');
+          if (!b) return;
+          if (b.dataset.vcIw === 'stop') return finishListening();
+          if (b.dataset.vcIw === 'cancel') return cancelAll();
+        }));
+      }
+      strip.hidden = false;
+      strip.dataset.state = st.mode;
+      const lbl = strip.querySelector('.vc-iw-txt');
+      if (lbl) lbl.textContent = st.mode === 'transcribing' ? 'Transcribing…' : (st.title || 'Listening…');
+      const doneBtn = strip.querySelector('[data-vc-iw="stop"]');
+      if (doneBtn) doneBtn.hidden = st.mode !== 'listening' || st.source === 'ptt';
+    }
   }
 
   const BAR_SHAPE = [0.35, 0.62, 0.88, 1.0, 0.92, 1.0, 0.82, 0.58, 0.34];
@@ -174,6 +221,15 @@ const VoiceUI = (() => {
         const h = st.mode === 'listening'
           ? Math.max(4, Math.round(4 + st.level * 22 * (BAR_SHAPE[i] || 0.5)))
           : st.mode === 'transcribing' ? 8 : 5;
+        items[i].style.height = `${h}px`;
+      }
+    }
+    for (const iw of document.querySelectorAll('.vc-inline-wave:not([hidden]) .vc-iw-bars')) {
+      const items = iw.children;
+      for (let i = 0; i < items.length; i++) {
+        const h = st.mode === 'listening'
+          ? Math.max(3, Math.round(3 + st.level * 15 * (BAR_SHAPE[i + 1] || 0.5)))
+          : st.mode === 'transcribing' ? 7 : 4;
         items[i].style.height = `${h}px`;
       }
     }

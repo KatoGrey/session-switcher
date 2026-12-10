@@ -280,4 +280,92 @@ module.exports = [
       await b.eval(`ChatUI.close();`);
     },
   },
+  {
+    name: 'voice 2.0 briefings & inline wave',
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 900, desktopStub: {} });
+      await waitFor(b, 'window.VoiceUI && window.VoiceRouter && window.VoiceDigest && S.voice');
+
+      // 1. Voice "catch me up" speaks + flashes briefing headline and raises toast with "Open triage".
+      await b.eval(`await VoiceUI.handleTranscript('Catch me up', 25, 'ptt');`);
+      await waitFor(b, '!document.getElementById("voiceHud").hidden');
+      const briefState = await b.eval(`
+        const hudT = document.getElementById('vcHudTitle')?.textContent || '';
+        const hudS = document.getElementById('vcHudSub')?.textContent || '';
+        const toastEl = document.getElementById('toast');
+        const toastAct = toastEl ? toastEl.querySelector('.toast-act')?.textContent : '';
+        return { hudT, hudS, toastText: toastEl?.textContent || '', toastAct };
+      `);
+      t.check('Voice "Catch me up" flashes status briefing HUD and offers Open triage toast action',
+        /need your OK/i.test(briefState.hudT) && /working/i.test(briefState.hudT) && briefState.toastAct === 'Open triage',
+        briefState);
+
+      // Command Palette exposes "Catch me up (status briefing)".
+      await b.eval(`openPalette('catch me up');`);
+      await sleep(140);
+      t.check('Command Palette lists Catch me up (status briefing)', await b.eval(`return /Catch me up/i.test(document.getElementById('palette').textContent);`));
+      await b.eval(`closePalette();`);
+
+      // 2. Inline reactive voice waveform inside V6 Home launcher (.v6-l-box) AND chat composer (.c-box).
+      await b.eval(`
+        V6.set(true); renderHub();
+        window.__origStart = VoiceAudio.start;
+        window.__origStop = VoiceAudio.stop;
+        window.__onLvl = null;
+        VoiceAudio.start = async opts => { window.__onLvl = opts && opts.onLevel; return true; };
+        VoiceAudio.stop = async () => new Uint8Array(0);
+      `);
+      await waitFor(b, 'document.querySelector(".v6-l-box")');
+
+      try {
+        await b.eval(`await VoiceUI.beginListening('home');`);
+        await waitFor(b, 'document.querySelector(".v6-l-box > .vc-inline-wave:not([hidden])")');
+        const homeWave = await b.eval(`
+          if (window.__onLvl) window.__onLvl(0.85);
+          const box = document.querySelector('.v6-l-box');
+          const strip = box.querySelector(':scope > .vc-inline-wave');
+          const heights = [...strip.querySelectorAll('.vc-iw-bars i')].map(el => parseInt(el.style.height || '0', 10));
+          return { listeningCls: box.classList.contains('vc-listening'), state: strip.dataset.state, maxH: Math.max(...heights), hasCancel: !!strip.querySelector('[data-vc-iw="cancel"]') };
+        `);
+        t.check('Active listening on V6 Home mounts reactive inline waveform inside .v6-l-box',
+          homeWave.listeningCls && homeWave.state === 'listening' && homeWave.maxH >= 10 && homeWave.hasCancel, homeWave);
+
+        await b.eval(`document.querySelector('.v6-l-box .vc-inline-wave [data-vc-iw="cancel"]').click();`);
+        await waitFor(b, 'VoiceUI.state().mode === "idle"');
+        t.check('Cancel inside Home inline waveform hides strip and clears .vc-listening', await b.eval(`
+          const box = document.querySelector('.v6-l-box');
+          const strip = box.querySelector(':scope > .vc-inline-wave');
+          return !box.classList.contains('vc-listening') && (!strip || strip.hidden);
+        `));
+
+        // Now inside an open chat (.c-box).
+        await b.eval(`await openActivity(S.activity[0]);`);
+        await waitFor(b, 'ChatUI.isOpen() && document.querySelector("#cCompose .c-box")');
+        await b.eval(`await VoiceUI.beginListening('chat');`);
+        await waitFor(b, 'document.querySelector("#cCompose .c-box > .vc-inline-wave:not([hidden])")');
+        const chatWave = await b.eval(`
+          if (window.__onLvl) window.__onLvl(0.9);
+          const box = document.querySelector('#cCompose .c-box');
+          const strip = box.querySelector(':scope > .vc-inline-wave');
+          const heights = [...strip.querySelectorAll('.vc-iw-bars i')].map(el => parseInt(el.style.height || '0', 10));
+          return { listeningCls: box.classList.contains('vc-listening'), state: strip.dataset.state, maxH: Math.max(...heights), hasDone: !strip.querySelector('[data-vc-iw="stop"]').hidden };
+        `);
+        t.check('Active listening in a chat mounts reactive inline waveform inside #cCompose .c-box with Done & Cancel',
+          chatWave.listeningCls && chatWave.state === 'listening' && chatWave.maxH >= 10 && chatWave.hasDone, chatWave);
+
+        // Reduced motion stops inline wave dot animation cleanly.
+        await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+        t.check('Inline waveform respects prefers-reduced-motion', await b.eval(`
+          const dot = document.querySelector('#cCompose .vc-iw-dot');
+          return dot && getComputedStyle(dot).animationName === 'none';
+        `));
+        await b.eval(`await VoiceUI.cancelAll(); ChatUI.close();`);
+      } finally {
+        await b.eval(`
+          if (window.__origStart) VoiceAudio.start = window.__origStart;
+          if (window.__origStop) VoiceAudio.stop = window.__origStop;
+        `).catch(() => {});
+      }
+    },
+  },
 ];

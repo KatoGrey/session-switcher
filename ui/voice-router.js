@@ -164,6 +164,9 @@ const VoiceRouter = (() => {
     }
 
     // 2. Approvals & decisions (strict short forms so normal prose like "Allow users to upload..." stays dictation!).
+    if (/^(?:catch\s+me\s+up|brief\s+me|morning\s+brief(?:ing)?|status\s+(?:brief(?:ing)?|update)|give\s+me\s+(?:a\s+)?(?:(?:morning|quick)\s+)?(?:brief(?:ing)?|status(?:\s+update)?|update)|what\s+finished|what(?:'s| is)\s+(?:going\s+on|happening)|how\s+are\s+(?:my\s+)?agents(?:\s+doing)?)$/i.test(lo)) {
+      return { type: 'briefing' };
+    }
     if (/^(?:open\s+)?(?:mission\s+control|live\s+grid|flight\s+deck)(?:\s+grid)?$|^show\s+(?:the\s+)?(?:live\s+grid|mission\s+control)$/i.test(lo)) {
       return { type: 'mission' };
     }
@@ -607,6 +610,19 @@ const VoiceRouter = (() => {
       return { handled: true, ok: false };
     }
 
+    if (cmd.type === 'briefing') {
+      const waitList = typeof awaiting === 'function' ? awaiting() : [];
+      const workList = typeof atWork === 'function' ? atWork() : [];
+      const brief = window.VoiceDigest && VoiceDigest.formatBriefing
+        ? VoiceDigest.formatBriefing({ awaiting: waitList, working: workList })
+        : { headline: 'Status', summary: `${waitList.length} waiting · ${workList.length} working`, spoken: `${waitList.length} waiting and ${workList.length} working.` };
+      flashHud('done', brief.headline, brief.summary, 5200);
+      speakFeedback('confirm', brief.spoken);
+      if (waitList.length && typeof toast === 'function') {
+        toast(`${brief.headline} — ${brief.summary}`, 6500, typeof Triage === 'object' ? { label: 'Open triage', run: () => Triage.open() } : null);
+      }
+      return { handled: true, brief };
+    }
     if (cmd.type === 'mission') {
       if (typeof Mission === 'object' && Mission.open) {
         Mission.open('all');

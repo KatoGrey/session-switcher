@@ -6,13 +6,13 @@
 const VoiceDigest = (() => {
   const WHO = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openclaw: 'OpenClaw' };
 
-  function trimNatural(text, maxChars = 220) {
+  function trimNatural(text, maxChars = 220, maxSentences = 2) {
     const clean = String(text || '').replace(/\s+/g, ' ').trim();
     if (!clean) return '';
-    // Keep at most the first 2 natural sentences (never split on dots inside filenames like songs.lua or versions like 1.4).
+    // Keep at most maxSentences natural sentences (never split on dots inside filenames like songs.lua or versions like 1.4).
     const sentences = clean.split(/(?<=[.!?])(?=\s+|$)/).map(x => x.trim()).filter(Boolean);
     let picked = '';
-    for (const s of sentences.slice(0, 2)) {
+    for (const s of sentences.slice(0, maxSentences)) {
       const cand = picked ? `${picked} ${s.trim()}` : s.trim();
       if (cand.length <= maxChars) picked = cand;
       else if (!picked) {
@@ -90,7 +90,56 @@ const VoiceDigest = (() => {
     return trimNatural(`${prefix} wants to use ${tool || 'a tool'}.`, 150);
   }
 
-  const exported = { stripForSpeech, summarizeReply, formatNeeds, trimNatural };
+  function formatBriefing({ awaiting: waitList = [], working = [], away = null } = {}) {
+    const needs = waitList.filter(x => x && ((x.pending && x.pending.length) || x.phase === 'waiting'));
+    const replies = waitList.filter(x => !needs.includes(x));
+    const parts = [], lines = [];
+    if (needs.length) {
+      const top = needs.slice(0, 2).map(x => `${x.title || x.folder || 'a chat'}`).join(' and ');
+      parts.push(`${needs.length === 1 ? 'One chat needs your OK' : `${needs.length} chats need your OK`}: ${top}.`);
+      lines.push(`${needs.length} need OK (${top})`);
+    }
+    if (replies.length) {
+      const first = replies[0];
+      const snip = stripForSpeech(first && first.lastText, 90);
+      parts.push(replies.length === 1
+        ? `${whoWhere(first)} replied${snip ? `: ${snip}` : '.'}`
+        : `${replies.length} chats have new replies, starting with ${first.title || first.folder || 'a chat'}.`);
+      lines.push(`${replies.length} ${replies.length === 1 ? 'reply' : 'replies'} ready`);
+    }
+    if (working.length) {
+      const names = [...new Set(working.map(x => WHO[(x && x.provider) || 'claude'] || 'An agent'))];
+      parts.push(`${working.length === 1 ? 'One chat is' : `${working.length} chats are`} still working (${names.join(' and ')}).`);
+      lines.push(`${working.length} working (${names.join(', ')})`);
+    }
+    if (away && away.replies > 0 && !parts.length) {
+      parts.push(`While you were away, ${away.replies} ${away.replies === 1 ? 'reply' : 'replies'} finished.`);
+      lines.push(`${away.replies} finished while away`);
+    }
+    if (!parts.length) {
+      return {
+        headline: 'All quiet',
+        summary: 'Nothing waiting on you or running right now.',
+        spoken: 'All quiet. Nothing is waiting on you or running right now.',
+        lines: [],
+      };
+    }
+    const headline = needs.length
+      ? `${needs.length} need your OK${working.length ? ` · ${working.length} working` : ''}`
+      : replies.length
+        ? `${replies.length} ${replies.length === 1 ? 'reply' : 'replies'} ready${working.length ? ` · ${working.length} working` : ''}`
+        : working.length
+          ? `${working.length} at work`
+          : `${away.replies} finished while away`;
+    return {
+      headline,
+      summary: lines.join(' · '),
+      spoken: trimNatural(parts.join(' '), 340, 4),
+      lines,
+    };
+  }
+
+  const exported = { stripForSpeech, summarizeReply, formatNeeds, formatBriefing, trimNatural };
   if (typeof window === 'object') window.VoiceDigest = exported;
   return exported;
 })();

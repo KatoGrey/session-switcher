@@ -294,7 +294,62 @@ body:not(.motion) .vc-hud { transition: none !important; }
   50% { height: 18px; }
 }
 
+/* ---------- Inline composer voice waveform strip ---------- */
+.vc-inline-wave {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ember, #d45247) 10%, var(--vellum-2, transparent));
+  border: 1px solid color-mix(in srgb, var(--ember, #d45247) 34%, var(--seam, rgba(255,255,255,.12)));
+  font: 500 12.5px/1.2 var(--f-ui, var(--f-body));
+  color: var(--parch, inherit);
+}
+[data-mode="light"] .vc-inline-wave {
+  background: color-mix(in srgb, var(--ember, #b8562f) 8%, var(--vellum-2, #fff));
+  border-color: color-mix(in srgb, var(--ember, #b8562f) 30%, var(--seam, rgba(0,0,0,.14)));
+}
+.vc-inline-wave[hidden] { display: none; }
+.vc-inline-wave[data-state="transcribing"] {
+  background: color-mix(in srgb, var(--focus, var(--gilt, #d9bf74)) 10%, var(--vellum-2, transparent));
+  border-color: color-mix(in srgb, var(--focus, var(--gilt, #d9bf74)) 32%, var(--seam, rgba(255,255,255,.12)));
+}
+.vc-iw-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: #e06c60;
+  box-shadow: 0 0 8px #e06c60;
+  animation: vcPulse 1.2s ease-in-out infinite;
+}
+.vc-inline-wave[data-state="transcribing"] .vc-iw-dot {
+  background: var(--focus, var(--gilt, #d9bf74));
+  box-shadow: 0 0 8px var(--focus, var(--gilt, #d9bf74));
+  animation: none;
+}
+.vc-iw-bars {
+  display: inline-flex; align-items: center; gap: 2.5px; height: 18px; flex: none;
+}
+.vc-iw-bars i {
+  display: block; width: 2.5px; height: 4px; border-radius: 999px;
+  background: var(--ember, #d45247);
+  transition: height 55ms linear;
+}
+.vc-inline-wave[data-state="transcribing"] .vc-iw-bars i {
+  background: var(--focus, var(--gilt, #d9bf74));
+  animation: vcWave .9s ease-in-out infinite;
+}
+.vc-inline-wave[data-state="transcribing"] .vc-iw-bars i:nth-child(2n) { animation-delay: .12s; }
+.vc-iw-txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-box.vc-listening, .v6-l-box.vc-listening {
+  border-color: color-mix(in srgb, var(--ember, #d45247) 52%, var(--seam-2)) !important;
+}
+:root.v6:not([data-family]) .v6-l-box.vc-listening {
+  box-shadow: inset 0 1px 0 var(--v6-edge-hi), 0 0 0 1px color-mix(in srgb, var(--ember, #d45247) 55%, var(--v6-line-2)), 0 0 0 4px color-mix(in srgb, var(--ember, #d45247) 14%, transparent), var(--v6-shadow-lg);
+}
+body:not(.motion) :is(.vc-iw-dot, .vc-iw-bars i) { animation: none !important; transition: none !important; }
+
 @media (prefers-reduced-motion: reduce) {
-  .vc-hud, .vc-hud-bars i, .vc-hud-bar > i, .v6-l-mic { transition: none !important; animation: none !important; }
+  .vc-hud, .vc-hud-bars i, .vc-hud-bar > i, .v6-l-mic, .vc-iw-bars i, .vc-iw-dot { transition: none !important; animation: none !important; }
   .vc-hud[data-state="listening"] .vc-hud-dot, .vc-hud[data-state="transcribing"] .vc-hud-bars i { animation: none !important; }
 }

@@ -830,3 +830,41 @@ test('voice manager: a quick call waiting behind a long one is not taken for a s
     await mgr.stop();
   }
 });
+
+test('voice-digest & voice-router: spoken briefings and creative deck/grid commands parse cleanly', () => {
+  const digest = require('../ui/voice-digest');
+  const router = require('../ui/voice-router');
+
+  const quiet = digest.formatBriefing({ awaiting: [], working: [] });
+  assert.equal(quiet.headline, 'All quiet');
+  assert.match(quiet.spoken, /All quiet/i);
+
+  const awayOnly = digest.formatBriefing({ awaiting: [], working: [], away: { replies: 3 } });
+  assert.match(awayOnly.spoken, /3 replies finished/i);
+
+  const busy = digest.formatBriefing({
+    awaiting: [
+      { title: 'Hydroponics valve', provider: 'claude', phase: 'waiting', pending: [{ toolName: 'Bash' }] },
+      { title: 'Tavern brawl', provider: 'gemini', phase: 'idle', lastText: '```lua\nfoo()\n```\nThree beats ready.' },
+    ],
+    working: [
+      { title: 'Build fix', provider: 'codex', phase: 'busy' },
+    ],
+  });
+  assert.match(busy.headline, /1 need your OK/i);
+  assert.match(busy.headline, /1 working/i);
+  assert.match(busy.spoken, /One chat needs your OK: Hydroponics valve/i);
+  assert.match(busy.spoken, /Gemini/i);
+  assert.match(busy.spoken, /Three beats ready/i);
+  assert.match(busy.spoken, /Codex/i);
+  assert.equal(busy.lines.length, 3);
+
+  assert.equal(router.parse('catch me up').type, 'briefing');
+  assert.equal(router.parse('give me a morning brief').type, 'briefing');
+  assert.equal(router.parse('how are my agents doing').type, 'briefing');
+  assert.equal(router.parse('open triage').type, 'triage');
+  assert.equal(router.parse('open mission control').type, 'mission');
+  assert.equal(router.parse('show live grid').type, 'mission');
+  assert.deepEqual(router.parse('skip', { inTriage: true }), { type: 'triage-act', action: 'next' });
+  assert.deepEqual(router.parse('mark as read', { inTriage: true }), { type: 'triage-act', action: 'seen' });
+});
