@@ -39,6 +39,7 @@ async function addImage(f) {
   try {
     let blob = f;
     if (f.size > 5 * 1024 * 1024 || !/^image\/(png|jpeg|gif|webp)$/.test(f.type)) blob = await shrinkPhoto(f);
+    if (gen !== C.gen) return true;   // you switched chats meanwhile
     if (!blob) return false;
     const data = await readData(blob);
     if (gen !== C.gen) return true;   // you switched chats meanwhile
@@ -49,9 +50,10 @@ async function addImage(f) {
   }
 }
 function addFiles(files) {
+  const gen = C.gen;
   for (const f of files) {
     if (/^image\//.test(f.type) && !/svg/.test(f.type) && C.attachments.length + (C.converting || 0) < 10) {
-      addImage(f).then(ok => { if (!ok) uploadFile(f); }).catch(() => uploadFile(f));
+      addImage(f).then(ok => { if (!ok && gen === C.gen) uploadFile(f); }).catch(() => { if (gen === C.gen) uploadFile(f); });
       continue;
     }
     uploadFile(f);
@@ -505,7 +507,7 @@ async function sendMessage() {
   let text = typed;
   if (!text.trim() && !C.attachments.length && !(C.files || []).length) return;
   if (C.converting) { toast('Still preparing your pictures; send again in a moment.'); return; }
-  const key0 = C.key, draft0 = draftKey(), id0 = C.sessionId, sentImgs = C.attachments.slice(), sentFiles = (C.files || []).filter(f => f.rel);
+  const gen0 = C.gen, key0 = C.key, draft0 = draftKey(), id0 = C.sessionId, prov0 = C.provider, sentImgs = C.attachments.slice(), sentFiles = (C.files || []).filter(f => f.rel);
   // Clears only what was sent, and only in the same chat: anything typed meanwhile stays.
   const clear = () => {
     if (C.key !== key0) {
@@ -560,26 +562,27 @@ async function sendMessage() {
     target = all ? 'both' : w === C.provider ? 'main' : 'comp'; text = text.slice(at[0].length);
   }
   // Together: the ones you picked, in order ("@all" is everyone, this once); plan first takes two.
+  const mate0 = partnerProv();
   const group = target === 'both' ? (at ? togetherAll() : groupKinds()) : target === 'plan' ? groupKinds().slice(0, 2) : null;
-  if ((group ? group.includes(C.provider) : target !== 'comp') && C.state === 'ended') { toast('This chat has stopped. Click “Start again” first.'); return; }
+  if ((group ? group.includes(prov0) : target !== 'comp') && C.state === 'ended') { toast('This chat has stopped. Click “Start again” first.'); return; }
   // Writing to one while the other is mid-reply: both would work at once, maybe on the same files.
   let after = false;
   if (duo() && target !== 'both' && target !== 'plan') {
     // Every other one in the chat that's mid-reply (with three, not only the one in view).
-    const me = target === 'main' ? C.provider : partnerProv();
-    const states = new Map([[C.provider, C.state]]);
+    const me = target === 'main' ? prov0 : mate0;
+    const states = new Map([[prov0, C.state]]);
     for (const [k, c] of Object.entries(C.comps || {})) if (c && !c.ended) states.set(k, c.state);
-    if (C.comp && !C.comp.ended && !states.has(partnerProv())) states.set(partnerProv(), C.comp.state);
+    if (C.comp && !C.comp.ended && !states.has(mate0)) states.set(mate0, C.comp.state);
     const busy = [...states].filter(([k, st]) => k !== me && (st === 'busy' || st === 'waiting')).map(([k]) => k);
     if (busy.length) {
       const other = busy.map(k => PROV_NAME[k]).join(' and '), is = busy.length > 1 ? 'are' : 'is', to = PROV_NAME[me];
       const pick = await appChoice(`${other} ${is} still working.\n\nSend it to ${to} when ${busy.length > 1 ? 'they’re' : `${other} is`} done, so they don't edit the same files at once, or send it now and let ${busy.length > 1 ? 'them all' : 'both'} work?`,
         [{ v: 'after', label: `When ${other} ${is} done`, kind: 'prime' }, { v: 'now', label: 'Send now' }, { v: '', label: 'Cancel', kind: 'quiet' }]);
-      if (!pick) return;
+      if (!pick || gen0 !== C.gen) return;
       after = pick === 'after';
     }
   }
-  const images = C.attachments.slice();
+  const images = sentImgs;
   $c('cSend').disabled = true;
   try {
     // The app catches each one up on what it missed (lib/pairs.js); with Both they take turns.
@@ -592,12 +595,12 @@ async function sendMessage() {
     // In turn, or (picked in Together) all at the same time.
     const how = target === 'both' && !at && groupHow() === 'parallel' ? 'parallel' : 'turns';
     const to = target === 'main' ? {} : target === 'both' ? { to: 'group', kinds: group, how, account: S.acct }
-      : target === 'plan' ? { to: 'plan', by: group[0], kind: group[1], account: S.acct } : { to: 'partner', account: S.acct, kind: partnerProv() };
+      : target === 'plan' ? { to: 'plan', by: group[0], kind: group[1], account: S.acct } : { to: 'partner', account: S.acct, kind: mate0 };
     C.sentGroup = group; C.sentHow = target === 'both' ? how : null;
-    try { r = await api('/api/chat/send', { key: C.key, text, images, ...(refs.length ? { refs } : {}), ...to, ...(after ? { after: true } : {}) }); } catch (err) {
+    try { r = await api('/api/chat/send', { key: key0, text, images, ...(refs.length ? { refs } : {}), ...to, ...(after ? { after: true } : {}) }); } catch (err) {
       // No connection (the phone left the Wi-Fi): a plain message waits here and goes when it's back.
-      if (!err.offline || images.length || target !== 'main' || !C.key) throw err;
-      outboxAdd({ key: C.key, sessionId: C.sessionId, title: C.info && C.info.title, text });
+      if (!err.offline || images.length || target !== 'main' || !key0) throw err;
+      outboxAdd({ key: key0, sessionId: id0, title: C.info && C.info.title, text });
       clear();
       return;
     }

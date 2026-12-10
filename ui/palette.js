@@ -737,7 +737,7 @@ const Viewer = (() => {
         ]);
       }
       // Full screen, in the picture viewer (over everything, so this closes first).
-      case 'big': { const pics = inGallery() ? V.list : [f.path], at = inGallery() ? V.idx : 0, ctx = { ...V.ctx }; dlg().close(); return openGallery(f.src, null, pics.map((p, i) => ({ src: i === at ? f.src : fileUrl('image', p, ctx), path: p, cap: String(p).split(/[\\/]/).pop(), noAttach: true }))); }
+      case 'big': { const pics = inGallery() ? V.list : [f.path], at = inGallery() ? V.idx : 0, ctx = { ...V.ctx }; dlg().close(); return openGallery(f.src, null, pics.map((p, i) => ({ src: i === at ? f.src : fileUrl('image', p, ctx), path: p, cwd: ctx.cwd || null, cap: String(p).split(/[\\/]/).pop(), noAttach: true }))); }
       case 'reveal': { const r = await api('/api/reveal', { path: f.path, ...V.ctx }); if (r.dryRun) toast(`Would run: ${r.script}`); return undefined; }
       default: return undefined;
     }

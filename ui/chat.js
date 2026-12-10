@@ -441,7 +441,7 @@ function reset() {
   clearInterval(C.watchTimer);
   parkAttachments();
   $c('cText').value = ''; C.attachments = []; C.files = []; C.converting = 0; renderAttachments(); grow();
-  closeFind(); unseen = 0;
+  closeFind(); unseen = 0; $c('cJump').hidden = true;
   C.gen = (C.gen || 0) + 1;   // anything still loading for the previous chat is ignored
   $c('chat').classList.remove('openclaw');
   $c('chat').querySelector('.c-head')?.classList.remove('scrolled');
@@ -1283,7 +1283,7 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'attach': return attachMenu(c);
       case 'prompts': return c.getAttribute('aria-expanded') === 'true' ? closeMenu() : promptsMenu(c);
       case 'chip': { const pr = S.prompts.find(x => x.id === c.dataset.pid); if (pr) insertPrompt(pr, true); return undefined; }
-      case 'stop': if (C.provider === 'openclaw') return; C.interruptedAt = Date.now(); return Promise.all(targetsNow().filter(x => x.key && (x.state === 'busy' || x.state === 'waiting')).map(x => api('/api/chat/interrupt', { key: x.key })));
+      case 'stop': if (C.provider === 'openclaw') return; C.interruptedAt = Date.now(); return Promise.all(activeTargets().map(x => api('/api/chat/interrupt', { key: x.key })));
       case 'compact': return compactNow(c.dataset.src || 'main', c.dataset.kind);
       // The model line in the side panel: the same picker as the model in the message box.
       case 'model-pick': if (ledgerDrawer()) chat.classList.remove('show-ledger'); return openPick('main');
@@ -1343,7 +1343,8 @@ document.addEventListener('DOMContentLoaded', () => {
         '-',
         ...(C.provider === 'cursor' ? [] : [{ glyph: '➤', label: 'Move to a terminal', hint: 'same account', disabled: !C.sessionId, why: 'Send a message first', run: async () => {
           if (!(await window.appConfirm('Continue this chat in a terminal?\n\nIt stops here and resumes in a terminal window as the same account.', { ok: 'Move it' }))) return;
-          const key = C.key; closeChatView(); const r = await api('/api/chat/to-terminal', { key });
+          const key = C.key; const r = await api('/api/chat/to-terminal', { key });
+          if (C.key === key) closeChatView();
           toast(r.dryRun ? `Would open a ${r.how}:\n${r.script}` : `Continuing in a ${r.how}.`, 7000);
         } },
         { label: 'Copy terminal command', disabled: !C.sessionId, run: async () => { const r = await api('/api/command', { account: C.info.accountId, sessionId: C.sessionId }); return copyText(r.command, 'Copied the command.'); } },
@@ -1354,7 +1355,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }));
   chat.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.target.matches('code.flink')) { e.preventDefault(); wrap(openFile)(e.target.dataset.path); }
+    if (e.key === 'Enter' && e.target.matches('code.flink')) { e.preventDefault(); wrap(openFile)(e.target.dataset.path); return; }
+    if (e.key === 'Escape' && !e.defaultPrevented && !Slash.open && $c('cFind').hidden && $c('cPick').hidden && (!$c('cTogether') || $c('cTogether').hidden) && $c('cLight').hidden && !document.querySelector('dialog[open]') && (typeof $ !== 'function' || (($('palette')?.hidden ?? true) && ($('menu')?.hidden ?? true)))) {
+      const working = activeTargets();
+      if (!working.length) return;
+      e.preventDefault();
+      if (Date.now() - (C.escArmed || 0) > 1600) { armEsc(working.map(x => x.name).join(' and ')); return; }
+      disarmEsc();
+      C.interruptedAt = Date.now();
+      for (const x of working) wrap(() => api('/api/chat/interrupt', { key: x.key }))();
+    }
   });
   $c('cMode').addEventListener('change', wrap(async e => { await api('/api/chat/mode', { key: C.key, mode: e.target.value }); toast(`Mode: ${(e.target.selectedOptions[0] || {}).textContent || e.target.value}. Remembered for this chat and new ones in ${C.folder || 'this project'}.`, 3000); renderLedgerSoon(); }));
   $c('cCompose').addEventListener('submit', e => { e.preventDefault(); wrap(sendMessage)(); });
@@ -1382,15 +1392,6 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     if (e.key === 'Escape' && !$c('cPick').hidden) { e.preventDefault(); closePick(); return; }
-    // Esc twice stops whoever your next message goes to (both, when it goes to both).
-    const working = targetsNow().filter(x => x.key && (x.state === 'busy' || x.state === 'waiting'));
-    if (e.key === 'Escape' && working.length) {
-      e.preventDefault();
-      if (Date.now() - (C.escArmed || 0) > 1600) { armEsc(working.map(x => x.name).join(' and ')); return; }
-      disarmEsc();
-      C.interruptedAt = Date.now();
-      for (const x of working) wrap(() => api('/api/chat/interrupt', { key: x.key }))();
-    }
   });
   $c('cText').addEventListener('paste', e => {
     const files = [...(e.clipboardData && e.clipboardData.files || [])];

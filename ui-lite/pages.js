@@ -392,6 +392,8 @@ function stepImage(d) {
 }
 addEventListener('keydown', e => {
   if (!document.querySelector('[data-lightbox]')) return;
+  if ($('palRoot')?.innerHTML || document.querySelector('#popRoot :is(.pop, .menu)')) return;
+  if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
   if (e.key === 'ArrowRight' || e.key === 'l') { e.preventDefault(); stepImage(1); }
   if (e.key === 'ArrowLeft' || e.key === 'h') { e.preventDefault(); stepImage(-1); }
 }, true);

@@ -51,8 +51,8 @@ const VoiceUI = (() => {
   const cfg = () => (st.status && st.status.config) || {};
   const inst = () => (st.status && st.status.install) || {};
   const canTranscribe = () => !!inst().canTranscribe;
-  const canVad = () => !!inst().canVad;
-  const canWake = () => !!inst().canWake;
+  const canVad = () => !window.REMOTE && !!inst().canVad;
+  const canWake = () => !window.REMOTE && !!inst().canWake;
   const canSpeak = () => !!inst().canSpeak;
 
   function activeTint() {
@@ -349,8 +349,8 @@ const VoiceUI = (() => {
     try {
       if (st.vadReady) await st.vadReady;
       if (gen !== st.gen || st.mode !== 'listening') return;
-      // Everything waiting goes in one request, so a slow answer never leaves a backlog.
-      const parts = st.vadQueue.splice(0);
+      // Send in bounded batches so wake carry-over never hits the server chunk size cap.
+      const parts = st.vadQueue.splice(0, 100);
       const body = parts.length === 1 ? parts[0] : concatBytes(parts);
       const r = await fetch('/api/voice/chunk?rate=16000&mode=vad', {
         method: 'POST',
@@ -848,31 +848,45 @@ const VoiceUI = (() => {
   }
 
   /* ---------- Optional Local Kokoro Talk-Back (Phase 5) ---------- */
-  async function speak(text, { force = false } = {}) {
+  function speak(text, { force = false } = {}) {
     const clean = String(text || '').trim();
-    if (!clean) return;
-    if (!force && (!cfg().enabled || (cfg().talkBack || 'off') === 'off' || !canSpeak())) return;
-    if (!force && typeof inQuietHours === 'function' && inQuietHours()) return;
-    if (st.mode === 'listening') return; // never talk over active mic capture
-    st.speakQueue.push(clean);
+    if (!clean) return Promise.resolve();
+    if (!force && (!cfg().enabled || (cfg().talkBack || 'off') === 'off' || !canSpeak())) return Promise.resolve();
+    if (!force && typeof inQuietHours === 'function' && inQuietHours()) return Promise.resolve();
+    if (st.mode === 'listening') return Promise.resolve(); // never talk over active mic capture
+    return new Promise(resolve => {
+      st.speakQueue.push({ text: clean, resolve });
+      if (st.speaking) return;
+      drainSpeakQueue();
+    });
+  }
+  async function drainSpeakQueue() {
     if (st.speaking) return;
     st.speaking = true;
     try {
       while (st.speakQueue.length) {
-        if (st.mode === 'listening') { st.speakQueue = []; break; }
+        if (st.mode === 'listening') {
+          for (const it of st.speakQueue.splice(0)) it.resolve();
+          break;
+        }
         const next = st.speakQueue.shift();
-        const r = await fetch('/api/voice/speak', {
-          method: 'POST',
-          headers: { 'x-switcher-token': TOKEN, 'content-type': 'application/json' },
-          body: JSON.stringify({ text: next }),
-        });
-        if (!r.ok) continue;
-        const buf = await r.arrayBuffer();
-        if (st.mode === 'listening') break;
-        await VoiceAudio.playWav(buf);
+        try {
+          const r = await fetch('/api/voice/speak', {
+            method: 'POST',
+            headers: { 'x-switcher-token': TOKEN, 'content-type': 'application/json' },
+            body: JSON.stringify({ text: next.text }),
+          });
+          if (r.ok && st.mode !== 'listening') {
+            const buf = await r.arrayBuffer();
+            if (st.mode !== 'listening') await VoiceAudio.playWav(buf);
+          }
+        } catch { /* ignore */ }
+        finally { next.resolve(); }
       }
-    } catch { /* ignore */ }
-    finally { st.speaking = false; }
+    } finally {
+      for (const it of st.speakQueue.splice(0)) it.resolve();
+      st.speaking = false;
+    }
   }
 
   function speakFeedback(tier, text) {

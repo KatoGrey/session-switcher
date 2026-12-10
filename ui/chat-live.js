@@ -184,11 +184,12 @@ function setState(s) {
 // Stop, the typing dots and Send/Queue follow whichever one your next message goes to.
 function syncSend() {
   const ts = targetsNow();
+  const stopping = activeTargets();
   const busy = ts.some(x => x.state === 'busy' || x.state === 'waiting');
   const name = ts.map(x => x.name).join(' and ');
-  $c('cStop').hidden = !busy;
-  $c('cStop').title = `Stop ${ts.filter(x => x.state === 'busy' || x.state === 'waiting').map(x => x.name).join(' and ') || name} (Esc twice)`;
-  $c('cTyping').hidden = !ts.some(x => x.state === 'busy');
+  $c('cStop').hidden = !stopping.length;
+  $c('cStop').title = `Stop ${stopping.map(x => x.name).join(' and ') || name} (Esc twice)`;
+  $c('cTyping').hidden = !ts.some(x => x.state === 'busy') && !stopping.some(x => x.state === 'busy');
   $c('cTyping').classList.toggle('codex', (C.target === 'comp' && duo()) || C.provider === 'codex');
   $c('cSend').classList.toggle('queue', busy); $c('cSend').setAttribute('aria-label', busy ? 'Queue' : 'Send');
   $c('cSend').querySelector('.ct').textContent = busy ? 'Queue' : 'Send';

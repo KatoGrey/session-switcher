@@ -2293,7 +2293,7 @@ async function voiceApi(req, res, url, remote) {
   // one-off and stay open to paired devices.)
   if (remote && (route === 'POST /api/voice/chunk' || route === 'POST /api/voice/reset')) throw fail(403, 'Live listening works only at the PC itself.', 'voice-pc-only');
   if (route === 'POST /api/voice/chunk') {
-    const buf = await readBinary(req, 512 * 1024);
+    const buf = await readBinary(req, 2 * 1024 * 1024);
     const rate = voiceRate();
     const mode = url.searchParams.get('mode') === 'wake' ? 'wake' : 'vad';
     return send(res, 200, await voice.streamChunk(buf, { sampleRate: rate, mode }));
@@ -2314,7 +2314,7 @@ async function voiceApi(req, res, url, remote) {
   if (route === 'POST /api/voice/download') {
     const b = await readBody(req);
     const ids = Array.isArray(b.ids) ? b.ids : ['runtime', 'stt', 'vad'];
-    if (voice.status().download.active) throw fail(409, 'A voice download is already in progress.');
+    if (voice.isBusy()) throw fail(409, 'Voice models are busy right now. Try again in a moment.');
     voice.downloadModels(ids).catch(err => { if (!err.cancelled) log(`Voice download failed: ${err.message}`); });
     return send(res, 202, { started: true, ...voice.status() });
   }

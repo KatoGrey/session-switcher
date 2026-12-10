@@ -50,7 +50,7 @@ function onKey(e) {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); return openPalette(); }
-  if (mod && e.key === '.' && S.view === 'chat' && CV.key && CV.busy) { e.preventDefault(); sfx('close'); return wrap(() => api('/api/chat/interrupt', { key: CV.key }))(); }
+  if (mod && e.key === '.' && S.view === 'chat' && CV.key && (typeof replyBusy === 'function' ? replyBusy() : CV.busy)) { e.preventDefault(); sfx('close'); return wrap(stopChatReplies)(); }
   if ($('palRoot').innerHTML) return undefined; // the palette handles its own keys
   // Rifling works even while typing: ⌥↑ / ⌥↓ the sidebar's chats, ⌥⇧↓ the next that needs you.
   if (e.altKey && !mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); return e.shiftKey && e.key === 'ArrowDown' ? nextNeeding() : stepChat(e.key === 'ArrowDown' ? 1 : -1); }

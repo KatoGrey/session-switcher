@@ -205,7 +205,7 @@ async function routineAct(id, act) {
   const r = (S.rt.list || []).find(x => x.id === id); if (!r) return;
   if (act === 'run') { await api('/api/routines/run', { id }); toast(`Running ${r.name}…`); sfx('slide'); S.more[`rt:${id}`] = true; }
   if (act === 'pause') { await api('/api/routines/pause', { id, paused: r.enabled }); toast(r.enabled ? 'Paused.' : 'On: it runs on its schedule.'); }
-  if (act === 'remove') { if (!(await confirmBox(`Remove “${r.name}”?`, 'Its past runs stay as chats. This can’t be undone.', 'Remove'))) return; await api('/api/lite/routines/remove', { id }); }
+  if (act === 'remove') { if (!(await confirmBox({ title: `Remove “${r.name}”?`, body: 'Its past runs stay as chats. This can’t be undone.', yes: 'Remove' }))) return; await api('/api/lite/routines/remove', { id }); }
   await loadRoutines(); render();
 }
 function routineMenu(anchor, id) {

@@ -76,7 +76,10 @@ function sideListen(key) {
       else SD.items.push({ ...ev, blocks: [...(ev.blocks || [])] });
     } else if (ev.kind === 'permission' || ev.kind === 'notice') SD.items.push(ev);
     else if (ev.kind === 'result') { SD.busy = false; SD.live = ''; if (!ev.ok && (ev.errors || []).length) SD.error = ev.errors.join(' '); }
-    else if (ev.kind === 'ended' || (ev.kind === 'state' && ev.state === 'ended')) { SD.busy = false; es.close(); SD.es = null; SD.key = null; }
+    else if (ev.kind === 'state') {
+      SD.busy = ['busy', 'waiting', 'starting'].includes(ev.state);
+      if (ev.state === 'ended') { es.close(); SD.es = null; SD.key = null; }
+    } else if (ev.kind === 'ended') { SD.busy = false; es.close(); SD.es = null; SD.key = null; }
     paintSide();
   });
   es.onerror = () => { if (es.readyState === EventSource.CLOSED && SD.es === es) { SD.es = null; SD.key = null; } };
@@ -105,7 +108,7 @@ async function sendSide() {
     sfx('slide');
   } catch (err) {
     SD.busy = false; SD.error = err.message;
-    if (!$('sideBox').value) $('sideBox').value = text;
+    const sb = $('sideBox'); if (sb && !sb.value) sb.value = text;
     paintSide();
   }
 }

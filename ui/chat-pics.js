@@ -213,6 +213,7 @@ function gallerySave(x) {
   const a = document.createElement('a');
   const ext = (String(x.src).match(/^data:image\/(\w+)/) || [])[1];
   a.href = x.src;
+  if (/^https?:\/\//i.test(String(x.src || '')) && !String(x.src).startsWith(location.origin)) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
   a.download = x.path ? base(x.path) : `${(x.cap || 'picture').replace(/[\\/:*?"<>|.]+/g, ' ').trim().slice(0, 60) || 'picture'}.${ext === 'jpeg' ? 'jpg' : ext || 'png'}`;
   document.body.appendChild(a); a.click(); a.remove();
 }

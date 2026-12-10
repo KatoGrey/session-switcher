@@ -98,6 +98,45 @@ module.exports = [
       t.check('Classic layout Setup → Voice renders cleanly', await b.eval(`
         return !!document.getElementById('st-voice') && !!document.querySelector('#voiceBox .vc-models');
       `));
+
+      // 7. Audit 6.21.6: #toaster and #voiceHud render in the top layer inside open modal dialogs,
+      //    Ctrl+K stays blocked while a modal dialog is open, and closing the dialog moves them back to body.
+      await b.eval(`
+        toast('Audit top-layer toast', 5000);
+        VoiceUI.flashHud('done', 'Audit voice check', '', 5000);
+      `);
+      await sleep(80);
+      t.check('Toasts and Voice HUD reparent into open modal dialog and open in the top layer', await b.eval(`
+        const dlg = document.getElementById('setup');
+        const tr = document.getElementById('toaster');
+        const vh = document.getElementById('voiceHud');
+        return dlg.open && dlg.contains(tr) && tr.matches(':popover-open') && tr.getBoundingClientRect().height > 0
+          && dlg.contains(vh) && vh.matches(':popover-open') && vh.getBoundingClientRect().height > 0;
+      `));
+
+      await b.eval(`
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+      `);
+      await sleep(60);
+      t.check('Ctrl+K is blocked while a modal dialog is open', await b.eval(`return document.getElementById('palette').hidden === true;`));
+
+      await b.eval(`document.getElementById('setup').close();`);
+      await sleep(80);
+      t.check('Closing modal dialog returns active toaster and Voice HUD to document.body', await b.eval(`
+        const tr = document.getElementById('toaster');
+        const vh = document.getElementById('voiceHud');
+        return tr.parentElement === document.body && tr.matches(':popover-open')
+          && vh.parentElement === document.body && vh.matches(':popover-open');
+      `));
+
+      // 8. Audit 6.21.6: V6 solo/pane windows do not promote .bar into floating sidebar chrome.
+      await b.eval(`V6.set(true); document.body.classList.add('solo');`);
+      await sleep(60);
+      t.check('V6 solo window keeps .bar scoped out of floating sidebar rules', await b.eval(`
+        const barDisplay = getComputedStyle(document.querySelector('.bar')).display;
+        document.body.classList.remove('solo');
+        return barDisplay !== 'contents';
+      `));
     },
   },
 ];

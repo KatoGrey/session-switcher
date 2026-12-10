@@ -218,7 +218,10 @@ function go(view, extra = {}, { push = true } = {}) {
   if (view === 'back') { if (S.hist > 0) { history.back(); return; } view = 'now'; }
   if (view === 'side' && !small()) view = 'now';
   const prev = S.view;
-  if (view !== 'chat' && CV.es) { CV.es.close(); CV.es = null; }
+  if (view !== 'chat') {
+    if (CV.es) { CV.es.close(); CV.es = null; }
+    if (typeof partnerReset === 'function') partnerReset();
+  }
   if (view === 'newchat' || view === 'chat') loadModels();
   if (view === 'newchat') { NC.project = extra.ncProject || (prev === 'project' ? S.project : NC.project); if (prev !== 'newchat') resetComposer(); NC.prefill = extra.prefill || null; }
   S.view = view;
@@ -270,7 +273,18 @@ document.addEventListener('click', e => {
   if ((b = el('[data-newchat]'))) { e.preventDefault(); return go('newchat', { ncProject: b.dataset.newchat || null }); }
   if ((b = el('[data-perm]'))) {
     e.stopPropagation(); b.disabled = true;
-    return wrap(async () => { await api('/api/chat/permission', { key: b.dataset.key, requestId: b.dataset.req, decision: b.dataset.perm }); sfx(b.dataset.perm === 'deny' ? 'shove' : 'chip'); toast(b.dataset.perm === 'deny' ? 'Denied.' : 'Allowed.'); await loadLive(); })();
+    return wrap(async () => {
+      try {
+        await api('/api/chat/permission', { key: b.dataset.key, requestId: b.dataset.req, decision: b.dataset.perm });
+        sfx(b.dataset.perm === 'deny' ? 'shove' : 'chip');
+        toast(b.dataset.perm === 'deny' ? 'Denied.' : 'Allowed.');
+        await loadLive();
+      } catch (err) {
+        b.disabled = false;
+        if (err && err.status === 409) await loadLive().catch(() => {});
+        throw err;
+      }
+    })();
   }
   if ((b = el('[data-perm-c]'))) { e.preventDefault(); return answerInChat(b.dataset.req, b.dataset.permC); }
   if ((b = el('[data-answer]'))) {
@@ -320,7 +334,7 @@ document.addEventListener('click', e => {
   if ((b = el('[data-rmimg]'))) { const [im] = COMP.images.splice(Number(b.dataset.rmimg), 1); if (im && im.url) URL.revokeObjectURL(im.url); return paintAttachments(); }
   if ((b = el('[data-rmfile]'))) { COMP.files.splice(Number(b.dataset.rmfile), 1); return paintAttachments(); }
   if ((b = el('[data-zoom]'))) return showPicture(b.src, picsNear(b));
-  if ((b = el('[data-stopchat]'))) { sfx('close'); return wrap(() => api('/api/chat/interrupt', { key: replyTarget().key || CV.key }))(); }
+  if ((b = el('[data-stopchat]'))) { sfx('close'); return wrap(stopChatReplies)(); }
   if ((b = el('[data-ncproject]'))) return pickProject(b, k => {
     // Quick runs in the folder of the project picked last (pick a project first to change it).
     if (k === '__quick__') NC.quick = true; else { NC.quick = false; NC.project = k; }
@@ -542,6 +556,8 @@ function showPicture(src, list = []) {
   const step = d => { const j = i + d; if (j < 0 || j >= pics.length) return; i = j; paint(); };
   const onKey = e => {
     if (!root.querySelector('[data-piclight]')) return removeEventListener('keydown', onKey, true);
+    if ($('palRoot')?.innerHTML || document.querySelector('#popRoot :is(.pop, .menu)')) return;
+    if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
     if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); step(1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); step(-1); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }

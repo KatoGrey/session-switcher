@@ -98,7 +98,13 @@ function partnerListen(key, prov) {
           paintPending();
         }
         paintStatus(); paintBar(); break;
-      case 'result': me.busy = false; me.live = ''; paintLive(); paintStatus(); paintBar(); setTimeout(sendQueued, 300); break;
+      case 'result':
+        me.busy = false; me.live = '';
+        if (ev.ok === false && (ev.errors || []).length) {
+          CV.items.push({ kind: 'notice', level: 'err', text: `${name()}: ${ev.errors.join(' ')}` });
+          paintFeed();
+        }
+        paintLive(); paintStatus(); paintBar(); setTimeout(sendQueued, 300); break;
       default: break;
     }
   });

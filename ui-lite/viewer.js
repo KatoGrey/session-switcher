@@ -191,7 +191,7 @@ document.addEventListener('click', e => {
   else if (act === 'copy' && VW.data && VW.data.text) liteCopy(VW.data.text).then(ok => toast(ok ? 'Copied.' : 'Couldn’t copy.'));
 }, true);
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && VW.open && S.view === 'chat' && !document.querySelector('#popRoot :is(.pop, .menu), #modalRoot :not(:empty)')) {
+  if (e.key === 'Escape' && VW.open && S.view === 'chat' && !$('palRoot')?.innerHTML && !document.querySelector('#popRoot :is(.pop, .menu), #modalRoot :not(:empty)')) {
     const typing = e.target.closest && e.target.closest('textarea, input');
     if (typing && e.target.value) return;
     e.preventDefault(); e.stopPropagation(); closeViewer();

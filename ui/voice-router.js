@@ -447,13 +447,14 @@ const VoiceRouter = (() => {
     if (cmd.type === 'race' || cmd.type === 'split') {
       const cwd = cmd.project ? cmd.project.cwd : (inChat && openChat() && C.info ? C.info.cwd : null);
       openRaceDialog(cwd, cmd.type === 'split' ? 'split' : undefined);
+      if (cmd.prompt && $('rcText')) { $('rcText').value = cmd.prompt; $('rcText').dispatchEvent(new Event('input', { bubbles: true })); }
       flashHud('done', cmd.type === 'split' ? 'Split work' : 'Race', cmd.project ? cmd.project.name : '', 1800);
       return { handled: true };
     }
 
     if (cmd.type === 'queue') {
       const cwd = cmd.project ? cmd.project.cwd : (inChat && openChat() && C.info ? C.info.cwd : null);
-      openTaskDialog(cwd);
+      openTaskDialog(cwd, cmd.prompt || '');
       flashHud('done', 'Queue task', cmd.project ? cmd.project.name : '', 1800);
       return { handled: true };
     }
@@ -462,12 +463,6 @@ const VoiceRouter = (() => {
       if (inChat && $('cStop') && !$('cStop').hidden) {
         $('cStop').click();
         flashHud('done', 'Stopped', '', 1500);
-        speakFeedback('confirm', 'Stopped.');
-        return { handled: true };
-      }
-      if (inChat && openChat() && C.key) {
-        await api('/api/chat/stop', { key: C.key }).catch(() => {});
-        flashHud('done', 'Stopped chat', '', 1500);
         speakFeedback('confirm', 'Stopped.');
         return { handled: true };
       }
@@ -523,7 +518,14 @@ const VoiceRouter = (() => {
 
     if (cmd.type === 'add-partner' && cmd.provider && cmd.provider !== 'both') {
       if (!inChat || !openChat() || !C.key) { flashHud('done', 'Open a chat first', '', 1800); return { handled: true }; }
-      await api('/api/chat/companion', { key: C.key, kind: cmd.provider });
+      if (cmd.provider === C.provider) { flashHud('done', `${cmd.provider} is already this chat`, '', 1800); return { handled: true }; }
+      if (typeof ensureCompanion === 'function') {
+        await ensureCompanion(cmd.provider);
+        if (typeof focusMate === 'function') focusMate(cmd.provider);
+        if (typeof renderCrew === 'function') renderCrew();
+      } else {
+        await api('/api/chat/companion', { key: C.key, kind: cmd.provider });
+      }
       flashHud('done', `Brought in ${cmd.provider}`, '', 1800);
       speakFeedback('confirm', `Brought in ${cmd.provider}.`);
       return { handled: true };
@@ -531,22 +533,43 @@ const VoiceRouter = (() => {
 
     if (cmd.type === 'target-crew') {
       if (!inChat || !openChat()) { flashHud('done', 'Open a chat first', '', 1600); return { handled: true }; }
-      const btn = cmd.target === 'both'
-        ? document.querySelector('#cCrew [data-crew="both"]')
-        : document.querySelector(`#cCrew [data-crew*="${cmd.target}"]`);
-      if (btn) { btn.click(); flashHud('done', `Writing to ${cmd.target}`, '', 1500); return { handled: true }; }
+      if (cmd.target === 'both') {
+        if (typeof duo === 'function' && duo() && typeof setTarget === 'function') {
+          setTarget('both');
+          flashHud('done', 'Writing to both', '', 1500);
+          return { handled: true };
+        }
+        flashHud('done', 'Add another assistant first', '', 2000);
+        return { handled: true };
+      }
+      if (cmd.target === C.provider && typeof setTarget === 'function') {
+        setTarget('main');
+        flashHud('done', `Writing to ${cmd.target}`, '', 1500);
+        return { handled: true };
+      }
+      const avail = typeof crewKinds === 'function' ? crewKinds() : [];
+      if (avail.includes(cmd.target) && typeof focusMate === 'function' && typeof setTarget === 'function') {
+        focusMate(cmd.target);
+        setTarget('comp');
+        flashHud('done', `Writing to ${cmd.target}`, '', 1500);
+        return { handled: true };
+      }
       flashHud('done', `${cmd.target} isn’t in this chat`, '', 2000);
       return { handled: true };
     }
 
     if (cmd.type === 'switch-model') {
-      if (!inChat || !window.ChatUI || !ChatUI.modelItems) { flashHud('done', 'Open a chat to switch models', '', 1800); return { handled: true }; }
-      const items = ChatUI.modelItems();
-      const found = items.find(m => m.run && norm(m.t || '').includes(cmd.model));
-      if (found) {
-        found.run();
-        flashHud('done', 'Switched model', found.t || cmd.model, 1800);
-        speakFeedback('confirm', `Switched to ${cmd.model}.`);
+      if (!inChat || !openChat()) { flashHud('done', 'Open a chat to switch models', '', 1800); return { handled: true }; }
+      const src = C.target === 'comp' && typeof duo === 'function' && duo() ? 'comp' : 'main';
+      if (src === 'comp' && typeof ensureCompanion === 'function') await ensureCompanion().catch(() => {});
+      const list = (C.mi && C.mi[src] && C.mi[src].models) || [];
+      const want = norm(cmd.model).replace(/\s+/g, '');
+      const hit = list.find(m => norm(m.value || '').replace(/\s+/g, '') === want || norm(m.label || '').replace(/\s+/g, '') === want)
+        || list.find(m => norm(m.label || '').replace(/\s+/g, '').includes(want) || norm(m.value || '').replace(/\s+/g, '').includes(want));
+      if (hit && typeof pickModel === 'function') {
+        await pickModel(src, { model: hit.value });
+        flashHud('done', 'Switched model', hit.label || hit.value, 1800);
+        speakFeedback('confirm', `Switched to ${hit.label || cmd.model}.`);
         return { handled: true };
       }
       flashHud('error', `Model “${cmd.model}” not found`, '', 2200);

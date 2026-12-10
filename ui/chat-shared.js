@@ -59,6 +59,21 @@ function targetsNow() {
   const out = groupNow().map(k => (k === C.provider ? main : (c => ({ key: c && !c.ended ? c.key : null, state: c && !c.ended ? c.state : 'ready', name: PROV_NAME[k] }))((C.comps || {})[k] || (k === partnerProv() ? C.comp : null))));
   return out.length ? out : [main, comp];
 }
+// Who is actually working right now: targetsNow() first, falling back to any busy crew member (e.g. a one-off @codex / @gemini / /plan reply).
+function activeTargets() {
+  const isBusy = x => x.key && (x.state === 'busy' || x.state === 'waiting');
+  const direct = targetsNow().filter(isBusy);
+  if (direct.length) return direct;
+  const all = [{ key: C.key, state: C.state, name: PROV_NAME[C.provider] }];
+  const seen = new Set([C.key].filter(Boolean));
+  for (const [k, c] of Object.entries(C.comps || {})) {
+    if (c && !c.ended && c.key && !seen.has(c.key)) { seen.add(c.key); all.push({ key: c.key, state: c.state, name: PROV_NAME[k] || k }); }
+  }
+  if (C.comp && !C.comp.ended && C.comp.key && !seen.has(C.comp.key)) {
+    all.push({ key: C.comp.key, state: C.comp.state, name: PROV_NAME[partnerProv()] });
+  }
+  return all.filter(isBusy);
+}
 
 // A message sent to several at once (At the same time, or before they took turns) arrives once from
 // each; the later ones join the first, which then reads "to Claude & Codex". True if it joined (so it

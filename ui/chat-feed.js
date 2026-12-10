@@ -596,7 +596,7 @@ function part(root, mid, model) {
 }
 // A picture Codex is making or made.
 function genImage(b, develop) {
-  const src = b.src || (b.path ? imageUrl(b.path) : null);
+  const src = (b.path ? imageUrl(b.path) : null) || b.src || null;
   const frame = src ? `<button type="button" class="thumb gen-img" data-full="${esc(src)}"><img src="${esc(src)}" alt="${esc(b.prompt || 'Generated image')}" onerror="this.closest('.gen').classList.add('gone')"></button>`
     : b.status === 'failed' ? `<div class="gen-wait failed">${esc(b.failure || 'The image couldn’t be made.')}</div>`
     : '<div class="gen-wait"><span class="gen-spin" aria-hidden="true"></span>Drawing the image…</div>';

@@ -486,7 +486,15 @@ function feedSegments() {
   // With a partner in the chat (Both), each reply says who wrote it.
   const duo = CV.items.some(x => x.partner);
   const who = it => (duo ? `<span class="who">${esc(it.partner || selfName())}</span>` : '');
-  const flushTools = () => { if (tools.length) { segs.push(`<details class="step"><summary>${esc(stepLine(tools))}</summary><ul>${tools.map(t => `<li><b>${esc(t.name)}</b> ${esc(t.summary || '')}</li>`).join('')}</ul></details>`); tools = []; } };
+  const flushTools = () => {
+    if (tools.length) {
+      segs.push(`<details class="step"><summary>${esc(stepLine(tools))}</summary><ul>${tools.map(t => {
+        const fp = typeof toolPath === 'function' ? toolPath(t) : null;
+        return `<li><b>${esc(t.name)}</b> ${fp ? `<button type="button" class="linkish" data-viewfile="${esc(fp)}">${esc(t.summary || fp)}</button>` : esc(t.summary || '')}</li>`;
+      }).join('')}</ul></details>`);
+      tools = [];
+    }
+  };
   for (const it of CV.items) {
     if (it.kind === 'assistant') {
       // In the order it happened: what it said, then the steps it took after saying it.
@@ -508,12 +516,13 @@ function feedSegments() {
 // A picture Codex drew (its own image tool): a placeholder while it draws, then the picture, its
 // prompt, and a button to put it in your next message (to this chat, or after switching chats).
 function genImageSrc(b) {
-  if (b.src) return b.src;
-  if (!b.path) return null;
-  const q = new URLSearchParams({ token: TOKEN, path: b.path });
-  if (CV.key) q.set('key', CV.key);
-  if (CV.id) q.set('session', CV.id);
-  return `/api/image?${q}`;
+  if (b.path) {
+    const q = new URLSearchParams({ token: TOKEN, path: b.path });
+    if (CV.key) q.set('key', CV.key);
+    if (CV.id) q.set('session', CV.id);
+    return `/api/image?${q}`;
+  }
+  return b.src || null;
 }
 function genImageHtml(b) {
   const src = genImageSrc(b);
@@ -522,9 +531,26 @@ function genImageHtml(b) {
     : '<div class="gen-wait"><span class="live-dot"></span>Drawing the picture…</div>';
   return `<figure class="gen-fig ${esc(b.status || '')}">${frame}${b.prompt ? `<figcaption>${esc(b.prompt)}</figcaption>` : ''}${src ? `<div class="gen-act"><button type="button" class="btn sm" data-addimg="${esc(src)}">Add to my message</button></div>` : ''}</figure>`;
 }
+function dataUrlToBlob(src) {
+  const comma = src.indexOf(',');
+  if (comma < 0) throw new Error('Couldn’t read that picture.');
+  const head = src.slice(5, comma), raw = src.slice(comma + 1);
+  const mime = (head.split(';')[0] || 'image/png').trim() || 'image/png';
+  if (/;base64/i.test(head)) {
+    const bin = atob(raw.replace(/\s+/g, '')), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new Blob([u8], { type: mime });
+  }
+  return new Blob([decodeURIComponent(raw)], { type: mime });
+}
 async function addImageFromUrl(src, { quiet = false } = {}) {
-  const r = await fetch(src); if (!r.ok) throw new Error('Couldn’t read that picture.');
-  const blob = await r.blob();
+  let blob;
+  if (String(src).startsWith('data:')) {
+    blob = dataUrlToBlob(String(src));
+  } else {
+    const r = await fetch(src); if (!r.ok) throw new Error('Couldn’t read that picture.');
+    blob = await r.blob();
+  }
   addFiles([new File([blob], 'picture.' + ((blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg')), { type: blob.type || 'image/png' })]);
   if (!quiet) toast('Added to your message.');
 }
@@ -807,7 +833,7 @@ function questionCard(p) {
     ${q.options.map((o, oi) => quick
       ? `<button type="button" class="ask-opt" data-answer="${rid}" data-q="${qi}" data-o="${oi}"><kbd>${oi + 1}</kbd><span><b>${esc(o.label)}</b>${o.description ? `<small>${esc(o.description)}</small>` : ''}</span></button>`
       : `<label class="ask-opt"><input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="q${rid}-${qi}" value="${oi}"><span><b>${esc(o.label)}</b>${o.description ? `<small>${esc(o.description)}</small>` : ''}</span></label>`).join('')}
-    <label class="ask-opt other">${quick ? '' : `<input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="q${rid}-${qi}" value="other">`}<span><b>Other</b><input type="text" class="other-t field" placeholder="Your own answer${quick ? ', then ↵' : ''}" aria-label="Your own answer" data-otherq="${rid}"></span></label></fieldset>`).join('');
+    ${q.allowOther === false ? '' : `<label class="ask-opt other">${quick ? '' : `<input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="q${rid}-${qi}" value="other">`}<span><b>Other</b><input type="text" class="other-t field" placeholder="Your own answer${quick ? ', then ↵' : ''}" aria-label="Your own answer" data-otherq="${rid}"></span></label>`}</fieldset>`).join('');
   return `<div class="ask-card ask" data-req="${rid}"><p class="q">${esc(p.partner || 'It')} has ${p.questions.length === 1 ? 'a question' : `${p.questions.length} questions`}</p>${qs}
     <div class="opts">${quick ? '' : `<button class="btn prime" data-sendanswers="${rid}">Send answers</button>`}<button class="btn" data-perm-c="deny" data-req="${rid}">Skip</button></div></div>`;
 }
@@ -816,7 +842,7 @@ function answersFrom(card, p) {
   const out = {};
   for (const fs of card.querySelectorAll('fieldset.ask-q')) {
     const q = p.questions[Number(fs.dataset.qi)];
-    const other = fs.querySelector('.other-t').value.trim();
+    const other = (fs.querySelector('.other-t')?.value || '').trim();
     const picked = quickQ(p) ? (other ? [other] : []) : [...fs.querySelectorAll('input:checked')].map(i => (i.value === 'other' ? other || 'Other' : q.options[Number(i.value)].label));
     if (!picked.length) { toast(`Pick an answer for “${q.question}”.`); return null; }
     out[q.question] = picked.join(', ');
@@ -1075,13 +1101,20 @@ async function shrinkImage(f) {
   return null;
 }
 async function addImage(f) {
+  const view0 = S.view, id0 = CV.id, run0 = CV.run;
+  const sameSpot = () => S.view === view0 && (view0 !== 'chat' || (CV.id === id0 && CV.run === run0));
   COMP.converting++; paintAttachments();
   try {
     let blob = f;
     if (f.size > 5 * 1024 * 1024 || !/^image\/(png|jpeg|gif|webp)$/.test(f.type)) blob = await shrinkImage(f);
+    if (!sameSpot()) return;
     if (!blob) { addFile(f); return; }
-    COMP.images.push({ mediaType: blob.type || f.type, data: await readData(blob), url: URL.createObjectURL(blob), name: f.name || 'image' });
-  } finally { COMP.converting = Math.max(0, COMP.converting - 1); paintAttachments(); }
+    const data = await readData(blob);
+    if (!sameSpot()) return;
+    COMP.images.push({ mediaType: blob.type || f.type, data, url: URL.createObjectURL(blob), name: f.name || 'image' });
+  } finally {
+    if (sameSpot()) { COMP.converting = Math.max(0, COMP.converting - 1); paintAttachments(); }
+  }
 }
 function addFile(f) {
   if (f.size > 2 * 1024 * 1024 * 1024) { toast(`${f.name} is over 2 GB.`); return; }
@@ -1116,7 +1149,15 @@ function uploadOne(key, f) {
     x.send(f.file);
   });
 }
-async function uploadPending(key, files = COMP.files) { for (const f of files) if (!f.rel && !f.error && !f.uploading) { f.uploading = true; await uploadOne(key, f); f.uploading = false; } }
+async function uploadPending(key, files = COMP.files) {
+  for (const f of files) {
+    if (f.rel || f.error) continue;
+    if (f.promise) { await f.promise; continue; }
+    f.uploading = true;
+    f.promise = uploadOne(key, f).finally(() => { f.uploading = false; f.promise = null; });
+    await f.promise;
+  }
+}
 const fileLines = (files = COMP.files) => files.filter(f => f.rel).map(f => `Attached file: \`${f.rel}\` (${sizeText(f.size)})`).join('\n');
 const withFiles = (text, files = COMP.files) => { const l = fileLines(files); return l ? `${text.replace(/\s+$/, '')}${text.trim() ? '\n\n' : ''}${l}` : text; };
 const imagesOut = () => COMP.images.map(i => ({ mediaType: i.mediaType, data: i.data }));
@@ -1204,6 +1245,7 @@ function queueTarget(route = {}) {
 const DRAW_RE = /^\/draw\s+(?:(\d)\s+)?([\s\S]+)$/i;
 async function drawIntoMessage(text) {
   const m = DRAW_RE.exec(text); if (!m) return false;
+  const view0 = S.view, id0 = CV.id, run0 = CV.run;
   const n = Math.min(4, Math.max(1, Number(m[1]) || 1)), prompt = m[2].trim();
   const box = $('msgBox'); if (box) { box.value = ''; autosize(box); }
   const { job } = await api('/api/lite/images/generate', { prompt, n });
@@ -1212,8 +1254,14 @@ async function drawIntoMessage(text) {
   const poll = async () => {
     let j; try { j = (await api(`/api/lite/images/job?id=${encodeURIComponent(job.id)}`)).job; } catch { j = { state: 'failed', error: 'Lost track of the drawing.' }; }
     if (j.state === 'working') { setTimeout(poll, 3000); return; }
-    drawIntoMessage.pending -= 1; paintDrawHint();
+    drawIntoMessage.pending = Math.max(0, (drawIntoMessage.pending || 1) - 1); paintDrawHint();
     if (j.state !== 'done' || !j.images.length) { toast(j.error || 'Codex didn’t draw it.'); return; }
+    const sameSpot = S.view === view0 && (view0 !== 'chat' || (CV.id === id0 && CV.run === run0));
+    if (!sameSpot) {
+      sfx('card');
+      toast(`${j.images.length === 1 ? 'Your drawing is' : `${j.images.length} drawings are`} ready in Images.`);
+      return;
+    }
     for (const im of j.images) await addImageFromUrl(`/api/lite/gimg?token=${TOKEN}&thread=${encodeURIComponent(im.thread)}&file=${encodeURIComponent(im.file)}`, { quiet: true });
     sfx('card'); toast(`${j.images.length === 1 ? 'The picture is' : `${j.images.length} pictures are`} in your message.`);
   };
@@ -1313,8 +1361,11 @@ async function sendInChat({ queued = null, delivery = 'queue' } = {}) {
     }
     await uploadPending(key, files);
     const out = withFiles(text, files); local.text = out;
-    for (const i of sentImages) if (i.url) URL.revokeObjectURL(i.url);
-    if (here() && !queued) { resetComposer(); paintAttachments(); }
+    if (here() && !queued) {
+      COMP.images = COMP.images.filter(i => !sentImages.includes(i));
+      COMP.files = COMP.files.filter(f => !files.includes(f));
+      paintAttachments();
+    }
     try { await api('/api/chat/send', { key, text: out, ...(images.length ? { images } : {}), ...route }); }
     catch (err) {
       // It stopped since Lite last looked (idle for a while, or the app restarted): started again, then sent.
@@ -1327,6 +1378,7 @@ async function sendInChat({ queued = null, delivery = 'queue' } = {}) {
       await waitReadyFor(key);
       await api('/api/chat/send', { key, text: out, ...(images.length ? { images } : {}), ...route });
     }
+    for (const i of sentImages) if (i.url) URL.revokeObjectURL(i.url);
     if (here()) {
       if (route.to) partnerSoon(route.kinds || (route.kind ? [route.kind] : []));
       if (route.to === 'partner') {
@@ -1628,7 +1680,7 @@ function paintNewChat() {
 async function startNewChat() {
   const box = $('msgBox'); const text = box.value.trim();
   const p = projBy.get(NC.project);
-  if (!text && !COMP.images.length) return box.focus();
+  if (!text && !COMP.images.length && !COMP.files.length) return box.focus();
   if (DRAW_RE.test(text)) return wrap(drawIntoMessage)(text);
   if (!p) return toast('Pick a project first.');
   const quick = NC.quick;
@@ -1636,11 +1688,11 @@ async function startNewChat() {
   const prov = NC.who === 'ollama' ? 'codex' : NC.who;
   const perm = COMP.perm || permDefault(prov);
   const account = accountFor(NC.who);
-  const model = selectedReplyModel(NC.who, true), effort = COMP.effort, images = imagesOut(), files = COMP.files.slice();
+  const model = selectedReplyModel(NC.who, true), effort = COMP.effort, fast = COMP.fast, rawImages = COMP.images.slice(), images = imagesOut(), files = COMP.files.slice();
   // Straight to the conversation: your message is on screen with Starting… under it while the chat
   // starts, and everything else happens behind it.
   const local = { kind: 'user', text: files.length ? `${text}${text ? '\n\n' : ''}${files.map(f => `Attached file: \`${f.name}\``).join('\n')}` : text, images: images.map(i => ({ src: `data:${i.mediaType};base64,${i.data}` })), onTheWay: true };
-  resetComposer();
+  Object.assign(COMP, { images: [], files: [], converting: 0, model: null, effort: null, perm: null, fast: null });
   if (CV.es) { CV.es.close(); CV.es = null; }
   const run = {};
   const continues = NC.parent || null; NC.parent = null;
@@ -1649,7 +1701,7 @@ async function startNewChat() {
   sfx('slide');
   go('chat', { draft: true }, { push: false });
   try {
-    const info = await api('/api/chat/open', { mode: 'new', cwd: p.cwd, provider: prov, ...(account ? { account } : {}), ...(perm ? { permissionMode: perm } : {}), ...(model ? { model } : {}), ...(prov === 'codex' && COMP.fast ? { fast: true } : {}) });
+    const info = await api('/api/chat/open', { mode: 'new', cwd: p.cwd, provider: prov, ...(account ? { account } : {}), ...(perm ? { permissionMode: perm } : {}), ...(model ? { model } : {}), ...(prov === 'codex' && fast ? { fast: true } : {}) });
     if (mine()) { CV.key = info.key; CV.info = { ...info, cwd: info.cwd || p.cwd }; listen(info.key); }
     const id = await startAndSend(info.key, text, images, async () => {
       if (effort) await api('/api/chat/model', { key: info.key, effort }).catch(() => {});
@@ -1659,6 +1711,7 @@ async function startNewChat() {
       local.text = out;
       return out;
     });
+    for (const i of rawImages) if (i.url) URL.revokeObjectURL(i.url);
     // Started from a project that shares its folder with others (Labs and Platform in one repo, say):
     // it belongs to the one you started it from, not to whichever its title suggests.
     if (id && quick) api('/api/lite/chats', { ids: [id], patch: { quick: true } }).then(() => loadState()).catch(() => {});
@@ -1666,11 +1719,14 @@ async function startNewChat() {
     if (mine()) { if (id) adoptChatId(id); CV.sending = false; if (CV.status === 'Starting') CV.status = ''; paintStatus(); paintBar(); }
   } catch (err) {
     toast(err.message);
-    if (CV.run !== run) return;
+    if (CV.run !== run) { for (const i of rawImages) if (i.url) URL.revokeObjectURL(i.url); return; }
     CV.sending = false; CV.busy = false;
-    // Didn't start: back to New chat with what you wrote.
+    // Didn't start: back to New chat with what you wrote and attached.
     go('newchat', { ncProject: p.key });
-    setTimeout(() => { const b = $('msgBox'); if (b && !b.value) { b.value = text; autosize(b); } }, 60);
+    COMP.images = [...rawImages, ...COMP.images];
+    COMP.files = [...files, ...COMP.files];
+    COMP.fast = fast;
+    setTimeout(() => { const b = $('msgBox'); if (b && !b.value) { b.value = text; autosize(b); } paintAttachments(); }, 60);
   }
 }
 // A new chat learns its id once it has started: the page, the address and the list follow along
@@ -1746,6 +1802,22 @@ function pickProject(anchor, onPick, { personal = false, quick = false } = {}) {
     const hr = $('ppList').querySelector('hr'); if (hr) hr.hidden = !!t;
   });
   q.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = [...$('ppList').querySelectorAll('button')].find(x => !x.hidden); if (b) { e.preventDefault(); b.click(); } } });
+}
+// Typing into "Other" ticks its radio/checkbox so Send answers picks it up.
+document.addEventListener('input', e => {
+  const t = e.target; if (!t.matches || !t.matches('.other-t[data-otherq]')) return;
+  const opt = t.closest('.ask-opt.other')?.querySelector('input[value="other"]');
+  if (opt && t.value.trim()) opt.checked = true;
+});
+// Interrupts every busy assistant in the current chat (main and any busy partners).
+async function stopChatReplies() {
+  const keys = new Set();
+  const tgt = typeof replyTarget === 'function' ? replyTarget() : null;
+  if (tgt && tgt.key && (tgt.busy || CV.busy)) keys.add(tgt.key);
+  if (CV.key && CV.busy) keys.add(CV.key);
+  if (typeof PARTNERS !== 'undefined') for (const [k, p] of PARTNERS) if (p && p.busy) keys.add(k);
+  if (!keys.size && CV.key) keys.add(CV.key);
+  await Promise.all([...keys].map(key => api('/api/chat/interrupt', { key })));
 }
 // In a one-question ask, ↵ in Other sends what you typed.
 document.addEventListener('keydown', e => {

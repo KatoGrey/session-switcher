@@ -55,7 +55,7 @@ const Decision = (() => {
     const on = v => ((multi ? Array.isArray(picked) && picked.includes(v) : picked === v) ? ' checked' : '');
     return `<fieldset class="q" data-qi="${qi}" data-q="${esc(q.question)}"><legend>${q.header ? `<span class="q-h">${esc(q.header)}</span>` : ''}${esc(q.question)}</legend>
       ${q.options.map((o, oi) => `<label class="opt"><input type="${type}" name="${name}" value="${oi}" data-label="${esc(o.label)}" ${at}${on(String(oi))}><span><b>${esc(o.label)}</b>${o.description ? `<small>${esc(o.description)}</small>` : ''}</span></label>`).join('')}
-      <label class="opt other"><input type="${type}" name="${name}" value="other" ${at}${on('other')}><span><b>Other</b><input type="text" class="other-t" placeholder="Type your own answer" aria-label="Your own answer" value="${esc((st.other || {})[qi] || '')}" ${at}></span></label></fieldset>`;
+      ${q.allowOther === false ? '' : `<label class="opt other"><input type="${type}" name="${name}" value="other" ${at}${on('other')}><span><b>Other</b><input type="text" class="other-t" placeholder="Type your own answer" aria-label="Your own answer" value="${esc((st.other || {})[qi] || '')}" ${at}></span></label>`}</fieldset>`;
   }
 
   // The decision's pieces, for a hub card (density 'hub': small buttons that sit in the card's footer) or the

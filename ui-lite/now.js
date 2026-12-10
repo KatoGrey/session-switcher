@@ -42,7 +42,7 @@ function needsRow(x) {
   let ask;
   const p = (x.pending || [])[0];
   if (p && p.question) ask = `<span class="q">Asks you a question${x.pending.length > 1 ? ` (and ${x.pending.length - 1} more)` : ''}.</span><button class="btn prime" data-open="${esc(x.sessionId || '')}">Open to answer</button>`;
-  else if (p && x.key) ask = `<code>${esc(p.detail || (p.toolName === 'Delete' && p.summary ? `Delete ${p.summary}` : p.summary) || p.toolName)}</code><button class="btn prime" data-perm="allow" data-key="${esc(x.key)}" data-req="${esc(p.requestId)}">Allow <kbd>a</kbd></button>${p.canAlways ? `<button class="btn" data-perm="always" data-key="${esc(x.key)}" data-req="${esc(p.requestId)}">Always allow</button>` : ''}<button class="btn" data-perm="deny" data-key="${esc(x.key)}" data-req="${esc(p.requestId)}">Deny <kbd>d</kbd></button>`;
+  else if (p && (p.key || x.key)) { const pKey = p.key || x.key; ask = `<code>${p.partner ? `${esc(p.partner)}: ` : ''}${esc(p.detail || (p.toolName === 'Delete' && p.summary ? `Delete ${p.summary}` : p.summary) || p.toolName)}</code><button class="btn prime" data-perm="allow" data-key="${esc(pKey)}" data-req="${esc(p.requestId)}">Allow <kbd>a</kbd></button>${p.canAlways ? `<button class="btn" data-perm="always" data-key="${esc(pKey)}" data-req="${esc(p.requestId)}">Always allow</button>` : ''}<button class="btn" data-perm="deny" data-key="${esc(pKey)}" data-req="${esc(p.requestId)}">Deny <kbd>d</kbd></button>`; }
   else if (p) ask = `<span class="q">Wants to use ${esc(p.toolName)}. It’s running in another app, so answer it there.</span>`;
   else {
     // A reply: two small lines, + for all of it; the reply box stays folded until you tap Reply.
