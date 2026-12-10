@@ -71,7 +71,7 @@ const V6 = (() => {
     const el = e.target.closest && e.target.closest('[title]');
     if (!el || el === held?.el) return;
     hide();
-    const text = el.getAttribute('title'); if (!text || el.closest('input, textarea, select, .v6-tip, dialog, #menu, [popover], #nav .nav-chat[data-navopen]')) return;
+    const text = el.getAttribute('title'); if (!text || el.closest('input, textarea, select, .v6-tip, dialog, #menu, [popover], #nav .nav-chat[data-navopen]') || (innerWidth >= 981 && el.closest('#nav .nav-chat[data-navchat], #nav .nav-i[data-view="folder"][data-cwd]'))) return;
     held = { el, text }; el.removeAttribute('title');
     if (!el.hasAttribute('aria-label') && !el.textContent.trim()) el.setAttribute('aria-label', text);
     timer = setTimeout(() => {

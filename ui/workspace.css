@@ -163,8 +163,15 @@ body.motion .wk-ind{transition:transform .22s cubic-bezier(.16,1,.3,1)}
 .wk-inspector-body{padding:18px}
 /* (Imperial and Rebel, data-family="saga": none of the motion below; their Work page stays as it was.) */
 :where(:root:not([data-family="saga"])) body.motion .wk-inspector-body.wk-enter{animation:wk-in .22s cubic-bezier(.16,1,.3,1)}
+:where(:root:not([data-family="saga"])) body.motion .wk-file-content.wk-file-swap{animation:wk-file-in .15s cubic-bezier(.16,1,.3,1)}
 @keyframes wk-in{from{opacity:.2;transform:translate3d(18px,0,0)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.wk-inspector-body{animation:none!important}}
+@keyframes wk-file-in{from{opacity:.35;transform:translate3d(0,4px,0)}to{opacity:1;transform:none}}
+@supports (interpolate-size: allow-keywords){
+  :where(:root:not([data-family="saga"])) body.motion details:is(.wk-check-settled,.wk-setup-box){interpolate-size:allow-keywords}
+  :where(:root:not([data-family="saga"])) body.motion details:is(.wk-check-settled,.wk-setup-box)::details-content{block-size:0;overflow:clip;opacity:0;transition:block-size .2s cubic-bezier(.16,1,.3,1),opacity .16s ease,content-visibility .2s allow-discrete}
+  :where(:root:not([data-family="saga"])) body.motion details:is(.wk-check-settled,.wk-setup-box)[open]::details-content{block-size:auto;opacity:1}
+}
+@media (prefers-reduced-motion:reduce){.wk-inspector-body,.wk-file-content{animation:none!important}details:is(.wk-check-settled,.wk-setup-box)::details-content{transition:none!important}}
 :where(:root:not([data-family="saga"])) .wk-row-arrow{transition:transform .16s cubic-bezier(.16,1,.3,1),color .14s ease}
 :where(:root:not([data-family="saga"])) .wk-row:hover .wk-row-arrow,:where(:root:not([data-family="saga"])) .wk-row.selected .wk-row-arrow{transform:translate3d(2px,0,0);color:var(--parch)}
 :where(:root:not([data-family="saga"])) .wk-row{content-visibility:auto;contain-intrinsic-size:auto 58px}

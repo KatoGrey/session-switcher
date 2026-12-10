@@ -900,8 +900,28 @@
 :root.v6:not([data-family]) .v6-peek .vp-t small { font: 450 12px/1.3 var(--f-ui); color: var(--ash); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root.v6:not([data-family]) .v6-peek .vp-state { display: flex; align-items: center; gap: 7px; margin: 10px 0 0; font: 620 12px/1.2 var(--f-ui); color: var(--parch-2); }
 :root.v6:not([data-family]) .v6-peek .vp-say { margin: 8px 0 0; font: 450 13px/1.5 var(--f-ui); color: var(--parch-2); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-:root.v6:not([data-family]) .v6-peek .vp-act { display: flex; justify-content: flex-end; margin-top: 10px; }
+:root.v6:not([data-family]) .v6-peek .vp-list { display: grid; gap: 4px; margin: 9px 0 0; }
+:root.v6:not([data-family]) .v6-peek .vp-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+  padding: 6px 8px; border: 1px solid var(--v6-line); border-radius: var(--v6-r);
+  background: color-mix(in srgb, var(--vellum) 70%, transparent); color: var(--parch-2);
+  font: 500 12.5px/1.3 var(--f-ui); text-align: left; cursor: pointer;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+:root.v6:not([data-family]) .v6-peek .vp-row:hover { background: var(--vellum-2); border-color: var(--v6-line-2); color: var(--parch); }
+:root.v6:not([data-family]) .v6-peek .vp-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root.v6:not([data-family]) .v6-peek .vp-row > small { flex: none; font: 450 11.5px/1.2 var(--f-ui); color: var(--ash); }
+:root.v6:not([data-family]) .v6-peek .vp-act { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 10px; }
 :root.v6:not([data-family]) .v6-peek .vp-cmd { font: 500 12.5px/1.5 var(--f-mono); color: var(--parch); padding: 8px 10px; border-radius: var(--v6-r); background: var(--vellum); box-shadow: inset 0 0 0 1px var(--v6-line-2); }
+/* Refined V6 Split View divider handle & active drag state (zero transition lag during drag). */
+:root.v6:not([data-family]) .c-split-bar { background: var(--v6-line); transition: background-color .16s ease; }
+:root.v6:not([data-family]) .c-split-bar::before {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 34px; border-radius: 999px;
+  transform: translate(-50%, -50%); background: var(--v6-line-3); transition: background-color .16s ease, transform .18s var(--v6-ease-out);
+}
+:root.v6:not([data-family]) .c-split-bar:hover, :root.v6:not([data-family]) .c-split-bar:focus-visible, :root.v6:not([data-family]) body.split-dragging .c-split-bar { background: color-mix(in srgb, var(--focus) 24%, var(--v6-line-2)); }
+:root.v6:not([data-family]) .c-split-bar:hover::before, :root.v6:not([data-family]) .c-split-bar:focus-visible::before, :root.v6:not([data-family]) body.split-dragging .c-split-bar::before { background: var(--focus); transform: translate(-50%, -50%) scaleY(1.25); }
+:root.v6:not([data-family]) body.split-dragging .c-split-bar, :root.v6:not([data-family]) body.split-dragging .c-split-bar::before { transition: none; }
 /* The Companion's page fits the sheet it sits on (it was sized to the whole window, so its foot was cut off), with
    the new design's heading in its empty state. */
 @media (min-width:981px) { :root.v6:not([data-family]) .aide-page { height: 100%; min-height: 0; } }

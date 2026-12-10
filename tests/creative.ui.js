@@ -368,4 +368,118 @@ module.exports = [
       }
     },
   },
+  {
+    name: 'v6 peeks & fluid transitions',
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 1100 });
+      await waitFor(b, 'typeof V6 === "object" && typeof V6Peek === "object" && document.getElementById("nav")');
+      await b.eval(`V6.set(true); S.navFold.delete('projects'); S.navFold.delete('recent'); renderNav();`);
+      await sleep(300);
+
+      // 1. Hovering a Project row in V6 sidebar shows project peek with recent chats & Open project / New chat buttons.
+      const projRow = await b.eval(`
+        const el = document.querySelector('#nav .nav-i[data-view="folder"][data-cwd]');
+        el.scrollIntoView({ block: 'center' });
+        return { cwd: el.dataset.cwd, name: S.projects.find(p => p.cwd === el.dataset.cwd)?.name || '' };
+      `);
+      await sleep(100);
+      const projPos = await b.eval(`
+        const el = document.querySelector('#nav .nav-i[data-view="folder"][data-cwd]');
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      `);
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: projPos.x, y: projPos.y });
+      await sleep(600);
+      const projPeek = await b.eval(`
+        const c = document.querySelector('.v6-peek');
+        const tipOn = !!document.querySelector('.v6-tip.on');
+        return c && {
+          on: c.classList.contains('on'),
+          title: c.querySelector('.vp-t b')?.textContent || '',
+          rows: c.querySelectorAll('.vp-row').length,
+          hasOpen: !!c.querySelector('.vp-act [data-peek-proj]'),
+          hasNew: !!c.querySelector('.vp-act [data-peek-new]'),
+          tipOn,
+        };
+      `);
+      t.check('Hovering a Project row in V6 shows rich project peek without overlapping a native v6-tip',
+        projPeek && projPeek.on && projPeek.title === projRow.name && projPeek.rows >= 1 && projPeek.hasOpen && projPeek.hasNew && !projPeek.tipOn,
+        projPeek);
+
+      // 2. Hovering a Recent chat row in V6 shows chat details & Continue button.
+      const recMeta = await b.eval(`
+        const el = document.querySelector('#nav .nav-chat[data-navchat]');
+        if (!el) return null;
+        el.scrollIntoView({ block: 'center' });
+        return { id: el.dataset.navchat, title: sessionById(el.dataset.navchat)[0]?.title || '' };
+      `);
+      if (recMeta) {
+        await sleep(160);
+        const recPos = await b.eval(`
+          const el = document.querySelector('#nav .nav-chat[data-navchat]');
+          const r = el.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        `);
+        await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: recPos.x, y: recPos.y });
+        await sleep(600);
+        const recPeek = await b.eval(`
+          const c = document.querySelector('.v6-peek');
+          return c && {
+            on: c.classList.contains('on'),
+            title: c.querySelector('.vp-t b')?.textContent || '',
+            hasContinue: !!c.querySelector('.vp-act [data-peek-chat]'),
+          };
+        `);
+        t.check('Hovering a Recent chat row in V6 shows chat details & Continue button',
+          recPeek && recPeek.on && recPeek.title === recMeta.title && recPeek.hasContinue, recPeek);
+      }
+
+      // Moving pointer away hides the peek cleanly.
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 900, y: 400 });
+      await sleep(350);
+      t.check('Moving away hides the expanded peek card cleanly', await b.eval(`return !document.querySelector('.v6-peek')?.classList.contains('on');`));
+
+      // Re-hover Project row (re-measuring after any scroll) and click "Open project" inside peek.
+      await b.eval(`document.querySelector('#nav .nav-i[data-view="folder"][data-cwd]').scrollIntoView({ block: 'center' });`);
+      await sleep(120);
+      const projPos2 = await b.eval(`
+        const el = document.querySelector('#nav .nav-i[data-view="folder"][data-cwd]');
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      `);
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: projPos2.x, y: projPos2.y });
+      await sleep(600);
+      await b.eval(`document.querySelector('.v6-peek .vp-act [data-peek-proj]').click();`);
+      await waitFor(b, 'S.view === "folder" && !!document.querySelector("#wpHero")');
+      t.check('Open project inside project peek navigates to that project cleanly', await b.eval(`return S.view === 'folder' && S.folder === ${JSON.stringify(projRow.cwd)};`));
+
+      // 3. Split View divider & pane entrance work cleanly in V6 and stay zero-motion in Imperial (saga).
+      await b.eval(`await openActivity(S.activity[0]);`);
+      await waitFor(b, 'ChatUI.isOpen()');
+      await b.eval(`openBeside({ key: S.activity[1].key, sessionId: S.activity[1].sessionId, title: S.activity[1].title });`);
+      await waitFor(b, 'Split.panes.length === 1 && !document.getElementById("cSplit").hidden');
+      const splitV6 = await b.eval(`
+        const bar = document.getElementById('cSplitBar');
+        const frame = document.querySelector('#cSplit iframe');
+        return {
+          splitCls: document.getElementById('chat').classList.contains('split'),
+          barVisible: !bar.hidden,
+          paneAnim: frame ? getComputedStyle(frame).animationName : 'none',
+        };
+      `);
+      t.check('V6 Split View renders side-by-side pane with smooth GPU entrance animation',
+        splitV6.splitCls && splitV6.barVisible && splitV6.paneAnim === 'split-pane-in', splitV6);
+
+      // Imperial keeps zero added Split View entrance animation.
+      await b.eval(`Look.set({ theme: 'imperial', mode: 'dark' });`);
+      await sleep(200);
+      const splitSaga = await b.eval(`
+        const frame = document.querySelector('#cSplit iframe');
+        return frame ? getComputedStyle(frame).animationName : 'none';
+      `);
+      t.check('Imperial keeps Split View free of added entrance animation', splitSaga === 'none', splitSaga);
+
+      await b.eval(`closeSplit(); Look.reset(); ChatUI.close();`);
+    },
+  },
 ];

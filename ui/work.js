@@ -693,7 +693,7 @@ const Work = (() => {
     if (a === 'expand-detail') { W.wide = !W.wide; store('work-detail-width', W.wide ? 'wide' : 'narrow'); patchWorkView(); if (W.wide) page().querySelector('.wk-content')?.scrollIntoView({ block: 'start', behavior: 'instant' }); return; }
     if (a === 'refresh-detail') { W.files.delete(W.open); return detailLoad(W.open); }
     if (a === 'load-files') return filesLoad();
-    if (a === 'file') { const state = W.files.get(W.open); if (state) { state.selected = b.dataset.path; state.lines = 600; renderInspector(); } return; }
+    if (a === 'file') { const state = W.files.get(W.open); if (state) { state.selected = b.dataset.path; state.lines = 600; renderInspector(); $('wkInspector')?.querySelector('.wk-file-content')?.classList.add('wk-file-swap'); } return; }
     if (a === 'more-lines') { const state = W.files.get(W.open); if (state) { state.lines += 600; renderInspector(); } return; }
     if (a === 'previous' || a === 'next') {
       const items = queue(), index = items.findIndex(i => rowKey(i) === W.open);
