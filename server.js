@@ -1636,7 +1636,7 @@ async function openPrChat({ provider, account, cwd, sessionId = null, title, per
   // The model and effort chosen on Your work (empty: the assistant's own default). Only names that look like a
   // model or an effort get through; the chat itself checks them against what the assistant offers.
   const pick = (v, re) => (typeof v === 'string' && re.test(v.trim()) ? v.trim() : null);
-  model = pick(model, provider === 'cursor' ? cursorLib.modelId : /^[\w.:[\]-]{1,80}$/);
+  model = pick(model, provider === 'cursor' ? cursorLib.modelId : /^[\w.:/[\]-]{1,80}$/);
   effort = pick(effort, /^(minimal|low|medium|high|xhigh|max|ultra)$/);
   const id = provider === 'cursor' ? (isCursorAccount(account) ? account : 'cursor') : provider === 'gemini' ? 'gemini' : provider === 'codex'
     ? (isCodexAccount(account) ? account : (c.codexActive && isCodexAccount(c.codexActive) ? c.codexActive : 'codex'))
@@ -2637,7 +2637,7 @@ async function handleApi(req, res, url, remote = false) {
     const since = new Date(Number(url.searchParams.get('since')) || 0).toISOString(), only = url.searchParams.get('cwd');
     const files = new Set(), reviews = [];
     for (const c of chats.chats.values()) {
-      if (only && path.resolve(c.cwd || '') !== path.resolve(only)) continue;
+      if (only && normCwd(c.cwd || '') !== normCwd(only)) continue;
       for (const e of c.buffer) {
         if (!e.at || e.at < since) continue;
         if (e.kind === 'changes') for (const f of e.files || []) if (!f.meanwhile) files.add(`${c.cwd}|${f.path}`);
@@ -2950,7 +2950,7 @@ async function handleApi(req, res, url, remote = false) {
   }
   if (url.pathname.startsWith('/api/voice/')) return voiceApi(req, res, url, remote);
   if (req.method !== 'POST') throw fail(404, 'Not found.');
-  const body = await readBody(req, url.pathname === '/api/chat/send' ? 40 * 1024 * 1024 : url.pathname === '/api/themes/save' ? 6 * 1024 * 1024 : ['/api/rules', '/api/prompts'].includes(url.pathname) ? 2 * 1024 * 1024 : 65536);
+  const body = await readBody(req, url.pathname === '/api/chat/send' ? 40 * 1024 * 1024 : url.pathname === '/api/themes/save' ? 6 * 1024 * 1024 : ['/api/rules', '/api/prompts', '/api/draft', '/api/board/mark', '/api/board/export', '/api/chats/done', '/api/chats/headless'].includes(url.pathname) ? 2 * 1024 * 1024 : 65536);
 
   if ((url.pathname.startsWith('/api/chat/') && !NOT_IN_HANDLE_CHAT.includes(url.pathname)) || IN_HANDLE_CHAT.includes(url.pathname)) return handleChat(req, res, url, body, c, remote);
 
@@ -4308,6 +4308,16 @@ async function startSideChat(c, parentId, text) {
   const nameIt = async (tries = 0) => {
     try {
       if (!chat.sessionId) throw new Error('no id yet');
+      if (chat.provider === 'gemini') {
+        if (!gemini.publicState().checked) await gemini.refreshAccount().catch(() => null);
+        requireGeminiReady();
+        await chat.stop();
+        const r = await sys.openAgyTerminal(c, geminiLib.agyPath(c.gemini.command), chat.cwd, id, String(chat.title || '').slice(0, 32));
+        if (!r.ok && !r.dryRun) throw fail(500, `Couldn’t open a terminal: ${r.error}`);
+        sessions.recordLaunch(id, geminiLib.ACCOUNT, 'resume');
+        broadcast('sessions');
+        return send(res, 200, r);
+      }
       if (chat.provider === 'codex') { await codex.rename(chat.sessionId, name); codexSessions(0); } else if (chat.provider === 'cursor') { cursor.rename(chat.sessionId, name); broadcast('sessions'); } else if (chat.provider === 'gemini') { gemini.rename(chat.sessionId, name); geminiRows.at = 0; broadcast('sessions'); } else { sessions.rename(chat.sessionId, name); broadcast('sessions'); }
     } catch { if (tries < 12) setTimeout(() => nameIt(tries + 1), 1500); }
   };
@@ -4578,14 +4588,41 @@ function uploadFile(req, res, url) {
   const unreserve = () => fs.unlink(dest, () => {});
   return new Promise((resolve, reject) => {
     const out = fs.createWriteStream(tmp);
-    let got = 0;
-    const failUpload = (status, msg) => { log(`Attach failed for ${name}: ${msg}`); fs.unlink(tmp, () => {}); unreserve(); reject(fail(status, msg)); };
-    req.on('data', c => { got += c.length; if (got > UPLOAD_MAX) { req.destroy(); out.destroy(); failUpload(413, 'Files up to 2 GB can be attached.'); } });
-    req.on('aborted', () => { out.destroy(); log(`Attach of ${name} was interrupted after ${Math.round(got / 1024)} KB.`); fs.unlink(tmp, () => {}); unreserve(); resolve(); });
+    let got = 0, finished = false, settled = false, oversized = false;
+    const failUpload = (status, msg) => {
+      if (settled) return;
+      settled = true;
+      log(`Attach failed for ${name}: ${msg}`);
+      fs.unlink(tmp, () => {});
+      unreserve();
+      reject(fail(status, msg));
+    };
+    req.on('data', c => {
+      got += c.length;
+      if (got > UPLOAD_MAX && !oversized) {
+        oversized = true;
+        req.unpipe(out);
+        out.destroy();
+        req.resume();
+        failUpload(413, 'Files up to 2 GB can be attached.');
+      }
+    });
+    req.on('aborted', () => { out.destroy(); log(`Attach of ${name} was interrupted after ${Math.round(got / 1024)} KB.`); fs.unlink(tmp, () => {}); unreserve(); if (!settled) { settled = true; resolve(); } });
     out.on('error', err => failUpload(500, `Couldn’t save that file: ${err.message}`));
-    out.on('finish', () => {
+    out.on('finish', () => { finished = true; });
+    out.on('close', () => {
+      if (!finished || settled) return;
       if (!got) return failUpload(400, 'That file arrived empty. Try attaching it again.');
-      try { fs.renameSync(tmp, dest); } catch (err) { return failUpload(500, `Couldn’t save that file: ${err.message}`); }
+      let renamed = false, lastErr = null;
+      for (let i = 0; i < 6; i++) {
+        try { fs.renameSync(tmp, dest); renamed = true; break; } catch (err) {
+          lastErr = err;
+          if (!['EBUSY', 'EPERM', 'EACCES'].includes(err.code)) break;
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (i + 1));
+        }
+      }
+      if (!renamed) return failUpload(500, `Couldn’t save that file: ${lastErr ? lastErr.message : 'rename failed'}`);
+      settled = true;
       log(`Attached ${path.relative(chat.cwd, dest)} (${Math.round(got / 1024)} KB)`);
       send(res, 200, { path: dest, rel: path.relative(chat.cwd, dest).replace(/\\/g, '/'), name: path.basename(dest), size: got });
       resolve();
@@ -4876,6 +4913,16 @@ async function handleChat(req, res, url, body, c, remote = false) {
       keepWorking.stop(keepOwnId(pairs.leadOf(chat)), 'off');
       const id = chat.sessionId;
       if (!id) throw fail(400, 'This chat hasn’t started yet, so there’s nothing to move. Send a message first.');
+      if (chat.provider === 'gemini') {
+        if (!gemini.publicState().checked) await gemini.refreshAccount().catch(() => null);
+        requireGeminiReady();
+        await chat.stop();
+        const r = await sys.openAgyTerminal(c, geminiLib.agyPath(c.gemini.command), chat.cwd, id, String(chat.title || '').slice(0, 32));
+        if (!r.ok && !r.dryRun) throw fail(500, `Couldn’t open a terminal: ${r.error}`);
+        sessions.recordLaunch(id, geminiLib.ACCOUNT, 'resume');
+        broadcast('sessions');
+        return send(res, 200, r);
+      }
       if (chat.provider === 'codex') {
         await chat.stop();
         const inst = codexById(chat.account && chat.account.id) || codexActive();
@@ -4954,8 +5001,8 @@ function chatEvents(req, res, url) {
 
 // ---------- http ----------
 
-const CSP_BASE = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'self'";
-const CSP = `${CSP_BASE}; frame-src 'self' http://localhost:* http://127.0.0.1:*`;
+const CSP_BASE = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self'; frame-ancestors 'self'";
+const CSP = `${CSP_BASE}; frame-src 'self' http://localhost:* http://127.0.0.1:* https://localhost:* https://127.0.0.1:*`;
 // Lite's side viewer shows links beside a chat (previews, dev servers on this Mac), so its page may
 // frame web pages and local servers. The full app's page keeps the stricter policy.
 // Lite's Home Screen icon for the look you picked (Safari reads it from the page, not from scripts).
@@ -5014,8 +5061,10 @@ async function handleRequest(req, res, { remote = false } = {}) {
     const STATIC = { '/theme.js': 'text/javascript', '/styles.css': 'text/css', ...(remote ? { '/sw.js': 'text/javascript' } : {}) };
     const type = STATIC[url.pathname] || (/^\/ui\/[a-z0-9-]+\.js$/.test(url.pathname) ? 'text/javascript' : /^\/ui\/[a-z0-9-]+\.css$/.test(url.pathname) ? 'text/css' : null);
     if (req.method === 'GET' && type) {
+      let text;
+      try { text = fs.readFileSync(path.join(APP_DIR, url.pathname.slice(1)), 'utf8'); } catch { res.writeHead(404); return res.end('Not found'); }
       res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-      return res.end(fs.readFileSync(path.join(APP_DIR, url.pathname.slice(1)), 'utf8'));
+      return res.end(text);
     }
     if (req.method === 'GET' && url.pathname === '/api/chat/events') {
       if (url.searchParams.get('token') !== TOKEN) { res.writeHead(403); return res.end(); }
@@ -5073,6 +5122,7 @@ async function handleRequest(req, res, { remote = false } = {}) {
     // says so plainly (the details are in switcher.log).
     const internal = !err.status && (err.code || err instanceof TypeError || err instanceof ReferenceError || err instanceof RangeError || err instanceof SyntaxError);
     if (!res.headersSent) send(res, err.status || 500, { error: internal ? 'Something went wrong on the PC. The details are in switcher.log; trying again usually helps.' : err.message, reason: err.reason });
+    else if (!res.writableEnded) res.end();
   }
   return undefined;
 }
@@ -5282,7 +5332,7 @@ function pushMessage(n, now = Date.now()) {
   // A reply can be answered from the notification: a token for that chat, for six hours.
   const reply = crypto.randomBytes(18).toString('base64url');
   pushReplies.set(reply, { key: x.key, exp: now + 6 * 3600e3 });
-  return { kind: 'reply', reply, who: x.provider === 'codex' ? 'Codex' : 'Claude', id: `${x.key}:${x.finishedAt}`, title: `${title} replied`, body: (pushLine(x.lastText) || 'Finished its turn.').slice(0, 200) + folder, chatTitle: title, tag: `reply-${x.key}`, key: x.key, sessionId: x.sessionId || null, at: now, ttl: 6 * 3600 };
+  return { kind: 'reply', reply, who: assistantName(x.provider), id: `${x.key}:${x.finishedAt}`, title: `${title} replied`, body: (pushLine(x.lastText) || 'Finished its turn.').slice(0, 200) + folder, chatTitle: title, tag: `reply-${x.key}`, key: x.key, sessionId: x.sessionId || null, at: now, ttl: 6 * 3600 };
 }
 const toApp = (w, msg) => { try { w.res.write(`data: ${JSON.stringify(msg)}\n\n`); } catch { /* gone; its close handler tidies up */ } };
 // Quiet digests: a phone that gathers replies gets one notification every 15 or 60 minutes listing
