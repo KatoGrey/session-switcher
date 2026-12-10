@@ -69,6 +69,26 @@ Click a chat to open it; **Got it** puts the card away. It's in the new design, 
 - **Copy markdown** (and Copy text) in the file viewer could say "Copied ✓" when nothing was copied: in 6.21.2 to 6.21.4 on the PC, and on a phone or another computer every time. It copies now, and when a device won't let it, the text opens selected so you can copy it yourself.
 - Copying from the built-in browser's menu, a problem report and a skill's location or set-up command works on a phone too, and only says "Copied" when it did. So does Copy in Switcher Lite's file view and its sign-in links.
 
+**Chats and Gemini**
+
+- Consecutive file reads and tool steps from Gemini, Cursor or Claude now stay inside one compact step box (showing up to three rows while working, then folding to a single summary line when the reply ends) instead of stacking into a long column of separate boxes.
+- Gemini's step checklists now appear in the Files & output panel beside the chat, subagent calls show as labelled chips without repeating the role name, and background subagent reads no longer split a streaming sentence in half.
+- In the new design, expanded step groups sit inside a single frame without double borders, and Gemini model names read in order ("Gemini 4 Argon Medium").
+- Stopping a chat (Stop or pressing Esc twice) also stops active Codex, Gemini and Plan helpers, and mid-reply model or mode changes wait cleanly until the current turn finishes.
+
+**Voice and overlays**
+
+- The floating Voice pill now sits above the chat message box instead of covering the controls, adapts to light themes so Done and Cancel stay clear, and stacks below toasts without overlapping.
+- Toasts and the Voice pill now stay visible on top of open Setup, Skills and other modal dialogs instead of sitting behind them, and toasts stay near the bottom edge of a modal rather than floating across its middle.
+- Saying "stop" by voice stops the running reply instead of closing the chat. Spoken commands also route directly to crew models and Companion, carry prompts into Race and Queue dialogs, and play talk-back replies one after another without cutting each other off.
+
+**Desktop app, security and Switcher Lite**
+
+- Quitting from the tray on Windows now lets a downloaded update finish installing, and shutdown no longer hangs if the local server is slow to stop. On Macs, open-at-login detection, beta update checks and Companion window sizing work properly on Electron 44.
+- The Skills safety scanner now flags high-risk findings when reviewing skills so risky entries aren't left checked, and project files starting with two dots (like `..env`) open normally.
+- Fixed Routines' stuck-run timeout and duplicate manual runs, Home PC sync temporary database collisions, re-enabling disabled Codex skills, and Ctrl+K / Escape focus layering over open dialogs.
+- In Switcher Lite, deleting a routine opens its confirmation prompt properly, pending partner approvals stay visible after a reload, photo uploads finish before sending, and the web manifest and icons load on remote devices.
+
 ## Fixed in 6.21.5
 
 - Since 6.21, the desktop app didn't show its notifications (a chat needs you, a chat replied). They're back.
