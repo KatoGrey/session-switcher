@@ -147,43 +147,43 @@
   :root.v6:not([data-family]) body { background: var(--v6-base); overflow: hidden; }
 
   /* ── The top bar's controls, in the sidebar ── */
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) .bar { display: contents; view-transition-name: none; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) .bar > .spacer, :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #shellContext { display: none; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) .bar > :is(.brand, #navToggle, #newChat, #seek, #pulse, #usechip, #updPill, #setupBtn) { position: fixed; z-index: 31; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) .bar .brand { top: 12px; left: 14px; height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 4px; border: 0; background: none; box-shadow: none; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) .bar .brand .sigil { width: 26px; height: 26px; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) .bar .brand .wordmark { display: block; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) .bar .brand .wordmark small { display: none; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) .bar .brand .wordmark b { font: 680 13.5px/1 var(--f-ui); letter-spacing: -.01em; color: var(--parch); }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #navToggle { top: 13px; left: calc(var(--nav-w) - 42px); width: 30px; height: 30px; border-radius: var(--v6-r); color: var(--ash); }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #navToggle:hover { background: var(--v6-hover); color: var(--parch); }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #newChat { top: 52px; left: 12px; width: calc(var(--nav-w) - 24px); height: 36px; min-height: 36px; justify-content: center; font-size: 14px; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #seek { top: 96px; left: 12px; width: calc(var(--nav-w) - 24px); height: 34px; border-radius: var(--v6-r); background: var(--v6-hover); border: 1px solid var(--v6-line); box-shadow: none; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #seek:hover { background: var(--v6-press); border-color: var(--v6-line-2); }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #usechip { left: 12px; bottom: 50px; width: calc(var(--nav-w) - 24px); height: 52px; padding: 0 12px 0 8px; gap: 10px; border: 1px solid var(--v6-line-2); border-radius: var(--v6-r-lg);
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) .bar { display: contents; view-transition-name: none; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) .bar > .spacer, :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #shellContext { display: none; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) .bar > :is(.brand, #navToggle, #newChat, #seek, #pulse, #usechip, #updPill, #setupBtn) { position: fixed; z-index: 31; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) .bar .brand { top: 12px; left: 14px; height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 4px; border: 0; background: none; box-shadow: none; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) .bar .brand .sigil { width: 26px; height: 26px; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) .bar .brand .wordmark { display: block; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) .bar .brand .wordmark small { display: none; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) .bar .brand .wordmark b { font: 680 13.5px/1 var(--f-ui); letter-spacing: -.01em; color: var(--parch); }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #navToggle { top: 13px; left: calc(var(--nav-w) - 42px); width: 30px; height: 30px; border-radius: var(--v6-r); color: var(--ash); }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #navToggle:hover { background: var(--v6-hover); color: var(--parch); }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #newChat { top: 52px; left: 12px; width: calc(var(--nav-w) - 24px); height: 36px; min-height: 36px; justify-content: center; font-size: 14px; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #seek { top: 96px; left: 12px; width: calc(var(--nav-w) - 24px); height: 34px; border-radius: var(--v6-r); background: var(--v6-hover); border: 1px solid var(--v6-line); box-shadow: none; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #seek:hover { background: var(--v6-press); border-color: var(--v6-line-2); }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #usechip { left: 12px; bottom: 50px; width: calc(var(--nav-w) - 24px); height: 52px; padding: 0 12px 0 8px; gap: 10px; border: 1px solid var(--v6-line-2); border-radius: var(--v6-r-lg);
     background: linear-gradient(180deg, var(--v6-lift), var(--vellum)); box-shadow: inset 0 1px 0 var(--v6-edge-hi), var(--v6-shadow); }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #usechip:hover { border-color: var(--v6-line-3); }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #usechip { display: flex; align-items: center; max-width: none; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #usechip .ac-ring { display: grid; flex: none; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #usechip :is(.ac-sep, .ac-win) { display: none; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #usechip .ac-who small { font-size: 11.5px; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #updPill { left: 12px; bottom: 148px; width: calc(var(--nav-w) - 24px); justify-content: center; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #usechip:hover { border-color: var(--v6-line-3); }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #usechip { display: flex; align-items: center; max-width: none; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #usechip .ac-ring { display: grid; flex: none; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #usechip :is(.ac-sep, .ac-win) { display: none; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #usechip .ac-who small { font-size: 11.5px; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #updPill { left: 12px; bottom: 148px; width: calc(var(--nav-w) - 24px); justify-content: center; }
   /* Full access for every agent: a row of its own just over your account (ui/fullaccess.js). */
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #fullPill { position: fixed; z-index: 30; left: 12px; bottom: 110px; width: calc(var(--nav-w) - 24px); height: 32px; padding: 0 10px; gap: 8px; justify-content: flex-start;
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #fullPill { position: fixed; z-index: 30; left: 12px; bottom: 110px; width: calc(var(--nav-w) - 24px); height: 32px; padding: 0 10px; gap: 8px; justify-content: flex-start;
     border-radius: var(--v6-r-lg); border: 1px solid var(--v6-line); background: none; font: 550 12.5px/1 var(--f-ui); }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #fullPill .fp-t { flex: 1; text-align: left; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #fullPill:hover { background: var(--v6-hover); }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #fullPill.on { border-color: color-mix(in srgb, var(--ember) 50%, transparent); background: color-mix(in srgb, var(--ember) 10%, transparent); }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel).nav-collapsed #fullPill { width: 44px; left: 8px; padding: 0; justify-content: center; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel).nav-collapsed #fullPill :is(.fp-t, .fp-s, .fp-sw) { display: none; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #pulse { bottom: 10px; left: calc(var(--nav-w) - 108px); height: 28px; padding: 0 9px; gap: 6px; font-size: 12px; border-radius: var(--v6-r-pill); border: 1px solid var(--v6-line); background: var(--v6-hover); box-shadow: none; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #pulse :is(.p-label, .sep) { display: none; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #setupBtn { bottom: 9px; left: calc(var(--nav-w) - 44px); width: 30px; height: 30px; border-radius: var(--v6-r); }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) #setupBtn:hover { background: var(--v6-hover); }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) .livepill { left: 12px; right: auto; bottom: 10px; width: auto; max-width: calc(var(--nav-w) - 132px); height: 28px; padding: 0 8px; gap: 7px; border: 0; border-radius: var(--v6-r);
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #fullPill .fp-t { flex: 1; text-align: left; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #fullPill:hover { background: var(--v6-hover); }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #fullPill.on { border-color: color-mix(in srgb, var(--ember) 50%, transparent); background: color-mix(in srgb, var(--ember) 10%, transparent); }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)).nav-collapsed #fullPill { width: 44px; left: 8px; padding: 0; justify-content: center; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)).nav-collapsed #fullPill :is(.fp-t, .fp-s, .fp-sw) { display: none; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #pulse { bottom: 10px; left: calc(var(--nav-w) - 108px); height: 28px; padding: 0 9px; gap: 6px; font-size: 12px; border-radius: var(--v6-r-pill); border: 1px solid var(--v6-line); background: var(--v6-hover); box-shadow: none; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #pulse :is(.p-label, .sep) { display: none; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #setupBtn { bottom: 9px; left: calc(var(--nav-w) - 44px); width: 30px; height: 30px; border-radius: var(--v6-r); }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) #setupBtn:hover { background: var(--v6-hover); }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) .livepill { left: 12px; right: auto; bottom: 10px; width: auto; max-width: calc(var(--nav-w) - 132px); height: 28px; padding: 0 8px; gap: 7px; border: 0; border-radius: var(--v6-r);
     background: none; box-shadow: none; font: 500 12px/1 var(--f-ui); color: var(--ash-2); z-index: 31; display: inline-flex; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) .livepill > * { flex: none; }
-  :root.v6:not([data-family]) body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel) .livepill .lp-bell { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) .livepill > * { flex: none; }
+  :root.v6:not([data-family]) :where(body:not(.pane):not(.solo):not(.aide-pane):not(.aide-panel)) .livepill .lp-bell { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 
   /* ── The sidebar ── */
   :root.v6:not([data-family]) .shell { height: calc(100vh / var(--look-ui, 1)); min-height: 0; background: none; }
