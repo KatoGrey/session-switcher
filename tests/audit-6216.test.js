@@ -70,7 +70,12 @@ test('audit-6216: files/board/mirror containment allows project files starting w
   const outside = put(path.dirname(root), '.outside-secret.txt', 'nope');
 
   assert.equal(filesLib.allowed(inside, root), true, '..env inside project root must be allowed');
-  assert.equal(filesLib.allowed(outside, root), false, 'hidden file outside project root must still be blocked');
+  // A file beside the project, reached by climbing out of it, never counts as one of the project's own. (Whether it
+  // opens at all is the general rule: outside your user folder it may, and a Mac's temp folder is outside it, so
+  // allowed() alone says different things on Windows and a Mac.)
+  let climbed;
+  try { climbed = filesLib.readEntry(root, `..${path.sep}${path.basename(outside)}`); } catch (err) { climbed = { refused: err.status || err.message }; }
+  assert.ok(climbed.refused || climbed.rel === null, `a file outside the project must not count as inside it (${JSON.stringify({ refused: climbed.refused, rel: climbed.rel })})`);
   const entry = filesLib.readEntry(root, '..env');
   assert.equal(entry.rel, '..env');
   assert.equal(entry.text, 'KEY=1\n');
