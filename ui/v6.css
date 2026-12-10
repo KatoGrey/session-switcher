@@ -1195,6 +1195,13 @@
 :root.v6:not([data-family]) .chat .tools .tg-sum:hover { background: var(--v6-hover); }
 :root.v6:not([data-family]) .chat .tools .tg-more { font: 500 12.5px/1.3 var(--f-ui); font-style: normal; text-decoration: none; color: var(--ash); padding: 6px 10px; border-radius: var(--v6-r); cursor: pointer; transition: background-color var(--v6-dur-xs), color var(--v6-dur-xs); }
 :root.v6:not([data-family]) .chat .tools .tg-more:hover { background: var(--v6-hover); color: var(--parch); }
+:root.v6:not([data-family]) .pv { border-radius: var(--v6-r-lg); border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
+:root.v6:not([data-family]) .pv-h { border-bottom-color: var(--v6-line); }
+:root.v6:not([data-family]) .pv-t b { font: 600 13.5px/1.25 var(--f-ui); letter-spacing: 0; }
+:root.v6:not([data-family])[data-mode="light"] .pv-r.add { background: rgb(42 140 82 / .12); }
+:root.v6:not([data-family])[data-mode="light"] .pv-r.del { background: rgb(196 64 56 / .12); }
+:root.v6:not([data-family])[data-mode="light"] .pv-t .d-add { color: rgb(28 118 66); }
+:root.v6:not([data-family])[data-mode="light"] .pv-t .d-del { color: rgb(176 46 40); }
 :root.v6:not([data-family]) :is(.tbl, .rd-tools) th { color: var(--ash-2); }
 :root.v6:not([data-family]) .c-jump { border-radius: var(--v6-r-lg); }
 /* The conversation map beside a chat: where you are is a soft fill, not an outlined box next to the scroll bar. */

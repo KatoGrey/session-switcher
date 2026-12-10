@@ -1666,18 +1666,22 @@ body.android .c-hint,body.android .rail-keys,body.android .seek .kbd{display:non
 /* ---------- appearance (theme.js), a roomier top bar, the account dropdown, attachments ---------- */
 /* Interface size scales everything; text size scales what you read and write. */
 body{zoom:var(--look-ui,1)}
-/* Smooth native disclosure unfold/fold for steps, thinking blocks, and collapsible cards. */
+/* Smooth native disclosure unfold/fold for steps, thinking blocks, shared context, and collapsible cards. */
 @supports (interpolate-size: allow-keywords){
-  :where(:root:not([data-family="saga"])) body.motion :is(details.tool,details.think,details.wk-setup-box,details.sk-trash,details[data-preserve]){interpolate-size:allow-keywords}
-  :where(:root:not([data-family="saga"])) body.motion :is(details.tool,details.think,details.wk-setup-box,details.sk-trash,details[data-preserve])::details-content{
+  :where(:root:not([data-family="saga"])) body.motion :is(details.tool,details.think,details.shared,details.lg-details,details.done-chats,details.wk-setup-box,details.sk-trash,details[data-preserve]){interpolate-size:allow-keywords}
+  :where(:root:not([data-family="saga"])) body.motion :is(details.tool,details.think,details.shared,details.lg-details,details.done-chats,details.wk-setup-box,details.sk-trash,details[data-preserve])::details-content{
     block-size:0;opacity:0;overflow-y:clip;
     transition:block-size .2s cubic-bezier(.16,1,.3,1),opacity .16s ease,content-visibility .2s allow-discrete}
-  :where(:root:not([data-family="saga"])) body.motion :is(details.tool,details.think,details.wk-setup-box,details.sk-trash,details[data-preserve])[open]::details-content{
+  :where(:root:not([data-family="saga"])) body.motion :is(details.tool,details.think,details.shared,details.lg-details,details.done-chats,details.wk-setup-box,details.sk-trash,details[data-preserve])[open]::details-content{
     block-size:auto;opacity:1}
 }
+:where(:root:not([data-family="saga"])) body.motion .tools.just-opened > .tool{animation:tg-reveal .2s cubic-bezier(.16,1,.3,1) both}
+@keyframes tg-reveal{from{opacity:0;transform:translate3d(0,-4px,0)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){
-  :where(:root:not([data-family="saga"])) :is(details.tool,details.think,details.wk-setup-box,details.sk-trash,details[data-preserve])::details-content{transition:none!important}
+  :where(:root:not([data-family="saga"])) :is(details.tool,details.think,details.shared,details.lg-details,details.done-chats,details.wk-setup-box,details.sk-trash,details[data-preserve])::details-content{transition:none!important}
+  .tools.just-opened > .tool{animation:none!important}
 }
+.t-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 6px}
 /* (These hover touches aren't Imperial's or Rebel's: their cards and menus stay as they were.) */
 :where(:root:not([data-family="saga"])) .w-art img{transition:transform .42s cubic-bezier(.16,1,.3,1)}
 :where(:root:not([data-family="saga"])) body.motion .world:hover .w-art img{transform:scale(1.03)}

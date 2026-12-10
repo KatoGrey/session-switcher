@@ -218,7 +218,7 @@ function md(src) {
 /* ---------- the ledger: what this chat produced ---------- */
 const L = {};
 let ledgerTimer = null;
-function ledgerReset() { Object.assign(L, { arts: new Map(), links: new Map(), files: new Map(), images: new Map(), cmds: [], plans: { claude: null, codex: null, gemini: null, cursor: null }, tasks: new Map(), pendingTasks: new Map() }); renderLedgerSoon(); }
+function ledgerReset() { Object.assign(L, { arts: new Map(), links: new Map(), files: new Map(), edits: new Map(), images: new Map(), cmds: [], plans: { claude: null, codex: null, gemini: null, cursor: null }, tasks: new Map(), pendingTasks: new Map() }); renderLedgerSoon(); }
 ledgerReset();
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 function ledgerTool(b) {
@@ -229,6 +229,13 @@ function ledgerTool(b) {
       const f = L.files.get(p) || { n: 0 };
       f.n++; f.verb = b.name === 'Write' && f.verb !== 'edited' ? 'wrote' : 'edited';
       L.files.delete(p); L.files.set(p, f);
+      if (b.detail) {
+        const nk = String(p).replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+        const list = L.edits.get(nk) || [];
+        list.push({ name: b.name, detailKind: b.detailKind, detail: b.detail, prov: provNow() || C.provider });
+        if (list.length > 8) list.shift();
+        L.edits.set(nk, list);
+      }
     }
   } else if ((b.name === 'Bash' || b.name === 'PowerShell') && (b.detail || b.summary)) {
     if (!L.cmds.some(c => c.id && c.id === b.id)) L.cmds.push({ id: b.id, text: typeof b.detail === 'string' && b.detail.trim() ? b.detail : b.summary, desc: b.summary, st: b.result ? (b.result.isError ? 'err' : 'ok') : 'run' });
@@ -463,8 +470,9 @@ function toolEl(b, live) {
     if (sumText === agent.name) sumText = '';
     else if (sumText.startsWith(`${agent.name} · `)) sumText = sumText.slice(agent.name.length + 3);
   }
+  const peekBtn = filePath && FILE_TOOLS.has(b.name) ? `<button type="button" class="btn quiet sm t-peek" data-pv="${esc(filePath)}" data-kind="file" title="Peek changes in the side panel">Peek diff</button>` : '';
   d.innerHTML = `<summary><span class="t-st ${st}" aria-hidden="true"></span><span class="t-name">${esc(toolVerb(b.name) || b.name)}</span>${agentChip(agent)}${skillChip(b)}<span class="t-sum">${esc(sumText)}</span><span class="t-time"></span></summary>
-      <div class="t-body">${b.name && !toolVerb(b.name) ? `<p class="t-tool">Tool: ${esc(b.name)}</p>` : ''}${agent && agent.type ? `<p class="t-tool">Subagent: ${esc(agent.type)}</p>` : ''}${filePath ? `<button type="button" class="btn quiet sm t-open" data-file="${esc(filePath)}">Open ${esc(base(filePath))}</button>` : ''}${toolDetail(b)}<div class="t-res">${toolResultHtml(b.result)}</div></div>`;
+      <div class="t-body">${b.name && !toolVerb(b.name) ? `<p class="t-tool">Tool: ${esc(b.name)}</p>` : ''}${agent && agent.type ? `<p class="t-tool">Subagent: ${esc(agent.type)}</p>` : ''}${filePath ? `<div class="t-acts"><button type="button" class="btn quiet sm t-open" data-file="${esc(filePath)}">Open ${esc(base(filePath))}</button>${peekBtn}</div>` : ''}${toolDetail(b)}<div class="t-res">${toolResultHtml(b.result)}</div></div>`;
   if (b.result && b.ms >= STEP_LONG) stepTookMark(d.querySelector('.t-time'), b.ms);
   d._view = b;
   ledgerTool(b);

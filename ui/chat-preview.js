@@ -17,6 +17,52 @@ function changeFor(p) {
   for (const [k, v] of C.changedBy) if (n.endsWith(`/${k}`) || k.endsWith(`/${n}`)) return v;
   return null;
 }
+function editsFor(p) {
+  if (!L || !L.edits || !L.edits.size) return null;
+  const n = normPath(p);
+  if (L.edits.has(n)) return L.edits.get(n);
+  for (const [k, v] of L.edits) if (n.endsWith(`/${k}`) || k.endsWith(`/${n}`)) return v;
+  return null;
+}
+// Build clean inline diff rows from recorded Edit/Write tool blocks when git diff isn't available (history, non-git, mid-turn).
+function toolDiffRows(edits) {
+  const rows = [];
+  let add = 0, del = 0, ln = 1;
+  const pushLines = (text, cls) => {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').slice(0, 160);
+    for (const line of lines) {
+      if (cls === 'add') { add++; rows.push(`<div class="pv-r add" tabindex="0" role="button" data-ln="${ln}" aria-label="Comment on line ${ln}"><i></i><i>${ln}</i><code>${esc(line) || ' '}</code></div>`); ln++; }
+      else { del++; rows.push(`<div class="pv-r del" tabindex="0" role="button" data-ln="${ln} (removed)" aria-label="Comment on removed line"><i>−</i><i></i><code>${esc(line) || ' '}</code></div>`); }
+    }
+  };
+  for (let i = 0; i < edits.length; i++) {
+    const e = edits[i];
+    if (edits.length > 1) rows.push(`<div class="pv-r hunk"><i></i><i></i><code>${esc(e.name)} #${i + 1}</code></div>`);
+    if (e.detailKind === 'diff' && e.detail && typeof e.detail === 'object') {
+      if (e.detail.old) pushLines(e.detail.old, 'del');
+      if (e.detail.new) pushLines(e.detail.new, 'add');
+    } else if (e.name === 'Write' && typeof e.detail === 'string') {
+      pushLines(e.detail, 'add');
+    } else if (typeof e.detail === 'string') {
+      let parsed = null;
+      try { parsed = JSON.parse(e.detail); } catch { /* plain text */ }
+      if (parsed && typeof parsed === 'object') {
+        const chunks = Array.isArray(parsed.Edits) ? parsed.Edits
+          : Array.isArray(parsed.ReplacementChunks) ? parsed.ReplacementChunks
+          : [parsed];
+        for (const ch of chunks) {
+          const oldT = ch.Target ?? ch.TargetContent ?? ch.old_string ?? ch.old ?? '';
+          const newT = ch.Replacement ?? ch.ReplacementContent ?? ch.new_string ?? ch.new ?? '';
+          if (oldT) pushLines(oldT, 'del');
+          if (newT) pushLines(newT, 'add');
+        }
+      } else if (e.detail.trim()) {
+        pushLines(e.detail, 'add');
+      }
+    }
+  }
+  return { html: rows.join(''), add, del };
+}
 // A unified diff as rows: the old and new line numbers, then the line, marked added or removed.
 function diffRows(text) {
   let o = 0, n = 0;
@@ -53,7 +99,17 @@ async function showPreview(p, kind, at = null) {
   } else {
     const ch = at || changeFor(p);
     if (!ch) {
-      box.innerHTML = `<section class="pv" aria-label="${esc(name)}">${head('Changed in this chat')}<p class="pv-note">Its changes can be shown line by line in a git project. <button type="button" class="linkish" data-pvopen="${esc(p)}">Open the file</button> to see it as it is now.</p></section>`;
+      const edits = editsFor(p);
+      const td = edits && edits.length ? toolDiffRows(edits) : null;
+      if (td && td.html) {
+        const counts = `${td.add ? `<i class="d-add">+${td.add}</i>` : ''}${td.add && td.del ? ' ' : ''}${td.del ? `<i class="d-del">−${td.del}</i>` : ''}`;
+        const prov = PROV_NAME[edits[edits.length - 1].prov || C.provider] || 'Chat';
+        Preview.src = edits[edits.length - 1].prov && edits[edits.length - 1].prov !== C.provider ? 'comp' : 'main';
+        box.innerHTML = `<section class="pv" aria-label="Changes to ${esc(name)}">${head(`${counts || 'Edited'} · ${esc(prov)}’s ${edits.length > 1 ? `${edits.length} edits` : 'edit'}`)}<div class="pv-diff">${td.html}</div></section>`;
+        showComments();
+      } else {
+        box.innerHTML = `<section class="pv" aria-label="${esc(name)}">${head('Changed in this chat')}<p class="pv-note">Its changes can be shown line by line in a git project. <button type="button" class="linkish" data-pvopen="${esc(p)}">Open the file</button> to see it as it is now.</p></section>`;
+      }
     } else {
       const counts = ch.status === 'added' ? 'New file' : ch.status === 'deleted' ? 'Deleted' : ch.add !== null && ch.add !== undefined ? `<i class="d-add">+${ch.add}</i> <i class="d-del">−${ch.del}</i>` : 'Changed';
       box.innerHTML = `<section class="pv" aria-label="Changes to ${esc(name)}">${head(`${counts} · ${esc(PROV_NAME[provFor(ch.src)])}’s ${at ? '' : 'latest '}change`)}<div class="pv-diff" aria-busy="true"><p class="pv-note">Loading…</p></div></section>`;

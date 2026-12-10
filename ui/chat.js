@@ -1263,7 +1263,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (t.closest('#cPick [data-pickdone]')) return closePick();
     const pe = t.closest('#cPick [data-effort]'); if (pe) return pickModel(Pick.src, { effort: pe.dataset.effort });
     const ts = t.closest('.tg-sum');
-    if (ts) { const g = ts.closest('.tools'); g.classList.toggle('folded'); g._opened = !g.classList.contains('folded'); return updateGroup(g); }
+    if (ts) {
+      const g = ts.closest('.tools');
+      const unfolding = g.classList.contains('folded');
+      g.classList.toggle('folded');
+      g._opened = !g.classList.contains('folded');
+      if (unfolding) {
+        g.classList.add('just-opened');
+        clearTimeout(g._openT);
+        g._openT = setTimeout(() => g.classList.remove('just-opened'), 260);
+      }
+      return updateGroup(g);
+    }
     const gi = t.closest('[data-giveimg]'); if (gi) return giveImage(gi.dataset.giveimg);
     const c = t.closest('[data-c]'); if (!c) return;
     switch (c.dataset.c) {

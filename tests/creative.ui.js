@@ -109,4 +109,71 @@ module.exports = [
       await b.eval(`Triage.close();`);
     },
   },
+  {
+    name: 'chat motion & inline diff peeks',
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 900, gemini: true });
+      await waitFor(b, 'window.ChatUI && S.projects && S.projects.length');
+      await b.eval(`await openActivity(S.activity[2]);`);
+      await waitFor(b, 'ChatUI.isOpen()');
+
+      // 1. Inject Edit tool blocks (both Claude diff shape and Gemini JSON shape) with no git changes bar,
+      //    then verify Peek diff button + Ledger click render real colored diff rows in #cPreview!
+      const peekCheck = await b.eval(`
+        const feed = document.getElementById('cFeed');
+        feed.innerHTML = '';
+        PARTS.clear(); BLOCKS.clear();
+        if (typeof ledgerReset === 'function') ledgerReset();
+        C.changedBy = new Map();
+        const ed1 = { type: 'tool', id: 'p2-e1', name: 'Edit', summary: 'scripts/bard/songs.lua', detailKind: 'diff', detail: { old: 'local rally = 2', new: 'local rally = 1\\nlocal cap = 1' }, meta: { path: 'scripts/bard/songs.lua', paths: ['scripts/bard/songs.lua'] } };
+        const ed2 = { type: 'tool', id: 'p2-e2', name: 'Edit', summary: 'lore/opening.md', detailKind: 'json', detail: JSON.stringify({ TargetContent: 'Old lantern', ReplacementContent: 'Warm starlight lantern' }), meta: { path: 'lore/opening.md', paths: ['lore/opening.md'] } };
+        const rd = { type: 'tool', id: 'p2-r1', name: 'Read', summary: 'README.md', detailKind: 'text', detail: '' };
+        handle({ kind: 'assistant', mid: 'p2:m1', blocks: [ed1, ed2, rd] });
+        handle({ kind: 'tool_result', toolUseId: 'p2-e1', result: { text: 'ok', isError: false, images: [] } });
+        handle({ kind: 'tool_result', toolUseId: 'p2-e2', result: { text: 'ok', isError: false, images: [] } });
+        handle({ kind: 'tool_result', toolUseId: 'p2-r1', result: { text: 'ok', isError: false, images: [] } });
+        handle({ kind: 'result', ok: true, errors: [], text: '' });
+        renderLedger();
+        const grp = feed.querySelector('.tools');
+        const wasFolded = grp.classList.contains('folded');
+        grp.querySelector('.tg-sum').click();
+        const hasJustOpened = grp.classList.contains('just-opened');
+        const peekBtn = feed.querySelector('.tool[data-tool-id="p2-e1"] .t-peek');
+        if (peekBtn) peekBtn.click();
+        const pv1 = {
+          hasAdd: document.querySelectorAll('#cPreview .pv-r.add').length,
+          hasDel: document.querySelectorAll('#cPreview .pv-r.del').length,
+          head: document.querySelector('#cPreview .pv-t')?.textContent || '',
+        };
+        const gemLink = document.querySelector('#cLedgerBody [data-pv="lore/opening.md"]');
+        if (gemLink) gemLink.click();
+        const pv2 = {
+          hasAdd: document.querySelectorAll('#cPreview .pv-r.add').length,
+          hasDel: document.querySelectorAll('#cPreview .pv-r.del').length,
+          text: document.getElementById('cPreview')?.textContent || '',
+        };
+        closePreview();
+        return { wasFolded, hasJustOpened, hasPeekBtn: !!peekBtn, pv1, pv2, closed: !document.getElementById('cPreview').children.length };
+      `);
+      t.check('Unfolding a step group sets .just-opened for smooth reveal and Edit steps expose Peek diff',
+        peekCheck.wasFolded && peekCheck.hasJustOpened && peekCheck.hasPeekBtn, peekCheck);
+      t.check('Inline Diff Peek renders colored +/− rows directly from Claude Edit tool diff without requiring git changes bar',
+        peekCheck.pv1.hasAdd === 2 && peekCheck.pv1.hasDel === 1 && /songs\.lua/.test(peekCheck.pv1.head), peekCheck.pv1);
+      t.check('Ledger file click falls back cleanly to Gemini JSON TargetContent/ReplacementContent inline diff rows',
+        peekCheck.pv2.hasAdd === 1 && peekCheck.pv2.hasDel === 1 && /Warm starlight lantern/.test(peekCheck.pv2.text) && peekCheck.closed, peekCheck.pv2);
+
+      // 2. Imperial (saga family) never gets .tools.just-opened reveal animation.
+      await b.eval(`Look.set({ theme: 'imperial', mode: 'dark' });`);
+      await sleep(250);
+      const sagaAnim = await b.eval(`
+        const g = document.querySelector('#cFeed .tools');
+        const tool = g.querySelector('.tool');
+        tool.classList.remove('fresh');
+        g.classList.add('just-opened');
+        return tool ? getComputedStyle(tool).animationName : 'none';
+      `);
+      t.check('Imperial keeps 6.20.0 instant step reveal with zero added animation', sagaAnim === 'none', sagaAnim);
+      await b.eval(`Look.reset(); ChatUI.close();`);
+    },
+  },
 ];
