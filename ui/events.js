@@ -168,6 +168,7 @@ const pageClicks = wrap(async e => {
   }
   const wt = t.closest('[data-watch]'); if (wt) { if (S.drawerId) closeDrawer(); return ChatUI.watch({ sessionId: wt.dataset.watch, source: 'terminal' }); }
   if (t.closest('[data-triage-open]')) { if (typeof Triage === 'object' && Triage.open) Triage.open(); return undefined; }
+  if (t.closest('[data-mission-open]')) { if (typeof Mission === 'object' && Mission.open) Mission.open(); return undefined; }
   const o = t.closest('[data-open]'); if (o) return resume(o.dataset.open, 'resume');
   const m = t.closest('[data-more]'); if (m) return m.getAttribute('aria-expanded') === 'true' ? closeMenu() : chatMenu(m, m.dataset.more);
   const pv = t.closest('[data-preview]'); if (pv) return openDrawer(pv.dataset.preview);
@@ -270,6 +271,12 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     if (!$('palette').hidden) closePalette();
     if (typeof Triage === 'object' && Triage.open) Triage.open();
+    return undefined;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'g' && !SOLO) {
+    e.preventDefault();
+    if (!$('palette').hidden) closePalette();
+    if (typeof Mission === 'object' && Mission.open) Mission.open();
     return undefined;
   }
   if (!$('palette').hidden) return;

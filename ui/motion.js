@@ -97,6 +97,7 @@ function renderLive(force) {
   if (window.ChatUI && ChatUI.renderRail) ChatUI.renderRail();
   if (typeof renderClash === 'function') renderClash();
   if (typeof Triage === 'object' && Triage.sync) Triage.sync();
+  if (typeof Mission === 'object' && Mission.sync) Mission.sync();
   if (typeof renderKeep === 'function') renderKeep();
   if (typeof renderPicturesBack === 'function') renderPicturesBack();
   if (S.view === 'folder' && typeof renderProjectNow === 'function') renderProjectNow();

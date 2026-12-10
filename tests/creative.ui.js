@@ -176,4 +176,108 @@ module.exports = [
       await b.eval(`Look.reset(); ChatUI.close();`);
     },
   },
+  {
+    name: 'crew polish & mission control grid',
+    async run(t) {
+      const calls = [];
+      const b = await t.open({
+        width: 1440,
+        height: 900,
+        gemini: true,
+        crew: true,
+        seen: (p, _u, body) => calls.push([p, body]),
+      });
+      await waitFor(b, 'window.Mission && document.getElementById("board")');
+
+      // 1. Live grid button in At work header + Ctrl+Shift+G opens Mission Control Grid.
+      t.check('At work header offers Live grid trigger', await b.eval(`return !!document.querySelector('#secWork [data-mission-open]');`));
+      await b.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'G', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));`);
+      await waitFor(b, 'Mission.isOpen() && document.querySelectorAll("#missionDlg .mc-tile").length >= 3');
+
+      const gridState = await b.eval(`
+        const d = document.getElementById('missionDlg');
+        const tiles = [...d.querySelectorAll('.mc-tile')];
+        return {
+          open: d.open,
+          count: tiles.length,
+          hasNeeds: tiles.some(x => x.classList.contains('needs')),
+          hasWorking: tiles.some(x => x.classList.contains('working')),
+          hasReply: tiles.some(x => x.classList.contains('reply')),
+          filters: [...d.querySelectorAll('[data-mc-filter]')].map(x => x.dataset.mcFilter),
+        };
+      `);
+      t.check('Mission Control Grid renders waiting, working, and ready agent tiles side by side with filters',
+        gridState.open && gridState.count >= 3 && gridState.hasNeeds && gridState.hasWorking && gridState.hasReply && gridState.filters.includes('needs') && gridState.filters.includes('working'),
+        gridState);
+
+      // 2. Filter chip narrows grid cleanly; inline Allow, Stop, and quick reply work directly inside tiles.
+      await b.eval(`document.querySelector('#missionDlg [data-mc-filter="working"]').click();`);
+      await sleep(80);
+      t.check('Working filter shows only active working tiles', await b.eval(`
+        const tiles = [...document.querySelectorAll('#missionDlg .mc-tile')];
+        return tiles.length >= 1 && tiles.every(x => x.classList.contains('working'));
+      `));
+      await b.eval(`document.querySelector('#missionDlg [data-mc="stop"]')?.click();`);
+      await sleep(140);
+      t.check('Stop inside a Mission Control working tile posts /api/chat/interrupt', calls.some(([p]) => p === '/api/chat/interrupt'));
+
+      await b.eval(`document.querySelector('#missionDlg [data-mc-filter="all"]').click();`);
+      await sleep(80);
+      await b.eval(`
+        const f = document.querySelector('#missionDlg form.mc-qr');
+        if (f) { f.querySelector('input').value = 'Ship the brawl tweaks'; f.requestSubmit(); }
+      `);
+      await sleep(160);
+      t.check('Inline quick message in a Mission Control tile posts /api/chat/send',
+        calls.some(([p, x]) => p === '/api/chat/send' && x && x.text === 'Ship the brawl tweaks'));
+
+      await b.eval(`document.querySelector('#missionDlg [data-p="allow"]')?.click();`);
+      await sleep(160);
+      t.check('Inline Allow inside Mission Control posts /api/chat/permission',
+        calls.some(([p, x]) => p === '/api/chat/permission' && x && x.decision === 'allow'));
+
+      await b.eval(`Mission.close();`);
+      await sleep(100);
+
+      // 3. Command Palette & Voice open Mission Control.
+      await b.eval(`openPalette('mission control');`);
+      await sleep(150);
+      t.check('Command Palette exposes Mission control grid', await b.eval(`return /Mission control grid/i.test(document.getElementById('palette').textContent);`));
+      await b.eval(`closePalette();`);
+      await b.eval(`await VoiceRouter.route('open mission control', {});`);
+      await waitFor(b, 'Mission.isOpen()');
+      t.check('Voice command "open mission control" opens the Live Grid', await b.eval(`return Mission.isOpen();`));
+      await b.eval(`Mission.close();`);
+
+      // 4. Gemini chat cross-review buttons + visual crew handoff divider between providers.
+      await b.eval(`
+        const p = S.projects.find(x => x.name === 'Starfall Tavern');
+        const g = p.sessions.find(s => s.provider === 'gemini');
+        await ChatUI.open(g);
+      `);
+      await waitFor(b, 'ChatUI.isOpen()');
+      const crewUi = await b.eval(`
+        const feed = document.getElementById('cFeed');
+        feed.innerHTML = '';
+        PARTS.clear(); BLOCKS.clear();
+        C.provider = 'gemini';
+        C.key = C.key || 'k-gem-demo';
+        handle({ kind: 'assistant', mid: 'p3:g1', blocks: [{ type: 'tool', id: 'p3-e1', name: 'Edit', summary: 'lore/opening.md', meta: { path: 'lore/opening.md', paths: ['lore/opening.md'] } }, { type: 'text', text: 'Updated opening.' }] });
+        handle({ kind: 'assistant', mid: 'p3:c1', blocks: [{ type: 'text', text: 'Reviewed opening.' }] }, 'comp');
+        const gemTurn = feed.querySelector('.turn[data-prov="gemini"]');
+        const handoff = feed.querySelector('.crew-handoff');
+        return {
+          hasReviewCodex: !!(gemTurn && gemTurn.querySelector('[data-c="review"]:not([data-by])')),
+          hasReviewClaude: !!(gemTurn && gemTurn.querySelector('[data-c="review"][data-by="claude"]')),
+          handoffFrom: handoff ? handoff.dataset.from : null,
+          handoffTo: handoff ? handoff.dataset.to : null,
+          fixer: typeof fixerOf === 'function' ? fixerOf({ by: 'codex' }) : null,
+        };
+      `);
+      t.check('Gemini replies offer Review with Codex & Review with Claude, fix hands back to Gemini, and crew handoffs show a visual divider',
+        crewUi.hasReviewCodex && crewUi.hasReviewClaude && crewUi.fixer === 'gemini' && crewUi.handoffFrom === 'gemini' && crewUi.handoffTo && crewUi.handoffTo !== 'gemini',
+        crewUi);
+      await b.eval(`ChatUI.close();`);
+    },
+  },
 ];

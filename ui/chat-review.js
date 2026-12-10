@@ -7,12 +7,12 @@ const Review = { loop: null };
 const REVIEW_ROUNDS = 3;
 const PRIORITY = { P0: 'Critical: fix before anything else', P1: 'Important', P2: 'Worth fixing', P3: 'Minor' };
 
-const reviewAvailable = () => !C.watch && C.provider === 'claude' && !!C.key && codexOK();
+const reviewAvailable = () => !C.watch && (C.provider === 'claude' || C.provider === 'gemini') && !!C.key && codexOK();
 
 // base: recheck everything since this starting point (a git commit), as a loop's rechecks do.
 // Returns the review's id, so a loop can wait for that review and no other.
-// Claude can review too: the chat itself in a Codex chat, or its Claude partner.
-const claudeReviewOK = () => !C.watch && !!C.key && (C.provider === 'codex' || duo());
+// Claude can review too: the chat itself in a Codex or Gemini chat, or its Claude partner.
+const claudeReviewOK = () => !C.watch && !!C.key && (C.provider === 'codex' || C.provider === 'gemini' || duo());
 // by: 'codex' (Codex reviews Claude's work), 'claude' (Claude reviews Codex's) or 'both' (one card, both views).
 async function startReview(base, by = 'codex') {
   if (by !== 'claude' && !codexOK()) { toast('Sign in to Codex first: on the hub, under Accounts and usage.'); return null; }
@@ -32,7 +32,7 @@ function findingText(f, n) {
 // Who reviewed, and who fixes: Codex reviews Claude's work and Claude Codex's; after a review by both,
 // the chat's own assistant fixes.
 const reviewerOf = ev => (ev.by === 'claude' ? 'Claude' : ev.by === 'both' ? 'Codex and Claude' : 'Codex');
-const fixerOf = ev => (ev.by === 'claude' ? 'codex' : ev.by === 'both' ? C.provider : 'claude');
+const fixerOf = ev => (C.provider === 'gemini' ? 'gemini' : ev.by === 'claude' ? 'codex' : ev.by === 'both' ? C.provider : 'claude');
 const fixTarget = ev => (fixerOf(ev) === C.provider ? 'main' : 'comp');
 function fixText(ev, list) {
   const one = list.length === 1;

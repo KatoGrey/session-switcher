@@ -164,6 +164,9 @@ const VoiceRouter = (() => {
     }
 
     // 2. Approvals & decisions (strict short forms so normal prose like "Allow users to upload..." stays dictation!).
+    if (/^(?:open\s+)?(?:mission\s+control|live\s+grid|flight\s+deck)(?:\s+grid)?$|^show\s+(?:the\s+)?(?:live\s+grid|mission\s+control)$/i.test(lo)) {
+      return { type: 'mission' };
+    }
     if (/^(?:open\s+)?triage(?:\s+(?:what\s+needs\s+me|approvals|waiting|deck|queue|all))?$|^review\s+(?:all\s+)?approvals$/i.test(lo)) {
       return { type: 'triage' };
     }
@@ -604,6 +607,15 @@ const VoiceRouter = (() => {
       return { handled: true, ok: false };
     }
 
+    if (cmd.type === 'mission') {
+      if (typeof Mission === 'object' && Mission.open) {
+        Mission.open('all');
+        flashHud('done', 'Mission control', 'Live agents side by side', 1800);
+        speakFeedback('confirm', 'Opened mission control.');
+        return { handled: true };
+      }
+      return { handled: false, cmd };
+    }
     if (cmd.type === 'triage') {
       if (typeof Triage === 'object' && Triage.open) {
         Triage.open({ speak: true });

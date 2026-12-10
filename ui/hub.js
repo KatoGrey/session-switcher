@@ -1266,7 +1266,7 @@ function renderHub() {
       <div class="summons-grid" id="awaitList"></div>
     </section>`,
     work: `<section class="sec${secFold('work')}" id="secWork" data-sec="work">
-      ${secHead('Right now', 'At work', saga ? '<button class="btn sm" data-act="task-new">Queue a task</button>' : '', 'work')}
+      ${secHead('Right now', 'At work', saga ? '<button class="btn sm" data-act="task-new">Queue a task</button>' : '<button type="button" class="btn quiet sm" data-mission-open title="Watch active agents side by side (Ctrl+Shift+G)">Live grid</button>', 'work')}
       <div class="board" id="board"></div>
       <div class="quietrow" id="quietList"></div>
     </section>`,
