@@ -34,7 +34,12 @@ const Toaster = (() => {
     if (root.parentElement !== document.body) document.body.append(root);
   }
   if (typeof Dialogs === 'object' && Dialogs.onChange) {
-    Dialogs.onChange(() => { if (live.length || ol.querySelector('.leaving')) syncLayer(true); else hideLayer(); });
+    Dialogs.onChange(() => {
+      if (!live.length && !ol.querySelector('.leaving')) { hideLayer(); return; }
+      const p = root.parentElement;
+      // Only migrate when our current host dialog closed/detached; never yank pre-existing hub toasts onto a newly-opened modal's Save button.
+      if (!p || !p.isConnected || (p.tagName === 'DIALOG' && !p.open)) syncLayer(true);
+    });
   }
 
   function show(msg, ms = 5000, action = null, opts = null) {

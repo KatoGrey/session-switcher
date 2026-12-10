@@ -60,7 +60,7 @@ module.exports = [
       t.check('V6 Home launcher has Voice mic button', await b.eval(`return !!document.getElementById('v6LVoice');`));
 
       // 4. Open a chat and verify in-chat mic button, dictation into #cText, countdown mode, and Esc cancel.
-      await b.eval(`openActivity(S.activity[0]);`);
+      await b.eval(`await openActivity(S.activity[0]);`);
       await waitFor(b, 'ChatUI.isOpen() && document.getElementById("cVoice")');
       t.check('Chat composer includes Voice mic button', await b.eval(`return !!document.getElementById('cVoice');`));
 
@@ -140,7 +140,7 @@ module.exports = [
 
       // 9. Audit 6.21.6: Consecutive per-tool assistant messages (Gemini ACP / Cursor) merge into one
       //    compact .tools group capped at 3 visible rows live and auto-folded to 1 line on result.
-      await b.eval(`openActivity(S.activity[0]);`);
+      await b.eval(`await openActivity(S.activity[0]);`);
       await waitFor(b, 'ChatUI.isOpen()');
       const liveGrouping = await b.eval(`
         const feed = document.getElementById('cFeed');

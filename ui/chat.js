@@ -789,6 +789,7 @@ function show(opening = false) {
   let noLedger = false; try { noLedger = localStorage.getItem('ledger') === 'off'; } catch { /* default */ }
   chat.classList.toggle('no-ledger', noLedger);
   document.body.classList.add('chat-open');
+  if (typeof toast === 'function' && toast.dismiss) toast.dismiss('day-record');
   setNavOpen(false);
   if (!$c('drawer').hidden) $c('drawer').hidden = true;
   renderRail();

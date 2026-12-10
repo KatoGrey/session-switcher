@@ -135,12 +135,16 @@ function dayAnnounce(d) {
     if (!Day.waiting) { Day.waiting = true; document.addEventListener('visibilitychange', () => { Day.waiting = false; Day.told = null; renderDay(); }, { once: true }); }
     return;
   }
+  if ((typeof S === 'object' && S.view && S.view !== 'hub') || (typeof ChatUI === 'object' && ChatUI.isOpen && ChatUI.isOpen()) || document.documentElement.classList.contains('dlg-open')) {
+    Day.told = null;
+    return;
+  }
   seen.said.push(...fresh.map(r => r.k));
   store('day-records', JSON.stringify(seen));
   // "A new personal record today: 1,550 lines changed, the most in a day." / "New personal records today: 6h 20m of agent
   // time, 1,550 lines changed and 13 days in a row."
   const vs = fresh.map(r => r.v);
-  toast(fresh.length === 1 ? `A new personal record today: ${vs[0]}, ${fresh[0].more}.` : `New personal records today: ${vs.slice(0, -1).join(', ')} and ${vs[vs.length - 1]}.`, 8000, null, { tone: 'success' });
+  toast(fresh.length === 1 ? `A new personal record today: ${vs[0]}, ${fresh[0].more}.` : `New personal records today: ${vs.slice(0, -1).join(', ')} and ${vs[vs.length - 1]}.`, 8000, null, { id: 'day-record', tone: 'success' });
   const tiles = [...document.querySelectorAll('#secDay .dy-t')];
   for (const r of fresh) tiles.find(x => x.querySelector('.dy-k')?.textContent === r.tile)?.classList.add('dy-new');
 }
