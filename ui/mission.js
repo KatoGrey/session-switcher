@@ -93,8 +93,7 @@ const Mission = (() => {
     let mid = '', foot = '';
     if (dec) {
       mid = dec.body + dec.note;
-      foot = dec.acts ? `${dec.acts}<span class="spacer"></span><button type="button" class="btn quiet sm" data-mc="open">Open</button>`
-        : '<button type="button" class="btn gilt sm" data-mc="open">Answer in chat</button>';
+      foot = dec.acts ? dec.acts : '<button type="button" class="btn gilt sm" data-mc="open">Answer in chat</button>';
     } else if (isWorking) {
       const w = x.partner && ownStatus(x) !== 'working' && ownStatus(x.partner) === 'working' ? x.partner : x;
       const step = w.phase === 'tool' && (w.tool || w.detail)
@@ -102,13 +101,16 @@ const Mission = (() => {
       const said = plainMd(lastLine(w.lastText));
       const quote = said ? `<p class="mc-t-quote">${esc(said)}</p>` : (w.lastPrompt ? `<p class="mc-t-quote">You asked: ${esc(w.lastPrompt)}</p>` : '<p class="o-ask">Working…</p>');
       mid = step + quote;
-      foot = `${sparkSvg(x.spark)}<span class="spacer"></span>${app ? '<button type="button" class="btn quiet sm" data-mc="stop" title="Stop current reply">Stop</button>' : ''}<button type="button" class="btn quiet sm" data-mc="open">Open</button>`;
+      const sp = sparkSvg(x.spark);
+      foot = sp || app
+        ? `${sp}<span class="spacer"></span>${app ? '<button type="button" class="btn quiet sm" data-mc="stop" title="Stop current reply">Stop</button>' : ''}`
+        : '<span class="mc-t-note">Running in terminal</span>';
     } else {
       const said = plainMd(lastLine(x.lastText));
       mid = said ? `<p class="mc-t-quote">${esc(said)}</p>` : `<p class="o-ask">${esc(provLabel)} is ready for your next message.</p>`;
       foot = app
         ? `<form class="mc-qr"><input type="text" placeholder="Message ${esc(provLabel)}…" aria-label="Quick message to ${esc(x.title || provLabel)}" autocomplete="off"><button type="submit" class="btn prime sm">Send</button></form>`
-        : '<span class="spacer"></span><button type="button" class="btn quiet sm" data-mc="open">Open</button>';
+        : '<span class="mc-t-note">Open in terminal</span>';
     }
 
     return `<article class="mc-tile ${tileCls}" data-mc-key="${esc(k)}"${dec ? ` ${dec.attrs}` : ''}>

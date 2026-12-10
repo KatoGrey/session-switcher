@@ -229,6 +229,7 @@
 }
 :root.v6:not([data-family]) .mc-t-foot { border-top-color: var(--v6-line); }
 .mc-t-foot .spacer { flex: 1; }
+.mc-t-note { font: 500 12px/1.3 var(--f-ui, var(--f-body)); color: var(--ash); }
 .mc-qr {
   display: flex; align-items: center; gap: 6px; width: 100%;
 }

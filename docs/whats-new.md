@@ -1,4 +1,37 @@
-# Gemini works like Claude and Codex now, full access for every agent, and voice control
+# Triage Deck, Mission Control, inline diff peeks, and Voice 2.0
+
+**Triage Deck.** When several chats are waiting on your OK or have finished replies, you don't have to open them one by one. Click **Triage** at the top of Awaiting you, press **Ctrl+Shift+A**, pick **Triage what needs you** in Ctrl+K, or say **"open triage"**.
+
+- Waiting approvals and unread replies stack into one focused card at a time with a progress bar across the top.
+- Answer from the keyboard (**A** to Allow, **S** for Always, **D** to Deny with an optional note, **R** to quick-reply inline, **M** to mark read, **O** to open the full chat, **← / →** to skip) or by voice ("allow once", "deny", "next", "mark as read").
+- Live updates keep the deck in sync without wiping a reply you're typing, and it settles on an **All clear** card when everything is handled.
+
+**Mission Control grid.** Watch and steer multiple running agents side by side without leaving the hub. Click **Live grid** in At work, press **Ctrl+Shift+G**, open **Mission control grid** from Ctrl+K, or say **"open mission control"**.
+
+- Shows awaiting, working, and ready chats in a live 2×2 grid with quick filters (All, Awaiting, Working, and per assistant).
+- Approve tool requests, send quick follow-up messages, or stop a running turn straight from each tile, with live step status and activity sparklines.
+
+**Inline diff peeks and smoother chat motion.**
+
+- Every file-editing step (from Claude, Codex or Gemini) now has a **Peek diff** button beside Open. Clicking it, or clicking a changed file in the side ledger, shows colored `+` / `−` lines in the preview panel even before a git diff is ready or when browsing older history.
+- Folding and unfolding step groups, shared context drawers, and completed-chat panels now expand smoothly instead of snapping open. Imperial and Rebel keep their instant 6.20.0 behavior.
+
+**Multi-agent crew polish.**
+
+- Gemini replies now offer **Review with Codex** and **Review with Claude**, and findings hand back to Gemini cleanly.
+- When two assistants reply back-to-back in a shared chat, a subtle handoff divider (like **Claude → Gemini**) separates their turns so it's clear at a glance who picked up the thread.
+
+**Voice 2.0 briefings and inline waveform.**
+
+- Say **"catch me up"**, **"brief me"**, or **"how are my agents doing"** (or pick **Catch me up** in Ctrl+K) for a quick spoken and visual status summary of waiting approvals, unread replies, and active agents — with a one-click **Open triage** button when anything needs you.
+- Clicking the microphone inside a chat or on Home now shows a live reactive waveform right inside the message box with **Done** and **Cancel**, instead of stacking a separate floating pill over it.
+
+**Expanded sidebar peeks and fluid workspace transitions.** In the new design:
+
+- Resting the pointer on **Recent chats**, **Pinned chats**, or **Your projects** in the sidebar now glides out the same hover peek card used by Active now — showing a chat's last prompt and **Continue**, or a project's live agent count, latest threads, **New chat**, and **Open project**.
+- Opening a chat or local site in Split View glides the new pane in smoothly over a refined divider grip, and switching files in Your work's PR patch browser fades cleanly between diffs.
+
+## Earlier in 6.21 — Gemini works like Claude and Codex now, full access for every agent, and voice control
 
 **Gemini, live.** If you use Gemini in Session Switcher, this release is for you. Gemini chats (Google's Gemini models, through Google's Antigravity CLI and your Google AI plan) used to run one reply at a time and couldn't stop to ask you anything. They now run as a live session, the way Claude's and Codex's do.
 
@@ -63,7 +96,7 @@ Click a chat to open it; **Got it** puts the card away. It's in the new design, 
 - Long chats do about half the work while a reply streams.
 - In the tray or minimized, the window doesn't redraw or reload the chat list until it's back. It used to do both every few seconds, all day.
 
-## Fixed in 6.21.7
+### Fixed in 6.21.7
 
 - **Copy picture** in the file viewer always said it couldn't copy and sent you to the folder. It copies the picture now, and so does Copy picture in the full-size view of a chat's pictures. Drawings (SVG) copy too, as a sharp picture in their own shape.
 - **Copy markdown** (and Copy text) in the file viewer could say "Copied ✓" when nothing was copied: in 6.21.2 to 6.21.4 on the PC, and on a phone or another computer every time. It copies now, and when a device won't let it, the text opens selected so you can copy it yourself.
@@ -89,7 +122,7 @@ Click a chat to open it; **Got it** puts the card away. It's in the new design, 
 - Fixed Routines' stuck-run timeout and duplicate manual runs, Home PC sync temporary database collisions, re-enabling disabled Codex skills, and Ctrl+K / Escape focus layering over open dialogs.
 - In Switcher Lite, deleting a routine opens its confirmation prompt properly, pending partner approvals stay visible after a reload, photo uploads finish before sending, and the web manifest and icons load on remote devices.
 
-## Fixed in 6.21.5
+### Fixed in 6.21.5
 
 - Since 6.21, the desktop app didn't show its notifications (a chat needs you, a chat replied). They're back.
 
@@ -119,7 +152,7 @@ Click a chat to open it; **Got it** puts the card away. It's in the new design, 
 - Gemini: a chat whose start-up failed no longer tries to reopen an empty conversation.
 - Gemini subagents on Windows: prompts with quotes or other special characters arrive whole.
 
-## Fixed in 6.21.4
+### Fixed in 6.21.4
 
 - Voice: the Speech engine downloaded but still showed Download, so nothing in Voice could start. It now shows Ready. If you downloaded it in 6.21.2, it shows **Update** once (about 22 MB).
 - Talk-back couldn't speak with the engine 6.21.2 downloaded. Voice now uses an engine version that can.

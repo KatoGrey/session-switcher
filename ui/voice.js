@@ -80,7 +80,7 @@ const VoiceUI = (() => {
       </aside>
     `);
     el = $('voiceHud');
-    if (typeof Dialogs === 'object' && Dialogs.onChange) Dialogs.onChange(() => syncHudLayer(true));
+    if (typeof Dialogs === 'object' && Dialogs.onChange) Dialogs.onChange(() => syncHudLayer(true, !el.hidden));
     el.addEventListener('click', wrap(async e => {
       const b = e.target.closest('[data-vh]');
       if (!b) return;
@@ -109,10 +109,10 @@ const VoiceUI = (() => {
     } catch { /* closing */ }
   }
 
-  function syncHudLayer(forceRaise = false) {
+  function syncHudLayer(forceRaise = false, visible = st.mode !== 'idle') {
     const el = $('voiceHud');
     if (!el) return;
-    if (st.mode === 'idle') {
+    if (!visible) {
       try { if (el.matches(':popover-open')) el.hidePopover(); } catch { /* ignore */ }
       if (el.parentElement !== document.body) document.body.append(el);
       return;
@@ -131,13 +131,15 @@ const VoiceUI = (() => {
 
   function renderHud() {
     const el = ensureHud();
-    const visible = st.mode !== 'idle';
+    const hasInline = syncInlineWave();
+    const suppressHud = hasInline && (st.mode === 'listening' || st.mode === 'transcribing') && (st.source === 'chat' || st.source === 'home');
+    const visible = st.mode !== 'idle' && !suppressHud;
     el.hidden = !visible;
     el.dataset.state = st.mode;
     el.dataset.tint = st.tint;
     el.classList.toggle('on', visible);
     document.body.classList.toggle('voice-hud-on', visible);
-    syncHudLayer();
+    syncHudLayer(false, visible);
     if ($('vcHudTitle')) $('vcHudTitle').textContent = st.title || '';
     if ($('vcHudSub')) $('vcHudSub').textContent = st.sub || '';
 
@@ -159,14 +161,13 @@ const VoiceUI = (() => {
     }
     const bar = $('vcHudBar');
     if (bar) bar.hidden = st.mode !== 'countdown';
-    syncInlineWave();
     updateBars(st.level);
     syncMicButtons();
     pushDesktopHud(visible);
   }
 
   // Inline reactive voice waveform inside the chat composer (.c-box) or V6 Home box (.v6-l-box)
-  // while actively listening/transcribing inside the app.
+  // while actively listening/transcribing inside the app. Returns true when a strip is visible.
   function syncInlineWave() {
     const active = st.mode === 'listening' || st.mode === 'transcribing';
     const inChat = !!openChat();
@@ -176,6 +177,7 @@ const VoiceUI = (() => {
       { box: chatBox, on: active && inChat },
       { box: homeBox, on: active && !inChat },
     ];
+    let shown = false;
     for (const { box, on } of targets) {
       if (!box) continue;
       box.classList.toggle('vc-listening', on);
@@ -190,7 +192,7 @@ const VoiceUI = (() => {
             <span class="vc-iw-dot" aria-hidden="true"></span>
             <span class="vc-iw-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
             <span class="vc-iw-txt">Listening…</span>
-            <button type="button" class="btn quiet sm" data-vc-iw="stop">Done</button>
+            <button type="button" class="btn prime sm" data-vc-iw="stop">Done</button>
             <button type="button" class="btn quiet sm" data-vc-iw="cancel">Cancel</button>
           </div>
         `);
@@ -208,7 +210,9 @@ const VoiceUI = (() => {
       if (lbl) lbl.textContent = st.mode === 'transcribing' ? 'Transcribing…' : (st.title || 'Listening…');
       const doneBtn = strip.querySelector('[data-vc-iw="stop"]');
       if (doneBtn) doneBtn.hidden = st.mode !== 'listening' || st.source === 'ptt';
+      shown = true;
     }
+    return shown;
   }
 
   const BAR_SHAPE = [0.35, 0.62, 0.88, 1.0, 0.92, 1.0, 0.82, 0.58, 0.34];

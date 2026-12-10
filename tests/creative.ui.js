@@ -325,10 +325,10 @@ module.exports = [
           const box = document.querySelector('.v6-l-box');
           const strip = box.querySelector(':scope > .vc-inline-wave');
           const heights = [...strip.querySelectorAll('.vc-iw-bars i')].map(el => parseInt(el.style.height || '0', 10));
-          return { listeningCls: box.classList.contains('vc-listening'), state: strip.dataset.state, maxH: Math.max(...heights), hasCancel: !!strip.querySelector('[data-vc-iw="cancel"]') };
+          return { listeningCls: box.classList.contains('vc-listening'), state: strip.dataset.state, maxH: Math.max(...heights), hasCancel: !!strip.querySelector('[data-vc-iw="cancel"]'), hudHidden: document.getElementById('voiceHud').hidden };
         `);
-        t.check('Active listening on V6 Home mounts reactive inline waveform inside .v6-l-box',
-          homeWave.listeningCls && homeWave.state === 'listening' && homeWave.maxH >= 10 && homeWave.hasCancel, homeWave);
+        t.check('Active listening on V6 Home mounts reactive inline waveform inside .v6-l-box without a duplicate floating HUD',
+          homeWave.listeningCls && homeWave.state === 'listening' && homeWave.maxH >= 10 && homeWave.hasCancel && homeWave.hudHidden, homeWave);
 
         await b.eval(`document.querySelector('.v6-l-box .vc-inline-wave [data-vc-iw="cancel"]').click();`);
         await waitFor(b, 'VoiceUI.state().mode === "idle"');
