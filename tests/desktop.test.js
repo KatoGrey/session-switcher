@@ -23,6 +23,10 @@ test('desktop: the installer packs every folder the app needs', () => {
   }
   // And each of those is really there to pack.
   for (const p of pack.filter(x => !x.startsWith('!')).map(x => x.replace(/\/\*\*$/, ''))) assert.ok(fs.existsSync(path.join(__dirname, '..', p)), `${p} exists`);
+  // Cross-platform terminal PTY helpers and bundled MIT xterm assets must be present under bin/** and ui/**.
+  for (const rel of ['bin/pty-win.cs', 'bin/pty-posix.py', 'ui/vendor/xterm.js', 'ui/vendor/xterm.css', 'ui/vendor/addon-fit.js', 'ui/vendor/addon-web-links.js', 'ui/vendor/XTERM-LICENSE.txt']) {
+    assert.ok(fs.existsSync(path.join(__dirname, '..', rel)), `${rel} exists for packaged desktop builds`);
+  }
 });
 
 // The updater asks Electron for its version; a stand-in is enough here.

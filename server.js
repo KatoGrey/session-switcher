@@ -66,6 +66,8 @@ const skillSourcesLib = require('./lib/skill-sources');
 const browserLib = require('./lib/browser');
 const playtestLib = require('./lib/playtest');
 const voiceLib = require('./lib/voice');
+const wsLib = require('./lib/ws');
+const terminalLib = require('./lib/terminal');
 const { ownText } = require('./lib/shared');
 
 const APP_VERSION = '6.21.7';
@@ -192,6 +194,7 @@ const openclaw = openclawLib.createOpenClaw({ log, run: sys.runCapture, found: a
 openclaw.onSessionsChanged(() => { forgetMerged(); broadcast('sessions'); });
 const organize = organizeLib.createOrganize({ dataDir: DATA_DIR, log });
 const voice = voiceLib.createVoice({ dataDir: DATA_DIR, runAsNode: RUN_AS_NODE, log, onEvent: ev => broadcast('voice', ev) });
+const terminals = terminalLib.createTerminalManager({ appDir: APP_DIR, dataDir: DATA_DIR, log, dryRun: sys.DRY_RUN });
 
 // ---------- live updates ----------
 
@@ -286,6 +289,7 @@ function stopForQuit() {
   try { require('./lib/lite-signin').stopAll(); } catch { /* none under way */ }
   try { prs.cancelSignIn(); } catch { /* not started yet */ }
   try { going.push(voice.stop()); } catch { /* not started yet */ }
+  try { going.push(terminals.stopAll()); } catch { /* not started yet */ }
   // Quitting (not handing over): whatever the keeper holds ends too.
   if (!handingOver && keeper && keeper.usable()) keeper.killAll();
   // On a Mac or Linux, every group being stopped (a Gemini reply's commands, a routine's, a chat's) is seen
@@ -2279,6 +2283,40 @@ function readBinary(req, max = 12 * 1024 * 1024) {
   });
 }
 
+async function terminalApi(req, res, url, remote) {
+  // Interactive terminal is strictly PC-only (never exposed over plain HTTP phone/remote access).
+  if (remote) throw fail(403, 'The terminal only runs on this computer, not from a phone or another device.', 'terminal-pc-only');
+  const route = `${req.method} ${url.pathname}`;
+  if (route === 'GET /api/terminal/list') {
+    const cwd = url.searchParams.get('cwd') || null;
+    return send(res, 200, { sessions: terminals.list(cwd) });
+  }
+  if (req.method !== 'POST') throw fail(404, 'Not found.');
+  const b = await readBody(req, 256 * 1024);
+  if (route === 'POST /api/terminal/create') {
+    const session = terminals.create({
+      cwd: typeof b.cwd === 'string' ? b.cwd : '',
+      cols: Number(b.cols) || 100,
+      rows: Number(b.rows) || 28,
+      title: typeof b.title === 'string' ? b.title : '',
+      cmd: typeof b.cmd === 'string' ? b.cmd : '',
+    });
+    return send(res, 200, { session });
+  }
+  if (route === 'POST /api/terminal/write') {
+    const ok = terminals.write(String(b.id || ''), typeof b.data === 'string' ? b.data : '');
+    return send(res, 200, { ok });
+  }
+  if (route === 'POST /api/terminal/resize') {
+    const session = terminals.resize(String(b.id || ''), Number(b.cols), Number(b.rows));
+    return send(res, 200, { session });
+  }
+  if (route === 'POST /api/terminal/kill') {
+    return send(res, 200, await terminals.kill(String(b.id || '')));
+  }
+  throw fail(404, 'Not found.');
+}
+
 async function voiceApi(req, res, url, remote) {
   const route = `${req.method} ${url.pathname}`;
   // A microphone's sample rate, kept to what one gives.
@@ -2949,6 +2987,7 @@ async function handleApi(req, res, url, remote = false) {
     return send(res, 200, out);
   }
   if (url.pathname.startsWith('/api/voice/')) return voiceApi(req, res, url, remote);
+  if (url.pathname.startsWith('/api/terminal/')) return terminalApi(req, res, url, remote);
   if (req.method !== 'POST') throw fail(404, 'Not found.');
   const body = await readBody(req, url.pathname === '/api/chat/send' ? 40 * 1024 * 1024 : url.pathname === '/api/themes/save' ? 6 * 1024 * 1024 : ['/api/rules', '/api/prompts', '/api/draft', '/api/board/mark', '/api/board/export', '/api/chats/done', '/api/chats/headless'].includes(url.pathname) ? 2 * 1024 * 1024 : 65536);
 
@@ -5002,7 +5041,7 @@ function chatEvents(req, res, url) {
 // ---------- http ----------
 
 const CSP_BASE = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self'; frame-ancestors 'self'";
-const CSP = `${CSP_BASE}; frame-src 'self' http://localhost:* http://127.0.0.1:* https://localhost:* https://127.0.0.1:*`;
+const CSP = `${CSP_BASE.replace("connect-src 'self'", "connect-src 'self' ws://127.0.0.1:* ws://localhost:*")}; frame-src 'self' http://localhost:* http://127.0.0.1:* https://localhost:* https://127.0.0.1:*`;
 // Lite's side viewer shows links beside a chat (previews, dev servers on this Mac), so its page may
 // frame web pages and local servers. The full app's page keeps the stricter policy.
 // Lite's Home Screen icon for the look you picked (Safari reads it from the page, not from scripts).
@@ -5059,7 +5098,7 @@ async function handleRequest(req, res, { remote = false } = {}) {
       return res.end(data);
     }
     const STATIC = { '/theme.js': 'text/javascript', '/styles.css': 'text/css', ...(remote ? { '/sw.js': 'text/javascript' } : {}) };
-    const type = STATIC[url.pathname] || (/^\/ui\/[a-z0-9-]+\.js$/.test(url.pathname) ? 'text/javascript' : /^\/ui\/[a-z0-9-]+\.css$/.test(url.pathname) ? 'text/css' : null);
+    const type = STATIC[url.pathname] || (/^\/ui\/(?:vendor\/)?[a-z0-9-]+\.js$/.test(url.pathname) ? 'text/javascript' : /^\/ui\/(?:vendor\/)?[a-z0-9-]+\.css$/.test(url.pathname) ? 'text/css' : null);
     if (req.method === 'GET' && type) {
       let text;
       try { text = fs.readFileSync(path.join(APP_DIR, url.pathname.slice(1)), 'utf8'); } catch { res.writeHead(404); return res.end('Not found'); }
@@ -5127,6 +5166,23 @@ async function handleRequest(req, res, { remote = false } = {}) {
   return undefined;
 }
 const server = http.createServer((req, res) => { handleRequest(req, res); });
+// Local-only WebSocket endpoint for the docked interactive Terminal (never attached to the remote phone server).
+server.on('upgrade', (req, socket, head) => {
+  const host = req.headers.host || '';
+  if (host !== `127.0.0.1:${PORT}` && host !== `localhost:${PORT}`) return wsLib.rejectUpgrade(socket, 403, 'Forbidden');
+  if (req.headers.origin && !ORIGINS.has(req.headers.origin)) return wsLib.rejectUpgrade(socket, 403, 'Forbidden');
+  let url;
+  try { url = new URL(req.url, `http://${host}`); } catch { return wsLib.rejectUpgrade(socket, 400, 'Bad Request'); }
+  if (url.pathname !== '/ws/terminal') return wsLib.rejectUpgrade(socket, 404, 'Not Found');
+  const tok = Buffer.from(String(url.searchParams.get('token') || ''), 'utf8');
+  const exp = Buffer.from(TOKEN, 'utf8');
+  if (tok.length !== exp.length || !crypto.timingSafeEqual(tok, exp)) return wsLib.rejectUpgrade(socket, 403, 'Forbidden');
+  const id = url.searchParams.get('id');
+  if (!id) return wsLib.rejectUpgrade(socket, 400, 'Missing terminal id');
+  const ws = wsLib.acceptUpgrade(req, socket, head);
+  if (ws) terminals.attach(id, ws);
+  return undefined;
+});
 
 // Phone access: off unless turned on in Setup.
 const phone = remoteLib.createRemote({ dataDir: DATA_DIR, appDir: APP_DIR, version: APP_VERSION, log, getPrefs: () => config().prefs, handle: handleRequest });
