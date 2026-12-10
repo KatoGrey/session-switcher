@@ -1262,7 +1262,7 @@ function renderHub() {
   const recent = allSessions().slice(0, 1);
   const sections = {
     await: `<section class="sec${secFold('await')}" id="secAwait" data-sec="await">
-      ${secHead('Your move', 'Awaiting you', '', 'await')}
+      ${secHead('Your move', 'Awaiting you', saga ? '' : '<button type="button" class="btn quiet sm" data-triage-open title="Review waiting items one by one (Ctrl+Shift+A)">Triage</button>', 'await')}
       <div class="summons-grid" id="awaitList"></div>
     </section>`,
     work: `<section class="sec${secFold('work')}" id="secWork" data-sec="work">

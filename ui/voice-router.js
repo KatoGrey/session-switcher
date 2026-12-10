@@ -164,6 +164,16 @@ const VoiceRouter = (() => {
     }
 
     // 2. Approvals & decisions (strict short forms so normal prose like "Allow users to upload..." stays dictation!).
+    if (/^(?:open\s+)?triage(?:\s+(?:what\s+needs\s+me|approvals|waiting|deck|queue|all))?$|^review\s+(?:all\s+)?approvals$/i.test(lo)) {
+      return { type: 'triage' };
+    }
+    if (ctx.inTriage) {
+      if (/^(?:next|skip|next\s+(?:item|card|one)|skip\s+(?:this|it|one))$/i.test(lo)) return { type: 'triage-act', action: 'next' };
+      if (/^(?:previous|prev|back|go\s+back)$/i.test(lo)) return { type: 'triage-act', action: 'prev' };
+      if (/^(?:mark\s+(?:as\s+)?read|dismiss|clear\s+(?:this|it))$/i.test(lo)) return { type: 'triage-act', action: 'seen' };
+      if (/^(?:open\s+(?:this\s+)?chat|open\s+it)$/i.test(lo)) return { type: 'triage-act', action: 'open' };
+      if (/^(?:close\s+triage|done\s+triage)$/i.test(lo)) return { type: 'triage-act', action: 'close' };
+    }
     if (/^(?:what(?:'s| is)?\s+(?:needs|waiting\s+(?:on|for))\s+me|what\s+needs\s+me|any\s+approvals|who\s+needs\s+me|show\s+approvals)$/i.test(lo)) {
       return { type: 'what-needs-me' };
     }
@@ -314,6 +324,9 @@ const VoiceRouter = (() => {
 
   /* ---------- Browser Execution (only runs when invoked in the app UI) ---------- */
   function findPendingTarget() {
+    if (typeof Triage === 'object' && Triage.isOpen && Triage.isOpen()) {
+      return Triage.currentPending();
+    }
     const inChat = !!(window.ChatUI && ChatUI.isOpen && ChatUI.isOpen());
     const oc = openChat();
     if (inChat && oc && oc.key) {
@@ -328,6 +341,9 @@ const VoiceRouter = (() => {
 
   async function answerDecision(target, body, label, { flashHud, speakFeedback }) {
     await api('/api/chat/permission', { key: target.chat.key, requestId: target.pending.requestId, ...body });
+    if (typeof Triage === 'object' && Triage.isOpen && Triage.isOpen() && Triage.onVoiceAnswered) {
+      Triage.onVoiceAnswered(target.chat, body.decision);
+    }
     flashHud('done', label, target.chat.title || '', 1800);
     speakFeedback('confirm', `${label}.`);
     return { handled: true, ok: true };
@@ -336,9 +352,11 @@ const VoiceRouter = (() => {
   async function route(rawText, opts = {}) {
     const { confirmRisky = true, askConfirm = () => {}, flashHud = () => {}, speakFeedback = () => {} } = opts;
     const inChat = !!(window.ChatUI && ChatUI.isOpen && ChatUI.isOpen());
+    const inTriage = !!(typeof Triage === 'object' && Triage.isOpen && Triage.isOpen());
     const ta = inChat ? $('cText') : $('v6LText');
     const ctx = {
       inChat,
+      inTriage,
       chatBusy: !!(inChat && openChat() && (C.state === 'busy' || C.state === 'waiting')),
       hasDraft: !!(ta && ta.value.trim()),
       projects: (S && S.projects) || [],
@@ -584,6 +602,22 @@ const VoiceRouter = (() => {
       }
       flashHud('error', `Model “${cmd.model}” not found`, '', 2200);
       return { handled: true, ok: false };
+    }
+
+    if (cmd.type === 'triage') {
+      if (typeof Triage === 'object' && Triage.open) {
+        Triage.open({ speak: true });
+        const n = typeof awaiting === 'function' ? awaiting().length : 0;
+        flashHud('done', n ? `Triage · ${n} waiting` : 'All clear', n ? 'Say allow, deny, or next' : '', 2200);
+        return { handled: true };
+      }
+      return { handled: false, cmd };
+    }
+    if (cmd.type === 'triage-act' && typeof Triage === 'object' && Triage.voiceAction) {
+      Triage.voiceAction(cmd.action);
+      const labels = { next: 'Next item', prev: 'Previous item', seen: 'Marked as read', open: 'Opened chat', close: 'Closed triage' };
+      flashHud('done', labels[cmd.action] || 'Done', '', 1400);
+      return { handled: true };
     }
 
     if (cmd.type === 'what-needs-me') {

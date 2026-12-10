@@ -167,6 +167,7 @@ const pageClicks = wrap(async e => {
     return undefined;
   }
   const wt = t.closest('[data-watch]'); if (wt) { if (S.drawerId) closeDrawer(); return ChatUI.watch({ sessionId: wt.dataset.watch, source: 'terminal' }); }
+  if (t.closest('[data-triage-open]')) { if (typeof Triage === 'object' && Triage.open) Triage.open(); return undefined; }
   const o = t.closest('[data-open]'); if (o) return resume(o.dataset.open, 'resume');
   const m = t.closest('[data-more]'); if (m) return m.getAttribute('aria-expanded') === 'true' ? closeMenu() : chatMenu(m, m.dataset.more);
   const pv = t.closest('[data-preview]'); if (pv) return openDrawer(pv.dataset.preview);
@@ -265,6 +266,12 @@ document.addEventListener('keydown', e => {
   const typing = e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable]');
   if (document.querySelector('dialog[open]')) return;
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); return $('palette').hidden ? openPalette() : closePalette(); }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a' && !SOLO) {
+    e.preventDefault();
+    if (!$('palette').hidden) closePalette();
+    if (typeof Triage === 'object' && Triage.open) Triage.open();
+    return undefined;
+  }
   if (!$('palette').hidden) return;
   const overlay = !$('menu').hidden || !$('acctPop').hidden || ($('tour') && !$('tour').hidden) || ($('cLight') && !$('cLight').hidden);
   if (e.key === '/' && !typing && !overlay && !document.body.classList.contains('chat-open')) { e.preventDefault(); return openPalette(); }
