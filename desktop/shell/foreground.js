@@ -73,13 +73,15 @@ function createWindowsFront({ log = () => {} } = {}) {
         const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
         if (!line) continue;
         if (line === 'ready') { ready = true; continue; }
-        const sp = line.indexOf(' ');
-        if (sp <= 0) continue;
-        const id = Number(line.slice(0, sp));
+        let id = null, json = line;
+        const tagged = line.match(/^(\d+)\s+(\{[\s\S]*)$/);
+        if (tagged) { id = Number(tagged[1]); json = tagged[2]; }
+        else if (line.startsWith('{') && waiting.size) { id = waiting.keys().next().value; }
+        else continue;
         const cb = waiting.get(id);
         if (!cb) continue;
         waiting.delete(id);
-        let v = null; try { v = JSON.parse(line.slice(sp + 1)); } catch { /* not ours */ }
+        let v = null; try { v = JSON.parse(json); } catch { /* not ours */ }
         cb(v);
       }
     });
