@@ -466,6 +466,16 @@ const VoiceRouter = (() => {
         speakFeedback('confirm', 'Stopped.');
         return { handled: true };
       }
+      if (inChat && typeof activeTargets === 'function' && openChat() && C.provider !== 'openclaw') {
+        const active = activeTargets();
+        if (active.length) {
+          C.interruptedAt = Date.now();
+          await Promise.all(active.map(x => api('/api/chat/interrupt', { key: x.key }).catch(() => {})));
+          flashHud('done', `Stopped ${active.map(x => x.name).join(' and ')}`, '', 1500);
+          speakFeedback('confirm', 'Stopped.');
+          return { handled: true };
+        }
+      }
       flashHud('done', 'Nothing running right now', '', 1600);
       return { handled: true };
     }
