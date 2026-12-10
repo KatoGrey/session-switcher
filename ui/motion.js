@@ -140,7 +140,7 @@ function renderLive(force) {
 
 function renderRecent() {
   const every = allSessions().sort((x, y) => y[0].updated - x[0].updated);
-  const n = { claude: 0, codex: 0, gemini: 0, openclaw: 0 }; for (const [x] of every) n[provOf(x)]++;
+  const n = { claude: 0, codex: 0, gemini: 0, cursor: 0, openclaw: 0 }; for (const [x] of every) n[provOf(x)] = (n[provOf(x)] || 0) + 1;
   const kinds = Object.keys(n).filter(k => n[k]);
   const f = kinds.length > 1 && kinds.includes(S.recentProv) ? S.recentProv : 'all';
   const all = f === 'all' ? every : every.filter(([x]) => provOf(x) === f);

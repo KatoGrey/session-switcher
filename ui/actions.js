@@ -2,12 +2,13 @@
 /* A chat’s details drawer, menus, and what the buttons and menu items do. */
 
 /* ---------- drawer ---------- */
-let drawerSeq = 0;
+let drawerSeq = 0, drawerReturn = null;
 async function openDrawer(id, quiet) {
   // An OpenClaw session has no details page: it opens to read.
   if (isOpenClaw(sessionById(id)[0])) { if (!quiet) await ChatUI.open({ sessionId: id }); return; }
   const seq = ++drawerSeq;
   const d = $('drawer');
+  if (!quiet && d.hidden) drawerReturn = document.activeElement;
   S.drawerId = id;
   if (!quiet) { d.innerHTML = '<div class="d-body"><p class="loading">Reading the chat…</p></div>'; d.hidden = false; }
   document.querySelectorAll('.row').forEach(el => el.classList.toggle('current', el.dataset.row === id));
@@ -54,8 +55,10 @@ async function openDrawer(id, quiet) {
   if (!quiet) d.focus();
 }
 function closeDrawer() {
-  $('drawer').hidden = true; S.drawerId = null; drawerSeq++;
+  const d = $('drawer'), had = d.contains(document.activeElement), back = drawerReturn;
+  d.hidden = true; S.drawerId = null; drawerSeq++; drawerReturn = null;
   document.querySelectorAll('.row.current').forEach(el => el.classList.remove('current'));
+  if (had && back && back.isConnected && !back.closest('[inert], [hidden]') && back.focus) back.focus({ preventScroll: true });
 }
 
 /* ---------- menus ---------- */
@@ -317,8 +320,9 @@ async function openWeb(id) {
   if (r.dryRun) return toast(`Would open: ${r.script}`, 9000);
   const seen = store(`web:${a.id}`);
   store(`web:${a.id}`, '1');
-  const site = id === 'codex' ? 'chatgpt.com' : 'claude.ai';
-  return toast(seen ? `Opened ${site}${id === 'codex' ? '' : ` as ${a.name}`}.` : `Opened ${site} in its own window. The first time, sign in there${a.email ? ` as ${a.email}` : ''}; it stays signed in after that, separately from your other accounts.`, seen ? 2500 : 12000);
+  const isCx = id === 'codex' || !!codexAcct(id);
+  const site = isCx ? 'chatgpt.com' : 'claude.ai';
+  return toast(seen ? `Opened ${site}${isCx ? '' : ` as ${a.name}`}.` : `Opened ${site} in its own window. The first time, sign in there${a.email ? ` as ${a.email}` : ''}; it stays signed in after that, separately from your other accounts.`, seen ? 2500 : 12000);
 }
 function useAccount(id) {
   S.acct = id; store('acct', id);

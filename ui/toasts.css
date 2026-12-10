@@ -2,7 +2,8 @@
    behind it; pointing at them, or the keyboard reaching them, spreads them into a list. The script sets
    each one's place (--y, --s), size and order; this is how they look and move. */
 #toaster{position:fixed;left:50%;bottom:26px;z-index:80;width:min(620px,calc(calc(100vw / var(--look-ui, 1)) - 32px));transform:translateX(-50%);pointer-events:none}
-body.chat-open #toaster{bottom:calc(var(--dock-h, 150px) + 14px)}
+#toaster:popover-open{inset:auto;left:50%;bottom:26px;margin:0;padding:0;border:0;background:none;color:inherit;overflow:visible}
+body.chat-open #toaster,body.chat-open #toaster:popover-open{bottom:calc(var(--dock-h, 150px) + 14px)}
 #toaster ol{position:relative;height:0;margin:0;padding:0;list-style:none}
 .toast{position:absolute;bottom:0;left:50%;box-sizing:border-box;width:max-content;max-width:100%;display:flex;align-items:center;gap:14px;
   padding:12px 18px;border:1px solid var(--seam-2);border-radius:var(--r-card, 7px);background:var(--vellum-3);color:var(--parch);
@@ -53,10 +54,10 @@ body.motion .toast-x{transition:opacity .15s ease}
 
 /* A phone: across the bottom; swipe one down to put it away. */
 @media (max-width:760px){
-  #toaster{left:12px;right:12px;width:auto;transform:none;bottom:16px}
+  #toaster,#toaster:popover-open{left:12px;right:12px;width:auto;transform:none;bottom:16px}
   .toast{left:0;right:0;--tx:0px;width:auto;max-width:none}
   .toast-msg{max-height:calc(40vh / var(--look-ui, 1));overflow:auto}
 }
 /* The companion panel, and above the picture viewer. */
-body.aide-panel #toaster{bottom:16px;width:calc(100vw - 60px)}
+body.aide-panel #toaster,body.aide-panel #toaster:popover-open{bottom:16px;width:calc(100vw - 60px)}
 body.lightbox-open #toaster{z-index:95}

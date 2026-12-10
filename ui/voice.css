@@ -127,6 +127,16 @@
   transform: translate(-50%, 0) scale(1);
   pointer-events: auto;
 }
+.vc-hud:popover-open {
+  inset: auto;
+  left: 50%;
+  bottom: 24px;
+  margin: 0;
+  overflow: visible;
+  color: #ede6d9;
+}
+.vc-hud .btn.quiet { color: #ede6d9; border-color: rgba(255, 255, 255, .18); }
+.vc-hud .btn.quiet:hover { color: #fff; background: rgba(255, 255, 255, .1); }
 .vc-hud[data-tint="claude"] { --vc-accent: var(--claude, var(--ember, #d68a7c)); }
 .vc-hud[data-tint="codex"]  { --vc-accent: var(--codex, #74b9a3); }
 .vc-hud[data-tint="gemini"] { --vc-accent: var(--gemini, #8ab0f5); }

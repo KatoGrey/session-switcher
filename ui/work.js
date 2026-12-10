@@ -828,13 +828,20 @@ const Work = (() => {
   document.addEventListener('input', e => { if (showing() && e.target.id === 'wkSearch') { W.query = e.target.value; renderResults(); } });
   document.addEventListener('scroll', e => { if (e.target.id === 'wkInspector') e.target.classList.toggle('scrolled', e.target.scrollTop > 90); }, true);
 
-  return { render: () => { render(); if (!W.loading && (!W.data || Date.now() - W.at > 60000)) load(false); }, changed, count, load, openPr: url => { W.trail = []; return openUrl(url); },
+  return {
+    render: () => {
+      const mounted = page().dataset.page === 'work' && !!page().querySelector('.wk-workspace');
+      const editing = mounted && !!document.activeElement?.closest('#page input, #page textarea, #page select');
+      if (editing) { if ($('wkResults') && W.data) renderResults(); }
+      else render();
+      if (!W.loading && (!W.data || Date.now() - W.at > 60000)) load(false);
+    }, changed, count, load, openPr: url => { W.trail = []; return openUrl(url); },
     showPrs: () => { W.filter = 'prs'; W.query = ''; render(); }, commands, recordChanged,
     runPrefs: () => JSON.parse(JSON.stringify(W.run)),
     setupState: () => W.setup, loadSetup, showSetup,
     modelsFor: listOf,
     runFor: prov => runFor(prov), runLabel: prov => runLabel(prov),
-    openIssue: async id => { if (!item(id)) W.external.set(id, await api(`/api/linear/issue?id=${encodeURIComponent(id)}`)); await select(id); } };
+    openIssue: async id => { W.trail = []; if (!item(id)) W.external.set(id, await api(`/api/linear/issue?id=${encodeURIComponent(id)}`)); await select(id); } };
 })();
 
 // The sidebar's entry (the standard layout; the saga themes keep theirs and reach it with Ctrl+K).

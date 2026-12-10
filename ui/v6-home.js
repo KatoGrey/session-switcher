@@ -107,16 +107,16 @@ const V6Home = (() => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); launch(); }
     else if (e.key === 'Escape') { e.target.blur(); }
   });
-  document.addEventListener('click', e => {
+  document.addEventListener('click', wrap(e => {
     if (e.target.closest('#v6LGo')) return launch();
     const pj = e.target.closest('#v6LProj'); if (pj) return pickProject(pj);
     const s = e.target.closest('[data-v6s]'); if (!s) return;
     const cwd = $('v6LProj')?.dataset.cwd || null;
     if (s.dataset.v6s === 'continue') return ChatUI.open({ sessionId: s.dataset.sid });
     if (s.dataset.v6s === 'playtest') return openPlaytest({ cwd });
-    if (s.dataset.v6s === 'cmdr') return document.querySelector('[data-cmdr="open"]')?.click();
+    if (s.dataset.v6s === 'cmdr') return openCommander();
     if (s.dataset.v6s === 'work') return go('work');
     if (s.dataset.v6s === 'prompt') return promptMenu(s, cwd);
-  });
+  }));
   return { mount, launch };
 })();

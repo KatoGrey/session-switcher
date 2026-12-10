@@ -209,8 +209,10 @@ const Skills = (() => {
     const list = shown();
     if (!list.length) return `<p class="sk-none">Nothing matches${st.q ? ` “${esc(st.q)}”` : ''}. <button class="linkish" data-sk="clear">Show all</button></p>`;
     const groups = [];
-    if (st.group === 'assistant') for (const w of WHO) groups.push({ key: `who:${w}`, title: NAME[w], sub: 'on for this assistant', who: w, items: list.filter(s => s.per[w] === 'on') });
-    else {
+    if (st.group === 'assistant') {
+      for (const w of WHO) groups.push({ key: `who:${w}`, title: NAME[w], sub: 'on for this assistant', who: w, items: list.filter(s => s.per[w] === 'on') });
+      groups.push({ key: 'who:off', title: 'Off', sub: 'turned off for every assistant', items: list.filter(s => !WHO.some(w => s.per[w] === 'on')) });
+    } else {
       for (const p of d.packs || []) groups.push({ key: `pack:${p.id}`, pack: p, items: list.filter(s => s.pack === p.id) });
       groups.push({ key: 'yours', title: 'Yours', sub: 'your own skills; you can edit these', items: list.filter(s => s.origin === 'yours') });
       groups.push({ key: 'plugins', title: 'From plugins', sub: 'read-only; manage them with the plugin', items: list.filter(s => s.origin === 'plugin') });
@@ -317,9 +319,11 @@ const Skills = (() => {
 
   /* ---------- the details drawer ---------- */
   async function openDrawer(name) {
+    if (!st.drawer) st.drawerReturn = document.activeElement;
     st.drawer = name;
     let dw = $('skDrawer');
     if (!dw) { dw = document.createElement('aside'); dw.id = 'skDrawer'; dw.className = 'sk-drawer'; dw.setAttribute('aria-label', 'Skill details'); dw.tabIndex = -1; document.body.appendChild(dw); }
+    dw.inert = false;
     const s = skillsOf().find(x => x.name === name);
     const bare = say => `<header class="sk-dh"><div><h2>${esc(name)}</h2></div><div class="sk-dh-r"><button class="sk-x" data-sk="close" aria-label="Close">✕</button></div></header><div class="sk-dbody"><div class="sk-dw-more">${say}</div></div>`;
     dw.innerHTML = s ? drawerHtml(s, null) : bare('<div class="sk-loading"><span></span><span></span><span></span></div>'); requestAnimationFrame(() => dw.classList.add('on'));
@@ -331,7 +335,12 @@ const Skills = (() => {
       const more = dw.querySelector('.sk-dw-more'); if (more) more.innerHTML = say; else dw.innerHTML = bare(say);
     }
   }
-  function closeDrawer() { const dw = $('skDrawer'); st.drawer = null; if (dw) dw.classList.remove('on'); }
+  function closeDrawer() {
+    const dw = $('skDrawer'), back = st.drawerReturn;
+    st.drawer = null; st.drawerReturn = null;
+    if (dw) { dw.classList.remove('on'); dw.inert = true; }
+    if (back && back.isConnected && !back.closest('[inert], [hidden]') && back.focus) back.focus({ preventScroll: true });
+  }
   function drawerHtml(s, d) {
     if (!s) return '';
     const p = packOf(s.pack);
@@ -420,7 +429,9 @@ const Skills = (() => {
       toast(r.update ? 'Updated. New chats will use it.' : 'Added. New chats will use them.', 8000, first ? { label: 'Try it', run: () => tryIt(first) } : null);
       if (res && res.undo) setTimeout(() => toast(r.update ? 'Changed your mind?' : 'Didn’t mean to?', 8000, { label: 'Undo', run: async () => { await api('/api/skills/undo', { id: res.undo }); await load(); toast(r.update ? 'Back to the version you had.' : 'Taken away again.', 4000); } }), 400);
       if (res && res.undo) st.lastUndo = res.undo;
+      const nextKit = st.kitQueue && st.kitQueue.length ? st.kitQueue.shift() : null;
       st.tab = 'installed'; await load();
+      if (nextKit) openReview(nextKit);
     } catch (err) { btn.disabled = false; btn.classList.remove('busy'); btn.textContent = 'Try again'; toast(`Couldn’t add them: ${err.message}. Nothing was changed.`, 7000); }
   }
 
@@ -537,7 +548,7 @@ const Skills = (() => {
   }
 
   /* ---------- events (on the document, so a redraw needs nothing re-attached) ---------- */
-  document.addEventListener('click', e => {
+  document.addEventListener('click', wrap(e => {
     if (S.view !== 'skills' && !e.target.closest('#skDrawer, #skReview')) return;
     const t = e.target;
     const tab = t.closest('[data-sk-tab]'); if (tab) { const k = tab.dataset.skTab; if (k === 'discover' && !st.discover) loadDiscover(); if (k === 'updates' && !st.updates) checkUpdates(); switchTab(k); return; }
@@ -548,9 +559,22 @@ const Skills = (() => {
     const mn = t.closest('[data-sk-menu]'); if (mn) { e.stopPropagation(); return skillMenu(mn, mn.dataset.skMenu); }
     const pk = t.closest('[data-sk-pack]'); if (pk) return packMenu(pk, packOf(pk.dataset.skPack));
     const df = t.closest('[data-sk-diff]'); if (df) return openDiff(df.dataset.skDiff);
-    const rv = t.closest('[data-sk-review]'); if (rv && !rv.disabled) return openReview(rv.dataset.skReview, { ref: rv.dataset.ref || null, update: !!rv.dataset.update, skill: rv.dataset.skill || null });
+    const rv = t.closest('[data-sk-review]'); if (rv && !rv.disabled) { st.kitQueue = []; return openReview(rv.dataset.skReview, { ref: rv.dataset.ref || null, update: !!rv.dataset.update, skill: rv.dataset.skill || null }); }
     const ex = t.closest('[data-sk-ex]'); if (ex) { const f = $('skFind'); if (f) f.value = ex.dataset.skEx; return search(ex.dataset.skEx); }
-    const kit = t.closest('[data-sk-kit]'); if (kit) { const k = (st.discover.kits || []).find(x => x.id === kit.dataset.skKit), it = k && k.items && k.items[0]; if (!it) return; const p = typeof it === 'string' ? null : (st.discover.picks || []).find(x => x.id === it.pick); const src = typeof it === 'string' ? it : it.owner && it.repo ? `${it.owner}/${it.repo}` : p ? `${p.owner}/${p.repo}` : null; if (src) openReview(src); return; }
+    const kit = t.closest('[data-sk-kit]');
+    if (kit) {
+      const k = (st.discover.kits || []).find(x => x.id === kit.dataset.skKit);
+      const srcs = ((k && k.items) || []).map(it => {
+        if (typeof it === 'string') return it;
+        if (it && it.owner && it.repo) return `${it.owner}/${it.repo}`;
+        const p = it && (st.discover.picks || []).find(x => x.id === it.pick);
+        return p ? `${p.owner}/${p.repo}` : null;
+      }).filter(Boolean);
+      if (!srcs.length) return;
+      st.kitQueue = srcs.slice(1);
+      openReview(srcs[0]);
+      return;
+    }
     const fx = t.closest('[data-sk-fixit]'); if (fx) return fixIt(fx.dataset.skFixit);
     const op = t.closest('[data-sk-open]'); if (op) return openDrawer(op.dataset.skOpen);
     const tr = t.closest('[data-sk-try]'); if (tr) return tryIt(tr.dataset.skTry);
@@ -572,7 +596,7 @@ const Skills = (() => {
       if (k === 'unscope') { st.cwd = null; draw(); return load(); }
       if (k === 'clear') { st.q = ''; st.chip = 'all'; return drawBody(false); }
       if (k === 'close') return closeDrawer();
-      if (k === 'rclose') return $('skReview').close();
+      if (k === 'rclose') { st.kitQueue = []; return $('skReview').close(); }
       if (k === 'add-go') return addPicked();
       if (k === 'unsearch') { st.results = null; st.searchQ = ''; return drawBody(false); }
       if (k === 'check') return checkUpdates();
@@ -580,7 +604,7 @@ const Skills = (() => {
       if (k === 'empty') return appConfirm('Empty the trash?\n\nThe skills in it are deleted for good.', { ok: 'Empty trash', danger: true }).then(yes => yes && api('/api/skills/trash/empty', {}).then(load));
     }
     const row = t.closest('.sk-row[data-row]'); if (row && !t.closest('button, input, select, a')) return openDrawer(row.dataset.row);
-  });
+  }));
   function refreshReviewFoot() {
     const dlg = $('skReview'); if (!dlg || !st.review) return; const r = st.review, b = dlg.querySelector('[data-sk="add-go"]'), sm = dlg.querySelector('.sk-rv-ft small b');
     if (b) { b.disabled = !r.picked.size || !r.who.size; if (!r.update) b.textContent = `Add ${r.picked.size} skill${r.picked.size === 1 ? '' : 's'}`; }
@@ -593,7 +617,11 @@ const Skills = (() => {
   document.addEventListener('keydown', e => {
     if (e.target.id === 'skFind' && e.key === 'Enter' && e.target.value.trim()) { e.preventDefault(); return search(e.target.value.trim()); }
     // Something on top (a menu, a dialog, a chat) has the keys to itself: Escape closes that first, not the drawer.
-    const onTop = () => { const m = $('menu'); return (m && !m.hidden) || !!document.querySelector('dialog[open]') || document.body.classList.contains('chat-open'); };
+    const onTop = () => {
+      const m = $('menu'), pal = $('palette'), ap = $('acctPop'), tr = $('tour'), lt = $('cLight');
+      return (m && !m.hidden) || (pal && !pal.hidden) || (ap && !ap.hidden) || (tr && !tr.hidden) || (lt && !lt.hidden)
+        || !!document.querySelector('dialog[open]') || document.body.classList.contains('chat-open') || document.body.classList.contains('nav-open');
+    };
     if (st.drawer && e.key === 'Escape' && !onTop()) { closeDrawer(); e.stopPropagation(); return; }
     if (S.view !== 'skills' || onTop() || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === '/' && st.tab === 'installed') { e.preventDefault(); $('skQ')?.focus(); return; }

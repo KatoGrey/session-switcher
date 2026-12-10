@@ -42,7 +42,7 @@ const FullAccess = (() => {
     const r = await api('/api/full-access', { on: !!want });
     S.prefs = r.prefs;
     pill();
-    if (typeof renderPage === 'function' && $('setup') && $('setup').open && typeof loadHealth === 'function') loadHealth(true).catch(() => {});
+    if (typeof renderPage === 'function' && $('setup') && $('setup').open && S.setupTab === 'health' && typeof loadHealth === 'function') loadHealth(true).catch(() => {});
     const bits = want
       ? ['Full access is on: every agent works without asking.', r.switched ? `${plural(r.switched, 'open chat')} switched to it.` : '', r.allowed ? `${plural(r.allowed, 'waiting request')} allowed.` : '']
       : ['Full access is off.', backSaid(r.back, r.backLater) || (r.failed ? '' : 'New chats ask as each assistant’s default says.')];

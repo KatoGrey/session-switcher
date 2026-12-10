@@ -723,7 +723,7 @@ async function aideSetKey(which, acc) {
 }
 document.addEventListener('click', wrap(async e => {
   const sp = e.target.closest('[data-aide-spare]'); if (sp) return aideSetKey(sp.dataset.aideSpare, sp.dataset.key);
-  if (e.target.closest('[data-aide-setup]')) { await openSetup(); setTimeout(() => $('st-companion')?.scrollIntoView({ block: 'start' }), 500); }
+  if (e.target.closest('[data-aide-setup]')) { await openSetupAt('st-companion'); }
   return undefined;
 }));
 document.addEventListener('click', e => {

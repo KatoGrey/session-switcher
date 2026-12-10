@@ -6,16 +6,20 @@
      while it was open doesn't leave the page stuck.
    Where each dialog starts (the first field, or Cancel when yes can't be taken back) stays its own. */
 const Dialogs = (() => {
-  const open = new Set(), from = new WeakMap(), watched = new WeakSet();
+  const open = new Set(), from = new WeakMap(), watched = new WeakSet(), listeners = new Set();
   let poll = 0;
   const isModal = d => { try { return d.matches(':modal'); } catch { return true; } };
   const showing = d => d.isConnected && d.open;
+  const topHost = () => [...document.querySelectorAll('dialog[open]')].filter(d => isModal(d)).pop() || document.body;
+  const onChange = fn => { if (typeof fn === 'function') listeners.add(fn); };
+  function notifyChange() { for (const fn of listeners) { try { fn(); } catch { /* ignore */ } } }
 
   function lock() {
     document.documentElement.classList.toggle('dlg-open', [...open].some(d => showing(d) && isModal(d)));
     // A dialog taken off the page while open says nothing (no close event), so while any is open, look.
     if (open.size && !poll) poll = setInterval(check, 500);
     else if (!open.size && poll) { clearInterval(poll); poll = 0; }
+    notifyChange();
   }
   function check() { for (const d of [...open]) if (!showing(d)) settle(d); }
 
@@ -51,5 +55,5 @@ const Dialogs = (() => {
   proto.showModal = function showModal() { remember(this); const r = nativeModal.call(this); watch(this); return r; };
   proto.show = function show() { remember(this); const r = nativeShow.call(this); watch(this); return r; };
 
-  return { open, check };
+  return { open, check, topHost, onChange };
 })();

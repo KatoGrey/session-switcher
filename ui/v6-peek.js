@@ -36,10 +36,11 @@ const V6Peek = (() => {
       <p class="vp-state"><span class="${esc(s.dot || '')}" aria-hidden="true"></span>${esc(s.word || '')}</p>
       ${say ? `<p class="vp-say${s.st === 'approve' ? ' vp-cmd' : ''}">${esc(say)}</p>` : ''}
       <div class="vp-act"><button type="button" class="btn sm" data-peek-open="${esc(el.dataset.navopen)}">Open</button></div></div>`;
+    const z = typeof uiScale === 'function' ? uiScale() : 1;
     const r = el.getBoundingClientRect(), nav = document.getElementById('nav').getBoundingClientRect();
-    card.style.left = `${Math.round(nav.right + 10)}px`;
+    card.style.left = `${Math.round(nav.right / z + 10)}px`;
     const h = card.offsetHeight;
-    const y = Math.round(Math.max(10, Math.min(innerHeight - h - 10, r.top + r.height / 2 - h / 2)));
+    const y = Math.round(Math.max(10, Math.min(innerHeight / z - h - 10, (r.top + r.height / 2) / z - h / 2)));
     if (!wasOn) {
       card.classList.add('still');
       card.style.setProperty('--py', `${y}px`);

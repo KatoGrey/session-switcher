@@ -66,7 +66,7 @@ const VoiceUI = (() => {
     let el = $('voiceHud');
     if (el) return el;
     document.body.insertAdjacentHTML('beforeend', `
-      <aside id="voiceHud" class="vc-hud" hidden role="status" aria-live="polite" data-state="idle" data-tint="claude">
+      <aside id="voiceHud" class="vc-hud" popover="manual" hidden role="status" aria-live="polite" data-state="idle" data-tint="claude">
         <div class="vc-hud-row">
           <span class="vc-hud-dot" aria-hidden="true"></span>
           <div class="vc-hud-bars" id="vcHudBars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -80,6 +80,7 @@ const VoiceUI = (() => {
       </aside>
     `);
     el = $('voiceHud');
+    if (typeof Dialogs === 'object' && Dialogs.onChange) Dialogs.onChange(() => syncHudLayer(true));
     el.addEventListener('click', wrap(async e => {
       const b = e.target.closest('[data-vh]');
       if (!b) return;
@@ -108,6 +109,26 @@ const VoiceUI = (() => {
     } catch { /* closing */ }
   }
 
+  function syncHudLayer(forceRaise = false) {
+    const el = $('voiceHud');
+    if (!el) return;
+    if (st.mode === 'idle') {
+      try { if (el.matches(':popover-open')) el.hidePopover(); } catch { /* ignore */ }
+      if (el.parentElement !== document.body) document.body.append(el);
+      return;
+    }
+    const host = (typeof Dialogs === 'object' && Dialogs.topHost) ? Dialogs.topHost() : document.body;
+    const moved = el.parentElement !== host;
+    if (moved) host.append(el);
+    try {
+      const open = el.matches(':popover-open');
+      if (!open || moved || forceRaise) {
+        if (open) el.hidePopover();
+        el.showPopover();
+      }
+    } catch { /* older browser without popover */ }
+  }
+
   function renderHud() {
     const el = ensureHud();
     const visible = st.mode !== 'idle';
@@ -115,6 +136,7 @@ const VoiceUI = (() => {
     el.dataset.state = st.mode;
     el.dataset.tint = st.tint;
     el.classList.toggle('on', visible);
+    syncHudLayer();
     if ($('vcHudTitle')) $('vcHudTitle').textContent = st.title || '';
     if ($('vcHudSub')) $('vcHudSub').textContent = st.sub || '';
 

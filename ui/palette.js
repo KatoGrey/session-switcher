@@ -494,6 +494,10 @@ function palBack() {
 let palReturn = null;
 function openPalette(prefill = '') {
   closeMenu();
+  if (typeof closeAcctPop === 'function') closeAcctPop();
+  if (typeof closeLightbox === 'function') closeLightbox();
+  if (typeof closePick === 'function') closePick();
+  if (typeof closeTogether === 'function') closeTogether();
   if ($('palette').hidden) palReturn = document.activeElement;
   Pal.stack = [];
   Pal.corpus = buildPalCorpus();

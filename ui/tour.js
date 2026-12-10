@@ -44,20 +44,22 @@ function showTourStep(i) {
   $('tour').querySelector('[data-tour="next"]').textContent = Tour.i === TOUR.length - 1 ? 'Done' : 'Next';
   const el = step.at && document.querySelector(typeof step.at === 'function' ? step.at() : step.at);
   const spot = $('tourSpot'), card = $('tourCard');
-  const r = el && el.getClientRects().length ? el.getBoundingClientRect() : null;   // (not offsetParent: a fixed control has none)
-  if (!r || !r.width) {
+  const z = typeof uiScale === 'function' ? uiScale() : 1, vw = innerWidth / z, vh = innerHeight / z;
+  const raw = el && el.getClientRects().length ? el.getBoundingClientRect() : null;   // (not offsetParent: a fixed control has none)
+  const r = raw && raw.width ? { left: raw.left / z, right: raw.right / z, top: raw.top / z, bottom: raw.bottom / z, width: raw.width / z, height: raw.height / z } : null;
+  if (!r) {
     // Nothing to point at: a card in the middle, over a dimmed page.
     Object.assign(spot.style, { left: '50%', top: '50%', width: '0px', height: '0px' });
-    Object.assign(card.style, { left: `${Math.max(16, (innerWidth - 420) / 2)}px`, top: `${Math.max(16, innerHeight / 2 - 120)}px` });
+    Object.assign(card.style, { left: `${Math.max(16, (vw - 420) / 2)}px`, top: `${Math.max(16, vh / 2 - 120)}px` });
   } else {
-    const pad = 6, top = Math.max(8, r.top - pad), height = Math.min(r.height + pad * 2, innerHeight - top - 8);
+    const pad = 6, top = Math.max(8, r.top - pad), height = Math.min(r.height + pad * 2, vh - top - 8);
     Object.assign(spot.style, { left: `${r.left - pad}px`, top: `${top}px`, width: `${r.width + pad * 2}px`, height: `${height}px` });
     // Beside it if there's room on the right, else below it, else above it.
     const cw = 400, ch = 210;
     let left, y;
-    if (r.right + cw + 24 < innerWidth) { left = r.right + 16; y = Math.min(Math.max(16, r.top), innerHeight - ch - 16); }
-    else if (top + height + ch + 16 < innerHeight) { left = Math.min(Math.max(16, r.left), innerWidth - cw - 16); y = top + height + 12; }
-    else { left = Math.min(Math.max(16, r.left), innerWidth - cw - 16); y = Math.max(16, top - ch - 12); }
+    if (r.right + cw + 24 < vw) { left = r.right + 16; y = Math.min(Math.max(16, r.top), vh - ch - 16); }
+    else if (top + height + ch + 16 < vh) { left = Math.min(Math.max(16, r.left), vw - cw - 16); y = top + height + 12; }
+    else { left = Math.min(Math.max(16, r.left), vw - cw - 16); y = Math.max(16, top - ch - 12); }
     Object.assign(card.style, { left: `${left}px`, top: `${y}px` });
   }
   $('tour').querySelector('[data-tour="next"]').focus({ preventScroll: true });

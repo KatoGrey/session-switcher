@@ -83,7 +83,7 @@ function renderToday() {
 // A bar is a few pixels wide, so on a touch screen a tap anywhere on a project's row opens the bar
 // nearest the finger.
 const todayTouch = matchMedia('(pointer: coarse)');
-document.addEventListener('click', e => {
+document.addEventListener('click', wrap(e => {
   let b = e.target.closest('[data-today]');
   const track = !b && todayTouch.matches && e.target.closest('.td-track');
   if (track) {
@@ -92,8 +92,8 @@ document.addEventListener('click', e => {
     if (best > 40) b = null;
   }
   if (!b) return;
-  ChatUI.open({ sessionId: b.dataset.today });
-});
+  return ChatUI.open({ sessionId: b.dataset.today });
+}));
 
 // An empty spot with a small picture: the theme's own painting if it brings one (Look.theme().empty,
 // art/<name>.webp per kind), else a quiet drawing in the theme's colors.

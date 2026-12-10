@@ -15,6 +15,28 @@ const Toaster = (() => {
   const paused = () => st.hover || st.focus || st.swipe || document.hidden;
   const spread = () => st.hover || st.focus;
 
+  function syncLayer(forceRaise = false) {
+    const host = (typeof Dialogs === 'object' && Dialogs.topHost) ? Dialogs.topHost() : document.body;
+    const moved = root.parentElement !== host;
+    if (moved) host.append(root);
+    try {
+      const open = root.matches(':popover-open');
+      if (!open || moved || forceRaise) {
+        const active = root.contains(document.activeElement) ? document.activeElement : null;
+        if (open) root.hidePopover();
+        root.showPopover();
+        if (active && active.isConnected) active.focus({ preventScroll: true });
+      }
+    } catch { /* older browser without popover */ }
+  }
+  function hideLayer() {
+    try { if (root.matches(':popover-open')) root.hidePopover(); } catch { /* ignore */ }
+    if (root.parentElement !== document.body) document.body.append(root);
+  }
+  if (typeof Dialogs === 'object' && Dialogs.onChange) {
+    Dialogs.onChange(() => { if (live.length || ol.querySelector('.leaving')) syncLayer(true); else hideLayer(); });
+  }
+
   function show(msg, ms = 5000, action = null, opts = null) {
     const o = opts && typeof opts === 'object' ? opts : {};
     const text = String(msg ?? ''), tone = ['error', 'success', 'loading'].includes(o.tone) ? o.tone : '';
@@ -42,6 +64,7 @@ const Toaster = (() => {
     while (live.length > KEEP) dismiss(live[0]);
     paint(t);
     claim(t);
+    syncLayer();
     if (focused) t.el.focus({ preventScroll: true });
     stop(t); t.left = t.ms; arm(t);
     layout();
@@ -157,7 +180,11 @@ const Toaster = (() => {
     el.inert = true;
     layout();
     // The last one said keeps its words (hidden) until the next, as the single toast did.
-    const done = () => { el.classList.remove('leaving', 'swiped'); if (el.id === 'toast') el.hidden = true; else el.remove(); };
+    const done = () => {
+      el.classList.remove('leaving', 'swiped');
+      if (el.id === 'toast') el.hidden = true; else el.remove();
+      if (!live.length && !ol.querySelector('.leaving')) hideLayer();
+    };
     if (motion()) setTimeout(done, 260); else done();
   }
 

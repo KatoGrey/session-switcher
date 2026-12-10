@@ -77,9 +77,12 @@ const V6 = (() => {
     timer = setTimeout(() => {
       if (!tip) { tip = document.createElement('div'); tip.className = 'v6-tip'; tip.setAttribute('aria-hidden', 'true'); document.body.appendChild(tip); }
       tip.textContent = text;
-      const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, below = r.bottom + h + 12 < innerHeight;
-      tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
-      tip.style.top = `${below ? r.bottom + 8 : r.top - h - 8}px`;
+      const z = typeof uiScale === 'function' ? uiScale() : 1;
+      const r = el.getBoundingClientRect(), vw = innerWidth / z, vh = innerHeight / z;
+      const left = r.left / z, top = r.top / z, right = r.right / z, bottom = r.bottom / z, rw = r.width / z;
+      const w = tip.offsetWidth, h = tip.offsetHeight, below = bottom + h + 12 < vh;
+      tip.style.left = `${Math.max(8, Math.min(vw - w - 8, left + rw / 2 - w / 2))}px`;
+      tip.style.top = `${below ? bottom + 8 : top - h - 8}px`;
       tip.classList.add('on'); warmUntil = Date.now() + 600;
     }, Date.now() < warmUntil ? 40 : 450);
   });
@@ -144,12 +147,13 @@ const V6 = (() => {
           scroll.classList.remove('has-ind');
           lastSecInd = null;
         } else {
+          const z = typeof uiScale === 'function' ? uiScale() : 1;
           const sr = scroll.getBoundingClientRect(), cr = scur.getBoundingClientRect();
           const at = {
-            x: Math.round(cr.left - sr.left + scroll.scrollLeft),
-            y: Math.round(cr.top - sr.top + scroll.scrollTop),
-            w: Math.round(cr.width),
-            h: Math.round(cr.height),
+            x: Math.round((cr.left - sr.left) / z + scroll.scrollLeft),
+            y: Math.round((cr.top - sr.top) / z + scroll.scrollTop),
+            w: Math.round(cr.width / z),
+            h: Math.round(cr.height / z),
           };
           if (at.w > 0 && at.h > 0) {
             const created = !sind;

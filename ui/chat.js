@@ -124,6 +124,7 @@ function saveRailOrder() {
   store('railOrder', JSON.stringify(railOrder));
   for (const list of $c('cRail').querySelectorAll('.rail-list')) list._sig = '';
   renderRail();
+  if (typeof renderNav === 'function') renderNav();
 }
 // Alt+Shift+↑/↓: the chat you're in trades places with its neighbor, both gliding.
 function moveInRail(step) {
@@ -1416,7 +1417,10 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.addEventListener('keydown', e => {
     if ($c('cPick').hidden) return;
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePick(); return; }
+    if (e.key === 'Escape') {
+      if ((typeof $ === 'function' && $('palette') && !$('palette').hidden) || document.querySelector('dialog[open]')) return;
+      e.preventDefault(); e.stopPropagation(); closePick(); return;
+    }
     if (!$c('cPick').contains(document.activeElement) || !['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
     const all = [...$c('cPick').querySelectorAll('button:not([hidden]), summary')].filter(x => x.offsetParent);
     const i = all.indexOf(document.activeElement);
@@ -1429,12 +1433,13 @@ document.addEventListener('DOMContentLoaded', () => {
   $c('pickBack').addEventListener('pointerdown', e => e.preventDefault());
   $c('pickBack').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); closePick(); });
   document.addEventListener('keydown', e => {
+    const blocked = (typeof $ === 'function' && $('palette') && !$('palette').hidden) || document.querySelector('dialog[open]');
     if (e.key === 'Escape' && Rail.drag && Rail.drag.on && !Rail.drag.settling) { e.preventDefault(); e.stopPropagation(); Rail.dropped = Date.now(); railSettle(Rail.drag, false); return; }
-    if (e.key === 'Escape' && closeLightbox()) { e.stopPropagation(); return; }
-    if (e.key === 'Escape' && closeTogether(true)) { e.stopPropagation(); return; }
+    if (e.key === 'Escape' && !blocked && closeLightbox()) { e.preventDefault(); e.stopPropagation(); return; }
+    if (e.key === 'Escape' && !blocked && closeTogether(true)) { e.preventDefault(); e.stopPropagation(); return; }
     // Together's ↑ (answer earlier) by keyboard: it sits inside its row, so Enter would tick the row.
     if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('#cTogether [data-tgup]')) { e.preventDefault(); e.stopPropagation(); togetherClick(e.target); return; }
-    if ($c('chat').hidden) return;
+    if ($c('chat').hidden || blocked || (typeof $ === 'function' && $('menu') && !$('menu').hidden)) return;
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); (e.shiftKey ? moveInRail : switchRail)(e.key === 'ArrowDown' ? 1 : -1); }
   }, true);
 });

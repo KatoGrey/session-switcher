@@ -9,8 +9,11 @@ async function loadHealth(showIn) {
   // This PC's checks count for the dot too: asked once, once the app's own start-up work is done (at once with Setup
   // open); Your work keeps them current after that.
   if (S.platform === 'win32' && !SOLO && typeof Work !== 'undefined' && !Work.setupState()) setTimeout(() => { if (!Work.setupState()) Work.loadSetup().catch(() => {}); }, showIn ? 0 : 15000);
-  if (showIn) renderSetup(j);
+  if (showIn) { renderSetup(j); loadSetupBoxes(); }
   return j;
+}
+function loadSetupBoxes() {
+  loadPlaces(); loadPhone(); loadHomeBox(); renderPushBox(); loadProblems(); loadDeskBox(); loadAideBox(); loadVoiceBox(); loadToolVersions();
 }
 function renderSetup(j) {
   const p = j.prefs, R = window.REMOTE;
@@ -527,7 +530,7 @@ async function openSetup(tab = 'health') {
   if (!$('setup').open) $('setup').showModal();
   if (tab === 'look') return renderLook();
   $('setupBody').innerHTML = '<p class="loading">Checking Claude Code, your accounts and shared data…</p>';
-  try { await loadHealth(true); loadPlaces(); loadPhone(); loadHomeBox(); renderPushBox(); loadProblems(); loadDeskBox(); loadAideBox(); loadVoiceBox(); loadToolVersions(); } catch (err) {
+  try { await loadHealth(true); } catch (err) {
     // A slip in the page itself shouldn't show as programmer's text.
     const msg = err instanceof TypeError || err instanceof ReferenceError ? 'Setup couldn’t finish loading. Close it and open it again; if it keeps happening, restart Session Switcher.' : err.message;
     $('setupBody').innerHTML = `<p class="loading">${esc(msg)}</p>`;
@@ -691,8 +694,12 @@ $('setupBody').addEventListener('change', e => {
 }, true);
 $('setupClose').addEventListener('click', () => $('setup').close());
 $('setupBody').addEventListener('click', e => {
-  const a = e.target.closest('.setup-toc a'); if (!a) return;
-  e.preventDefault(); document.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const a = e.target.closest('.setup-toc a, a[href^="#st-"]'); if (!a) return;
+  const href = a.getAttribute('href') || '';
+  if (!href.startsWith('#')) return;
+  e.preventDefault();
+  setupShowSection(href.slice(1));
+  document.querySelector(href)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }, true);
 $('setupBody').addEventListener('change', wrap(async e => {
   // The command boxes save when you leave them, like the switches do.
@@ -735,7 +742,7 @@ $('setupBody').addEventListener('click', wrap(async e => {
   const b = e.target.closest('[data-fix]'); if (!b) return;
   const what = b.dataset.fix, account = b.dataset.account;
   if (what === 'signin') { $('setup').close(); S.acct = account; store('acct', account); renderAll(); return accountAction(current().expectEmail ? 'signin-direct' : 'signin', account); }
-  if (what === 'set-claude-path') { $('prefClaude').focus(); return; }
+  if (what === 'set-claude-path') { setupShowSection('st-prefs'); $('prefClaude')?.scrollIntoView({ block: 'center' }); $('prefClaude')?.focus(); return; }
   if (what === 'rules') { $('setup').close(); return openRules(null); }
   if (what === 'subagents') { $('setup').close(); return openSubagents(); }
   if (what === 'pccheck') { $('setup').close(); return openPcCheck(); }

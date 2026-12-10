@@ -215,7 +215,7 @@ body.motion .nav-chat-room,body.motion .nav-chat-settling{transition:transform .
   .nav-size{position:fixed;top:var(--bar-h);bottom:0;left:calc(var(--nav-w) - 4px);width:8px;z-index:25;cursor:col-resize;touch-action:none}
   /* Shown beside the sidebar: not over a chat that covers it (only the new layout keeps it beside one). */
   :root:not([data-family="saga"]) body:not(.pane):not(.solo):not(.aide-panel):not(.aide-pane):not(.nav-collapsed):not(.chat-open) .nav-size,
-  html.layout-next.hub2:not([data-family]) body.chat-open:not(.pane):not(.solo):not(.nav-collapsed) .nav-size{display:block}
+  html.layout-next.hub2:not([data-family]) body.chat-open:not(.pane):not(.solo):not(.nav-collapsed):not(.chat-focus) .nav-size{display:block}
   .nav-size::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:2px;border-radius:2px;background:transparent;transition:background .15s}
   .nav-size:hover::after,.nav-size:focus-visible::after,body.nav-sizing .nav-size::after{background:var(--gilt)}
   .nav-size:focus-visible{outline:none}

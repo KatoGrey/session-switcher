@@ -109,7 +109,9 @@ $('acctPop').addEventListener('click', wrap(async e => {
   return hubTo('secAccounts');
 }));
 document.addEventListener('mousedown', e => { if (!$('acctPop').hidden && !(e.target.closest && e.target.closest('#acctPop, #usechip'))) closeAcctPop(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('acctPop').hidden) { closeAcctPop(); $('usechip').focus(); e.stopPropagation(); } }, true);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('acctPop').hidden && $('palette').hidden && !document.querySelector('dialog[open]')) { closeAcctPop(); $('usechip').focus(); e.stopPropagation(); }
+}, true);
 window.addEventListener('resize', closeAcctPop);
 $('seek').addEventListener('click', () => openPalette());
 $('setupBtn').addEventListener('click', openSetup);
@@ -261,11 +263,13 @@ $('page').addEventListener('input', e => { if (e.target.id === 'chatFilter') { S
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented) return;
   const typing = e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable]');
+  if (document.querySelector('dialog[open]')) return;
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); return $('palette').hidden ? openPalette() : closePalette(); }
-  if (!$('palette').hidden || document.querySelector('dialog[open]')) return;
-  if (e.key === '/' && !typing && !document.body.classList.contains('chat-open')) { e.preventDefault(); return openPalette(); }
+  if (!$('palette').hidden) return;
+  const overlay = !$('menu').hidden || !$('acctPop').hidden || ($('tour') && !$('tour').hidden) || ($('cLight') && !$('cLight').hidden);
+  if (e.key === '/' && !typing && !overlay && !document.body.classList.contains('chat-open')) { e.preventDefault(); return openPalette(); }
   // N: a new chat, in any project. Alt+1 to 9: the open chats, in the order they're listed.
-  if (e.key.toLowerCase() === 'n' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !SOLO) { e.preventDefault(); return openNewChat(); }
+  if (e.key.toLowerCase() === 'n' && !typing && !overlay && !document.body.classList.contains('chat-open') && !e.ctrlKey && !e.metaKey && !e.altKey && !SOLO) { e.preventDefault(); return openNewChat(); }
   if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code) && !SOLO) {
     const x = navLists().active.filter(y => !isCommander(y.sessionId))[Number(e.code.slice(5)) - 1];
     if (x) { e.preventDefault(); return openActivity(x); }
@@ -316,8 +320,8 @@ function connectLive() {
       if (aideOn()) loadAide().then(aideRefresh).catch(() => {});   // a chat there may have just been named
       if (S.view === 'search') return;
       // (Behind an open chat, the hub's lists are drawn as it closes: ui/motion.js hubCatchUp.)
-      if (S.view === 'hub' && hubCovered() && $('recentList')) HubBehind.lists = HubBehind.live = true;
-      else if (S.view === 'hub') { if ($('recentList') || !S.projects.length) renderHubLists(); else renderHub(); renderLive(); } else renderPage();
+      if (S.view === 'hub' && hubCovered() && $('awaitList')) HubBehind.lists = HubBehind.live = true;
+      else if (S.view === 'hub') { if ($('awaitList') || !S.projects.length) renderHubLists(); else renderHub(); renderLive(); } else renderPage();
       if (S.drawerId) openDrawer(S.drawerId, true);
     }), 300);
   };
@@ -697,8 +701,8 @@ function openShortcuts() {
 document.addEventListener('keydown', e => {
   if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target;
-  if (t instanceof Element && t.closest('input, textarea, select, [contenteditable="true"]')) return;
-  if (document.querySelector('dialog[open]')) return;
+  if (t instanceof Element && (t.isContentEditable || t.closest('input, textarea, select, [contenteditable]'))) return;
+  if (document.querySelector('dialog[open]') || !$('palette').hidden || !$('menu').hidden || !$('acctPop').hidden || ($('tour') && !$('tour').hidden) || ($('cLight') && !$('cLight').hidden)) return;
   e.preventDefault(); openShortcuts();
 });
 
