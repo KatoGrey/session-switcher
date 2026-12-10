@@ -173,3 +173,45 @@ test('audit-6216: Batch 3 & 4 core guards in voice-router, chat runners, remote 
   const indexSrc = fs.readFileSync(path.join(APP, 'index.html'), 'utf8');
   assert.match(indexSrc, /id="toaster"[^>]*popover="manual"/, '#toaster must use popover="manual" for top-layer visibility over modal dialogs');
 });
+
+test('audit-6216: Gemini toolBlock maps subagents and checklists cleanly, and Gemini ACP preserves mid-sentence bursts & filters subagent updates', () => {
+  const { toolBlock } = require('../lib/gemini');
+  const { GeminiAcpChat } = require('../lib/gemini-acp');
+
+  const ag = toolBlock('a1', 'invoke_subagent', { Role: '"Desktop Shell Auditor"', TypeName: '"research"', Prompt: '"Audit desktop"', Model: '"inherit"' });
+  assert.equal(ag.name, 'Agent');
+  assert.equal(ag.meta.agent, 'Desktop Shell Auditor');
+  assert.equal(ag.meta.model, '');
+
+  const td = toolBlock('t1', 'update_steps', { steps: [{ title: 'Inspect code', status: 'done' }, { title: 'Fix bug', status: 'in_progress' }] });
+  assert.equal(td.name, 'TodoWrite');
+  assert.equal(td.summary, '2 items');
+  assert.deepEqual(td.meta.todos, [
+    { content: 'Inspect code', status: 'completed' },
+    { content: 'Fix bug', status: 'in_progress' },
+  ]);
+
+  // Simulate GeminiAcpChat.update() with an interleaved subagent read mid-sentence + tagged parentToolCallId drop.
+  const emitted = [];
+  const fake = Object.create(GeminiAcpChat.prototype);
+  Object.assign(fake, {
+    key: 'g1',
+    idBase: 'b1',
+    sessionId: 's1',
+    stopping: false,
+    state: 'busy',
+    turn: { no: 1, mid: null, text: '', n: 0, lastChunkAt: 0, toolSinceText: false, tools: new Map(), steps: new Map(), lastTool: null, cancelled: false, submitted: true, items: [] },
+    emit: ev => emitted.push(ev),
+  });
+  fake.update('session/update', { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Waiting for their' } } });
+  // Tagged subagent tool call must be ignored completely.
+  fake.update('session/update', { sessionId: 's1', update: { sessionUpdate: 'tool_call', toolCallId: 'sub-1', parentToolCallId: 'p-1', name: 'read_file', args: { Path: 'a.js' } } });
+  assert.equal(emitted.some(e => e.kind === 'tool_start'), false, 'tagged subagent tool calls should be ignored');
+  // Untagged interleaved read right during active streaming sentence must not split the sentence in half.
+  fake.update('session/update', { sessionId: 's1', update: { sessionUpdate: 'tool_call', toolCallId: 'c-1', name: 'read_file', args: { Path: 'index.html' } } });
+  fake.update('session/update', { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: ' reports cleanly.' } } });
+  fake.finishText(fake.turn);
+  const textEvents = emitted.filter(e => e.kind === 'assistant' && e.blocks.some(b => b.type === 'text'));
+  assert.equal(textEvents.length, 1, 'mid-sentence stream should stay one unbroken assistant text block');
+  assert.equal(textEvents[0].blocks[0].text, 'Waiting for their reports cleanly.');
+});

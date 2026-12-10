@@ -674,6 +674,7 @@ html[data-mode="light"]:where(:not([data-family="saga"])) .c-head.scrolled{box-s
 .turn .who{display:flex;align-items:center;gap:9px;font:500 10.5px/1 var(--f-label);letter-spacing:.2em;text-transform:uppercase;color:var(--ember);margin-left:-20px}
 .turn .who::before{content:"✦";font-family:"Segoe UI Symbol","Noto Sans Symbols 2",serif;color:var(--crimson);font-size:10px;letter-spacing:0}
 .part{display:flex;flex-direction:column;gap:12px}
+.part:has(> .final:empty):has(> .live:empty){display:none}
 .final{display:flex;flex-direction:column;gap:12px}
 .md{font-size:16.5px;line-height:1.68;color:var(--parch);word-break:break-word}
 .md > :first-child{margin-top:0}.md > :last-child{margin-bottom:0}

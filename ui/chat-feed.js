@@ -619,6 +619,22 @@ function blockThere(p, id, sel = `[data-bid="${CSS.escape(id)}"]`, kind = 'bid')
   if (found && id) BLOCKS.set(`${kind}:${id}`, found);
   return found;
 }
+// Consecutive tool-only parts inside the same reply (Gemini ACP, Cursor, sequential Claude steps)
+// share one .tools group so the live 3-step cap, summary bar, and end-of-turn fold all work.
+function prevToolGroup(p) {
+  const fin = p.querySelector('.final'), lv = p.querySelector('.live');
+  if ((fin && fin.children.length) || (lv && lv.textContent.trim())) return null;
+  for (let prev = p.previousElementSibling; prev; prev = prev.previousElementSibling) {
+    if (!prev.classList.contains('part')) return null;
+    const pl = prev.querySelector('.live');
+    if (pl && pl.textContent.trim()) return null;
+    const pf = prev.querySelector('.final');
+    if (!pf || !pf.children.length) continue;
+    const last = pf.lastElementChild;
+    return last && last.classList.contains('tools') ? last : null;
+  }
+  return null;
+}
 // at: when the message with this block came (a step's clock starts from it).
 function addBlock(p, b, live, at) {
   const fin = p.querySelector('.final');
@@ -649,7 +665,8 @@ function addBlock(p, b, live, at) {
       if (had) { if (b.result && had.querySelector('.t-st:not(.ok):not(.err)')) setToolResult(had.parentElement, b.id, b.result, live ? at : null, b.ms); return; }
     }
     let g = fin.lastElementChild;
-    if (!g || !g.classList.contains('tools')) {
+    if (!g || !g.classList.contains('tools')) g = prevToolGroup(p);
+    if (!g) {
       g = document.createElement('div');
       g.className = 'tools';
       g.innerHTML = '<button type="button" class="tg-more" hidden></button>';
@@ -754,6 +771,13 @@ function renderItem(root, it, live) {
     for (const b of it.blocks) addBlock(p, b, live, it.at);
     markEdits(p, it.blocks);
     if (it.aborted) p.querySelector('.final').insertAdjacentHTML('beforeend', '<p class="aborted">Stopped before finishing.</p>');
+    else if (!p.querySelector('.final').children.length && !p.querySelector('.live').textContent.trim()) {
+      const prev = p.previousElementSibling;
+      if (prev && prev.classList.contains('part')) {
+        p.remove();
+        if (it.mid && PARTS.get(it.mid) === p) PARTS.set(it.mid, prev);
+      }
+    }
   } else if (it.kind === 'notice') {
     // (Codex not taking a Stop: the notice offers to start it afresh, lib/codex.js interrupt.)
     const act = it.action === 'restart-codex' ? ' <button type="button" class="btn sm" data-c="codexrestart">Restart Codex</button>' : '';

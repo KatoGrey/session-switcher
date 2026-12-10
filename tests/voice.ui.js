@@ -137,6 +137,49 @@ module.exports = [
         document.body.classList.remove('solo');
         return barDisplay !== 'contents';
       `));
+
+      // 9. Audit 6.21.6: Consecutive per-tool assistant messages (Gemini ACP / Cursor) merge into one
+      //    compact .tools group capped at 3 visible rows live and auto-folded to 1 line on result.
+      await b.eval(`openActivity(S.activity[0]);`);
+      await waitFor(b, 'ChatUI.isOpen()');
+      const liveGrouping = await b.eval(`
+        const feed = document.getElementById('cFeed');
+        feed.innerHTML = '';
+        PARTS.clear(); BLOCKS.clear();
+        const tools = [
+          { mid: 'g:t1', id: 'gt1', name: 'Read', summary: 'ui/setup.js' },
+          { mid: 'g:t2', id: 'gt2', name: 'Read', summary: 'ui/homepc.js' },
+          { mid: 'g:t3', id: 'gt3', name: 'Read', summary: 'ui/aide.js' },
+          { mid: 'g:t4', id: 'gt4', name: 'Read', summary: 'ui/voice.js' },
+          { mid: 'g:t5', id: 'gt5', name: 'Read', summary: 'ui/v6.js' },
+          { mid: 'g:t6', id: 'gt6', name: 'Bash', summary: 'npm test' },
+        ];
+        for (const x of tools) {
+          handle({ kind: 'assistant', mid: x.mid, blocks: [{ type: 'tool', id: x.id, name: x.name, summary: x.summary }] });
+          handle({ kind: 'tool_result', toolUseId: x.id, result: { text: 'ok', isError: false, images: [] } });
+        }
+        const groups = [...feed.querySelectorAll('.tools')];
+        const visibleLive = [...feed.querySelectorAll('.tools .tool')].filter(el => getComputedStyle(el).display !== 'none').length;
+        const sumText = feed.querySelector('.tools .tg-sum')?.textContent || '';
+        const moreText = feed.querySelector('.tools .tg-more')?.textContent || '';
+        handle({ kind: 'assistant', mid: 'g:prose', blocks: [{ type: 'text', text: 'Done reading.' }] });
+        handle({ kind: 'assistant', mid: 'g:t7', blocks: [{ type: 'tool', id: 'gt7', name: 'Read', summary: 'after.js' }] });
+        handle({ kind: 'result', ok: true, errors: [], text: '' });
+        const groupsAfter = [...feed.querySelectorAll('.tools')];
+        const firstFolded = groupsAfter[0]?.classList.contains('folded');
+        const visibleAfterFold = [...groupsAfter[0].querySelectorAll('.tool')].filter(el => getComputedStyle(el).display !== 'none').length;
+        return { liveGroupCount: groups.length, toolCount: groups[0]?.querySelectorAll('.tool').length || 0, visibleLive, sumText, moreText, groupsAfterCount: groupsAfter.length, firstFolded, visibleAfterFold };
+      `);
+      t.check('Live per-tool Gemini/Cursor messages merge into 1 group (<=3 visible live, 1-line folded on finish, separate after prose)',
+        liveGrouping.liveGroupCount === 1
+        && liveGrouping.toolCount === 6
+        && liveGrouping.visibleLive === 3
+        && /Looked at 5 files/i.test(liveGrouping.sumText)
+        && /Show 3 earlier steps/i.test(liveGrouping.moreText)
+        && liveGrouping.groupsAfterCount === 2
+        && liveGrouping.firstFolded === true
+        && liveGrouping.visibleAfterFold === 0,
+        liveGrouping);
     },
   },
 ];

@@ -166,7 +166,7 @@ function landed(src) {
   if (!motionOk()) return;
   const prov = provFor(src);
   const turn = lastTurnOf(prov);
-  const part = turn && [...turn.querySelectorAll('.part')].pop();
+  const part = turn && [...turn.querySelectorAll('.part')].filter(el => el.querySelector('.final')?.children.length).pop();
   if (part) { part.classList.remove('landed'); void part.offsetWidth; part.classList.add('landed'); setTimeout(() => part.classList.remove('landed'), 1700); }
 }
 function setState(s) {
