@@ -24,8 +24,10 @@ function contextMenu(wc) {
       add({ type: 'separator' });
     }
     if (p.linkURL && !p.isEditable) {
-      add({ label: 'Open link', click: () => shell.openExternal(p.linkURL) });
-      add({ label: 'Copy link', click: () => clipboard.writeText(p.linkURL) });
+      if (/^(https?|mailto):|^slack:\/\/(channel|open)\?/i.test(p.linkURL)) {
+        add({ label: 'Open link', click: () => Promise.resolve(shell.openExternal(p.linkURL)).catch(() => {}) });
+      }
+      add({ label: 'Copy link', click: () => Promise.resolve(clipboard.writeText(p.linkURL)).catch(() => {}) });
       add({ type: 'separator' });
     }
     if (p.mediaType === 'image' && p.srcURL) {

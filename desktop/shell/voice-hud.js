@@ -66,6 +66,7 @@ window.__setHud=function(st){
 function createVoiceHud({ log = () => {} } = {}) {
   let win = null;
   let ready = false;
+  let pending = null;
   let hideTimer = null;
 
   function ensure() {
@@ -92,8 +93,12 @@ function createVoiceHud({ log = () => {} } = {}) {
     win.setAlwaysOnTop(true, 'screen-saver');
     if (IS_MAC) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     const me = win;
-    win.webContents.on('did-finish-load', () => { if (win === me) ready = true; });
-    win.on('closed', () => { if (win === me) { win = null; ready = false; } });
+    win.webContents.on('did-finish-load', () => {
+      if (win !== me) return;
+      ready = true;
+      if (pending) me.webContents.executeJavaScript(`window.__setHud(${pending})`).catch(() => {});
+    });
+    win.on('closed', () => { if (win === me) { win = null; ready = false; pending = null; } });
     win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(HUD_HTML)}`).catch(err => log(`Voice HUD: ${err.message}`));
     return win;
   }
@@ -113,6 +118,7 @@ function createVoiceHud({ log = () => {} } = {}) {
   function update(st) {
     clearTimeout(hideTimer);
     if (!st || !st.visible) {
+      pending = null;
       if (win && !win.isDestroyed()) {
         if (ready) win.webContents.executeJavaScript('window.__setHud({visible:false})').catch(() => {});
         hideTimer = setTimeout(() => { if (win && !win.isDestroyed()) win.hide(); }, 180);
@@ -133,6 +139,7 @@ function createVoiceHud({ log = () => {} } = {}) {
       sub: String(st.sub || '').slice(0, 120),
       level: Number(st.level) || 0,
     });
+    pending = payload;
     if (ready) win.webContents.executeJavaScript(`window.__setHud(${payload})`).catch(() => {});
   }
 

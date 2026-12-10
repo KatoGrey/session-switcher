@@ -49,7 +49,9 @@ function checksums(yml) {
 async function prepare({ version, release, arch = process.arch, onProgress = () => {}, log = () => {} }) {
   const want = new RegExp(`mac-${arch === 'arm64' ? 'arm64' : 'x64'}\\.zip$`);
   const asset = (release.assets || []).find(a => want.test(a.name));
-  const yml = (release.assets || []).find(a => a.name === 'latest-mac.yml');
+  const pre = /-([a-z]+)\./i.exec(version || '');
+  const ymlName = pre ? `${pre[1].toLowerCase()}-mac.yml` : 'latest-mac.yml';
+  const yml = (release.assets || []).find(a => a.name === ymlName) || (release.assets || []).find(a => a.name === 'latest-mac.yml');
   if (!asset || !yml) throw new Error('This release has no Mac update.');
   const sums = checksums((await get(yml.browser_download_url)).toString('utf8'));
   // No checksum for it, no update: a download is only used once it's checked.

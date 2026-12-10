@@ -41,9 +41,9 @@ public static class SsFront {
 '@
 [Console]::Out.WriteLine('ready'); [Console]::Out.Flush()
 while ($null -ne ($line = [Console]::In.ReadLine())) {
-  if ($line -eq 'now') { [Console]::Out.WriteLine([SsFront]::Now()) }
-  elseif ($line -match '^focus (\d+)$') { [void][SsFront]::SetForegroundWindow([IntPtr][long]$Matches[1]); [Console]::Out.WriteLine('{}') }
-  elseif ($line -eq 'bye') { break }
+  if ($line -eq 'bye') { break }
+  elseif ($line -match '^(\d+)\s+now$') { [Console]::Out.WriteLine($Matches[1] + ' ' + [SsFront]::Now()) }
+  elseif ($line -match '^(\d+)\s+focus (\d+)$') { [void][SsFront]::SetForegroundWindow([IntPtr][long]$Matches[2]); [Console]::Out.WriteLine($Matches[1] + ' {}') }
   [Console]::Out.Flush()
 }
 `;
@@ -51,8 +51,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
 const baseName = p => String(p || '').split(/[\\/]/).pop().replace(/\.exe$/i, '');
 
 function createWindowsFront({ log = () => {} } = {}) {
-  let proc = null, buf = '', ready = false;
-  const waiting = [];
+  let proc = null, buf = '', ready = false, seq = 0;
+  const waiting = new Map();
   function start() {
     if (proc) return;
     let me;
@@ -63,7 +63,7 @@ function createWindowsFront({ log = () => {} } = {}) {
     // Only the one running now counts: an old one (stopped, then replaced) that ends late must not make the
     // new one look gone (it would be left running, unused, until the app closed) or answer its questions.
     me.on('error', () => { if (proc === me) proc = null; });
-    me.on('exit', () => { if (proc !== me) return; proc = null; ready = false; while (waiting.length) waiting.shift()(null); });
+    me.on('exit', () => { if (proc !== me) return; proc = null; ready = false; for (const f of waiting.values()) f(null); waiting.clear(); });
     me.stdin.on('error', () => {});
     me.stdout.setEncoding('utf8');
     me.stdout.on('data', d => {
@@ -73,18 +73,26 @@ function createWindowsFront({ log = () => {} } = {}) {
         const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
         if (!line) continue;
         if (line === 'ready') { ready = true; continue; }
-        if (waiting.length) { let v = null; try { v = JSON.parse(line); } catch { /* not ours */ } waiting.shift()(v); }
+        const sp = line.indexOf(' ');
+        if (sp <= 0) continue;
+        const id = Number(line.slice(0, sp));
+        const cb = waiting.get(id);
+        if (!cb) continue;
+        waiting.delete(id);
+        let v = null; try { v = JSON.parse(line.slice(sp + 1)); } catch { /* not ours */ }
+        cb(v);
       }
     });
   }
   const ask = (cmd, ms) => new Promise(res => {
     if (!proc) start();
     if (!proc) return res(null);
+    const id = ++seq;
     let done = false;
-    const answer = v => { if (done) return; done = true; clearTimeout(t); res(v); };
-    const t = setTimeout(() => { const i = waiting.indexOf(answer); if (i >= 0) waiting.splice(i, 1); answer(null); }, ms);
-    waiting.push(answer);
-    try { proc.stdin.write(`${cmd}\n`); } catch { answer(null); }
+    const answer = v => { if (done) return; done = true; clearTimeout(t); waiting.delete(id); res(v); };
+    const t = setTimeout(() => answer(null), ms);
+    waiting.set(id, answer);
+    try { proc.stdin.write(`${id} ${cmd}\n`); } catch { answer(null); }
     return undefined;
   });
   return {

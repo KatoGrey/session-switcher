@@ -81,15 +81,15 @@ function createAideWindow({ url, preload, icon, settings, saveSettings, log = ()
   // A picture of the screen, without this panel in it.
   async function capture(d, region = false) {
     if (captureBusy) return null;
-    if (IS_MAC && systemPreferences.getMediaAccessStatus('screen') !== 'granted') {
-      return { error: 'Session Switcher needs permission to see the screen: System Settings, Privacy & Security, Screen Recording. Then open it again.' };
-    }
     captureBusy = true;
     const generation = captureGeneration;
     const s = d.size, scale = region ? 1 : Math.min(1, SHOT_EDGE / Math.max(s.width * d.scaleFactor, s.height * d.scaleFactor));
     const size = { width: Math.round(s.width * d.scaleFactor * scale), height: Math.round(s.height * d.scaleFactor * scale) };
     const visible = !!(win && !win.isDestroyed() && win.isVisible());
     try {
+      if (IS_MAC && systemPreferences.getMediaAccessStatus('screen') !== 'granted') {
+        return { error: 'Session Switcher needs permission to see the screen: System Settings, Privacy & Security, Screen Recording. Then open it again.' };
+      }
       if (visible) { win.setOpacity(0); await new Promise(r => setTimeout(r, 70)); }
       if (generation !== captureGeneration) return null;
       const list = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size, fetchWindowIcons: false });
@@ -154,6 +154,7 @@ function createAideWindow({ url, preload, icon, settings, saveSettings, log = ()
     // The keyboard comes here straight away. For a picture it's up but invisible until that's been taken,
     // which is about half a second, so you can start typing and the picture doesn't have the panel in it.
     if (look) win.setOpacity(0);
+    else win.setOpacity(1);
     win.show(); win.moveTop(); win.focus();
     if (pageReady) send('aide:show', show); else waiting = show;
     if (look) send('aide:shot', await capture(d));
@@ -175,7 +176,7 @@ function createAideWindow({ url, preload, icon, settings, saveSettings, log = ()
     resize({ x, width, maxH } = {}) {
       if (!win || win.isDestroyed()) return;
       const b = win.getBounds(), w = Number.isFinite(width) ? Math.max(MIN_W, Math.min(MAX_W, Math.round(width))) : b.width;
-      const nx = Number.isFinite(x) ? Math.round(x) : b.x;
+      const nx = Number.isFinite(x) ? (Number.isFinite(width) ? Math.round(x + width) - w : Math.round(x)) : b.x;
       if (w !== b.width || nx !== b.x) win.setBounds({ x: nx, y: b.y, width: w, height: b.height });
       save({ width: w, ...(Number.isFinite(maxH) ? { maxH: Math.max(200, Math.round(maxH)) } : {}) });
     },

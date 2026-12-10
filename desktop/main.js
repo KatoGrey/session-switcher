@@ -1,7 +1,7 @@
 'use strict';
 // Session Switcher as a desktop app: its own window and tray icon, the app's server running inside
 // it, your data in the app's data folder, and updates from GitHub Releases.
-const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage, Notification, ipcMain, session, systemPreferences } = require('electron');
+const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage, Notification, ipcMain, session, systemPreferences, screen } = require('electron');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -53,7 +53,7 @@ function shellPath() {
   return { PATH: `${process.env.PATH || ''}:/opt/homebrew/bin:/usr/local/bin` };
 }
 
-let win = null, tray = null, quitting = false, updates = null, started = false, showLater = false, mini = null;
+let win = null, tray = null, quitting = false, stoppingServer = false, updates = null, started = false, showLater = false, mini = null;
 const voicePtt = createKeyWatcher({ log });
 let voiceHud = null;
 const sendVoice = ev => { if (win && !win.isDestroyed()) win.webContents.send('voice:event', ev); };
@@ -73,7 +73,13 @@ let aide = null;
 // What the page asks of the app (shell/preload.js). Only the app's own page is listened to.
 // Your home PC's page, shown here through the relay, counts as the app's own (it's your own PC's app).
 // (Only while this computer is paired with a PC: otherwise nothing of ours is at that address.)
-const fromUs = e => { try { const o = new URL(e.senderFrame.url).origin; return o === URL_BASE.slice(0, -1) || (o === `http://127.0.0.1:${HOME_PORT}` && home.paired()); } catch { return false; } };
+const oursOrigin = u => {
+  try {
+    const o = new URL(u).origin;
+    return o === URL_BASE.slice(0, -1) || o === `http://localhost:${PORT}` || (o === `http://127.0.0.1:${HOME_PORT}` && home.paired());
+  } catch { return false; }
+};
+const fromUs = e => oursOrigin(e && e.senderFrame && e.senderFrame.url);
 ipcMain.on('desktop:show', e => { if (fromUs(e)) show(); });
 ipcMain.on('desktop:status', (e, st) => { if (fromUs(e) && st && typeof st === 'object') desk.status(st); });
 ipcMain.on('desktop:ready', e => {
@@ -164,8 +170,21 @@ const home = createHome({
 });
 const titled = t => (home && home.state().on === 'pc' ? `${t} · your home PC` : t);
 
-// Where the window was, kept between runs.
-const bounds = () => notes(DATA_DIR).window || { width: 1320, height: 920 };
+// Where the window was, kept between runs (discard saved x/y if an external monitor was unplugged).
+function onScreenBounds(b) {
+  if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.y)) return b;
+  const w = Number(b.width) || 400, h = Number(b.height) || 300;
+  try {
+    const ok = screen.getAllDisplays().some(d => {
+      const a = d.workArea;
+      return b.x + Math.min(w, 120) > a.x && b.x < a.x + a.width - 40 && b.y + 40 > a.y && b.y < a.y + a.height - 40;
+    });
+    if (ok) return b;
+  } catch { /* before ready */ }
+  const { x, y, ...rest } = b;
+  return rest;
+}
+const bounds = () => onScreenBounds(notes(DATA_DIR).window || { width: 1320, height: 920 });
 function saveBounds() {
   if (!win || win.isDestroyed() || win.isMinimized()) return;
   setNotes(DATA_DIR, { window: { ...win.getNormalBounds(), maximized: win.isMaximized() || !!win._maxOnShow } });
@@ -175,9 +194,10 @@ function saveBounds() {
 // popout: a popped-out chat, which may itself pop out nothing but the browser. (A slack: link opens the Slack app at a
 // channel: Slack post's Copy and open Slack.)
 const EXTERNAL = /^(https?|mailto):|^slack:\/\/(channel|open)\?/i;
+const openExt = url => Promise.resolve(shell.openExternal(url)).catch(err => log(`Couldn’t open external link: ${err.message}`));
 function guard(wc, popout = false) {
-  if (popout) wc.setWindowOpenHandler(({ url }) => { if (EXTERNAL.test(url) && !ours(url)) shell.openExternal(url); return { action: 'deny' }; });
-  wc.on('will-navigate', (e, url) => { if (!ours(url) && !url.startsWith('data:')) { e.preventDefault(); if (EXTERNAL.test(url)) shell.openExternal(url); } });
+  if (popout) wc.setWindowOpenHandler(({ url }) => { if (EXTERNAL.test(url) && !ours(url)) openExt(url); return { action: 'deny' }; });
+  wc.on('will-navigate', (e, url) => { if (!ours(url) && !url.startsWith('data:')) { e.preventDefault(); if (EXTERNAL.test(url)) openExt(url); } });
 }
 const ours = u => u.startsWith(URL_BASE) || u.startsWith(`http://localhost:${PORT}/`) || (u.startsWith(`http://127.0.0.1:${HOME_PORT}/`) && home.paired());
 const iconFile = () => path.join(APP_FILES, IS_MAC ? 'macos/icon.icns' : 'icon.ico');
@@ -198,7 +218,7 @@ function createWindow(hidden = false) {
   keys(win.webContents);
   if (b.maximized && !hidden) win.maximize(); else if (b.maximized) win._maxOnShow = true;   // maximizing a window shows it
   win.once('ready-to-show', () => { if (!hidden) win.show(); });
-  win.loadURL(LOADING);
+  win.loadURL(LOADING).catch(err => log(`Loading screen: ${err.message}`));
   for (const e of ['resize', 'move']) win.on(e, () => { clearTimeout(win._save); win._save = setTimeout(saveBounds, 500); });
   // Closing the window keeps it running in the tray, so chats keep going and notifications come.
   win.on('close', e => {
@@ -216,17 +236,18 @@ function createWindow(hidden = false) {
   win.webContents.setWindowOpenHandler(({ url, frameName }) => {
     // The mini window: a small card that stays on top of other apps (the page fills it in).
     if (frameName === 'ss-mini' && (url === 'about:blank' || url === '')) {
-      const m = notes(DATA_DIR).mini || {};
+      const m = onScreenBounds(notes(DATA_DIR).mini || {});
       return { action: 'allow', overrideBrowserWindowOptions: { width: m.width || 340, height: m.height || 320, x: m.x, y: m.y, minWidth: 260, minHeight: 180, alwaysOnTop: true, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, title: 'Session Switcher', backgroundColor: '#0a090c', autoHideMenuBar: true, icon: iconFile() } };
     }
     if (ours(url)) return { action: 'allow', overrideBrowserWindowOptions: { width: 900, height: 860, backgroundColor: '#0a090c', autoHideMenuBar: true, icon: iconFile(), webPreferences: { contextIsolation: true, sandbox: true, spellcheck: true, preload: path.join(__dirname, 'shell', 'preload.js') } } };
-    if (EXTERNAL.test(url)) shell.openExternal(url);
+    if (EXTERNAL.test(url)) openExt(url);
     return { action: 'deny' };
   });
   // The page asks before it's closed while something is unsaved; the desktop window just goes to the tray.
   win.webContents.on('will-prevent-unload', e => e.preventDefault());
   win.webContents.on('did-create-window', (w, details) => {
     contextMenu(w.webContents); keys(w.webContents);
+    w.webContents.on('will-prevent-unload', e => { if (quitting) e.preventDefault(); });
     if (!(details && details.frameName === 'ss-mini')) guard(w.webContents, true);
     if (details && details.frameName === 'ss-mini') {
       mini = w; w.on('closed', () => { if (mini === w) mini = null; });
@@ -255,7 +276,7 @@ function createWindow(hidden = false) {
 function show() {
   // Opened again while it's still starting (the first start's question is up): once it's ready.
   if (!started) { showLater = true; return; }
-  if (!win || win.isDestroyed()) { createWindow(); win.loadURL(home.currentUrl()); }
+  if (!win || win.isDestroyed()) { createWindow(); win.loadURL(home.currentUrl()).catch(err => log(`Window load: ${err.message}`)); }
   if (win.isMinimized()) win.restore();
   if (win._maxOnShow) { win._maxOnShow = false; win.maximize(); }
   win.show(); win.focus();
@@ -309,6 +330,7 @@ const doArg = argv => { const a = (argv || []).find(x => /^--do=/.test(x)); retu
 app.on('second-instance', (_e, argv) => { const what = doArg(argv); if (what) doIt(what); else show(); });
 app.on('activate', show);   // the Dock icon
 app.on('window-all-closed', e => e.preventDefault());
+process.on('unhandledRejection', err => log(`Main unhandled rejection: ${err && (err.stack || err.message || err)}`));
 app.on('before-quit', e => {
   quitting = true;
   desk.stop();
@@ -318,8 +340,11 @@ app.on('before-quit', e => {
   browser.stop();
   if (!server.running()) return;
   e.preventDefault();
+  if (stoppingServer) return;
+  stoppingServer = true;
   saveBounds();
-  server.stop().finally(() => app.exit(0));
+  // Use app.quit() (not app.exit(0)) once the server stops so Electron emits will-quit/quit and electron-updater installs pending updates.
+  server.stop().finally(() => app.quit());
 });
 
 app.whenReady().then(async () => {
@@ -327,15 +352,17 @@ app.whenReady().then(async () => {
   // The microphone only for Session Switcher's own local pages (local Voice Control). Every other permission
   // (notifications, the clipboard, full screen…) stays as Electron gives it, as before 6.21: refusing them all
   // silenced the app's own "needs you" and "replied" notifications.
-  session.defaultSession.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
+  session.defaultSession.setPermissionCheckHandler((wc, permission, requestingOrigin, details) => {
     if (permission !== 'media') return true;
-    if (!ours(requestingOrigin || (wc && wc.getURL()) || '')) return false;
+    const target = (details && (details.securityOrigin || details.requestingUrl)) || requestingOrigin || (wc && wc.getURL()) || '';
+    if (!oursOrigin(target)) return false;
     return !(IS_MAC && systemPreferences.getMediaAccessStatus('microphone') === 'denied');
   });
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
     if (permission !== 'media') return callback(true);
     // The frame that asks (a site preview's frame inside the app is not the app), not only the page around it.
-    if (!ours((details && details.requestingUrl) || (wc && wc.getURL()) || '')) return callback(false);
+    const target = (details && (details.requestingUrl || details.securityOrigin)) || (wc && wc.getURL()) || '';
+    if (!oursOrigin(target)) return callback(false);
     if (!IS_MAC) return callback(true);
     const st = systemPreferences.getMediaAccessStatus('microphone');
     if (st === 'granted') return callback(true);
@@ -352,7 +379,7 @@ app.whenReady().then(async () => {
       detail: `Found in ${from}.\n\nThey're copied, so that copy keeps working as it is.`,
     })).response === 0,
   }).catch(err => log(`Couldn’t bring them in: ${err.message}`));
-  const hidden = process.argv.includes('--hidden') || loginItem().wasOpenedAsHidden;
+  const hidden = process.argv.includes('--hidden') || (IS_MAC && !!loginItem().wasOpenedAtLogin);
   if (!win) createWindow(hidden && !showLater);
   started = true;
   createTray();
@@ -387,7 +414,7 @@ app.whenReady().then(async () => {
     if (!i) { log(`The server didn’t answer on port ${PORT}; still trying.`); notify('Session Switcher is slow to start', `Its server hasn’t answered yet. It keeps trying; the details are in ${path.join(DATA_DIR, 'switcher.log')}.`); }
     if (!server.running()) server.start();
   }
-  if (win) win.loadURL(liteFirst(await home.startUrl(), { dataDir: DATA_DIR, localUrl: URL_BASE }));   // Lite first, if Lite says so
+  if (win) win.loadURL(liteFirst(await home.startUrl(), { dataDir: DATA_DIR, localUrl: URL_BASE })).catch(err => log(`Initial load: ${err.message}`));   // Lite first, if Lite says so
   syncAide();
   syncVoice();
   home.begin();

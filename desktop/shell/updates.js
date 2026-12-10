@@ -141,7 +141,7 @@ function createUpdates({ window, beforeInstall, onState = () => {}, pageShows = 
       title: 'Update available', message: `Session Switcher ${v} is out.`,
       detail: IS_MAC ? 'Download it, open it, and drag Session Switcher into Applications (replace the old one). Your accounts and settings stay.' : 'Download and run the installer. Your accounts and settings stay.',
     });
-    if (res.response === 0) shell.openExternal(state.url);
+    if (res.response === 0) Promise.resolve(shell.openExternal(state.url)).catch(err => log(`Update link: ${err.message}`));
   }
 
   async function check(manual = false, { silent = false } = {}) {
@@ -165,7 +165,10 @@ function createUpdates({ window, beforeInstall, onState = () => {}, pageShows = 
           else dialog.showMessageBox({ type: 'info', message: 'Session Switcher is up to date.', detail: `You have ${app.getVersion()}, the newest.` });
         }
       } else if (app.isPackaged) await checkRelease(manual && !silent, silent);
-      else if (manual) dialog.showMessageBox({ type: 'info', message: 'Updates come with the installed app.', detail: 'This copy runs from its folder (npm start).' });
+      else {
+        emit({ status: 'idle' });
+        if (manual && !silent) dialog.showMessageBox({ type: 'info', message: 'Updates come with the installed app.', detail: 'This copy runs from its folder (npm start).' });
+      }
     } catch (err) {
       log(`Update check failed: ${err.message}`);
       emit({ status: 'error', error: friendly(err), checkedAt: Date.now() });

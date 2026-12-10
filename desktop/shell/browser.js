@@ -372,13 +372,14 @@ function createBrowserHost({ log = () => {}, blocked = () => false } = {}) {
       const finish = r => {
         if (done) return; done = true; clearTimeout(timer);
         if (wc.isDestroyed()) { resolve({ url: t.url, title: t.title, ok: false, error: 'The tab was closed.' }); return; }
-        wc.off('did-finish-load', ok); wc.off('did-fail-load', fail); wc.off('did-navigate-in-page', inPage);
+        wc.off('did-finish-load', ok); wc.off('did-fail-load', fail); wc.off('did-navigate-in-page', inPage); wc.off('destroyed', dead);
         resolve({ url: wc.getURL(), title: wc.getTitle(), ...r });
       };
       const ok = () => finish({ ok: true });
-      const inPage = () => setTimeout(() => finish({ ok: true }), 300);
+      const inPage = (_e, _u, main) => { if (main) setTimeout(() => finish({ ok: true }), 300); };
+      const dead = () => finish({ ok: false, error: 'The tab was closed.' });
       const fail = (_e, code, desc, _u, main) => { if (main && code !== -3) finish({ ok: false, error: `${desc} (${code})` }); };
-      wc.on('did-finish-load', ok); wc.on('did-fail-load', fail); wc.on('did-navigate-in-page', inPage);
+      wc.on('did-finish-load', ok); wc.on('did-fail-load', fail); wc.on('did-navigate-in-page', inPage); wc.once('destroyed', dead);
       timer = setTimeout(() => finish({ ok: true, slow: true }), ms);
       try {
         if (where === 'back') { if (!nav.canGoBack()) return finish({ ok: false, error: 'There’s nothing to go back to.' }); nav.goBack(); }
@@ -386,7 +387,7 @@ function createBrowserHost({ log = () => {}, blocked = () => false } = {}) {
         else if (where === 'reload') wc.reload();
         else if (where === 'stop') { wc.stop(); finish({ ok: true }); }
         else wc.loadURL(address(where)).catch(() => {});
-      } catch (err) { done = true; clearTimeout(timer); wc.off('did-finish-load', ok); wc.off('did-fail-load', fail); wc.off('did-navigate-in-page', inPage); reject(err); }
+      } catch (err) { done = true; clearTimeout(timer); wc.off('did-finish-load', ok); wc.off('did-fail-load', fail); wc.off('did-navigate-in-page', inPage); wc.off('destroyed', dead); reject(err); }
       return undefined;
     });
   }
@@ -418,7 +419,7 @@ function createBrowserHost({ log = () => {}, blocked = () => false } = {}) {
     const win = BrowserWindow.fromWebContents(viewer.wc.hostWebContents || viewer.wc);
     if (!win) return;
     const m = new Menu();
-    const live = f => () => { if (!t.wc.isDestroyed()) { try { f(); } catch (err) { log(`Browser: ${err.message}`); } } };
+    const live = f => () => { if (!t.wc.isDestroyed()) Promise.resolve().then(f).catch(err => log(`Browser: ${err.message}`)); };
     const add = o => m.append(new MenuItem(o.click ? { ...o, click: live(o.click) } : o));
     const wc = t.wc;
     if (p.linkURL) {
@@ -472,7 +473,20 @@ function createBrowserHost({ log = () => {}, blocked = () => false } = {}) {
       case 'mute': { const t = get(a.id); t.wc.setAudioMuted(!!a.muted); tabsChanged(); return true; }
       case 'dialogs': await dialogMode(get(a.id), a.mode); return true;
       case 'current': { const t = get(a.id); current.set(t.owner, t.id); tabsChanged(); return true; }
-      case 'move': { const t = get(a.id); if (!OWNER.test(String(a.owner))) throw new Error('No such chat.'); if (current.get(t.owner) === t.id) current.delete(t.owner); t.owner = String(a.owner); current.set(t.owner, t.id); tabsChanged(); return true; }
+      case 'move': {
+        const t = get(a.id);
+        if (!OWNER.test(String(a.owner))) throw new Error('No such chat.');
+        const prev = t.owner;
+        t.owner = String(a.owner);
+        if (current.get(prev) === t.id) {
+          const rest = [...tabs.values()].filter(x => x.owner === prev);
+          if (rest.length) current.set(prev, rest[rest.length - 1].id);
+          else current.delete(prev);
+        }
+        current.set(t.owner, t.id);
+        tabsChanged();
+        return true;
+      }
       case 'view': {
         const t = get(a.id);
         p.viewing.add(t.id); t.viewers.add(wc.id); t.lastViewed = Date.now(); rate(t);

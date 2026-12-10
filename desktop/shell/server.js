@@ -94,15 +94,19 @@ function createServer({ appFiles, dataDir, env = {}, log = () => {}, onQuit = ()
   }
   // Stops it the polite way (it keeps what it was doing), then firmly.
   async function stop({ forUpdate = false } = {}) {
+    const alreadyQuitting = wanted === 'quit' && !forUpdate;
     wanted = 'stop';
     clearTimeout(again); again = null;
     const c = child;
     if (!c) return;
-    await post('/api/quit', forUpdate ? { forUpdate: true } : {});
-    await new Promise(resolve => {
-      const t = setTimeout(() => { try { c.kill(); } catch { /* gone */ } resolve(); }, 6000);
-      c.once('exit', () => { clearTimeout(t); resolve(); });
+    if (c.exitCode !== null || c.signalCode !== null) { if (child === c) child = null; return; }
+    // Attach the exit watcher BEFORE posting /api/quit so a fast exit can never hang for 6 s.
+    const gone = new Promise(resolve => {
+      const t = setTimeout(() => { try { c.kill(); } catch { /* gone */ } if (child === c) child = null; resolve(); }, 6000);
+      c.once('exit', () => { clearTimeout(t); if (child === c) child = null; resolve(); });
     });
+    if (!alreadyQuitting) await post('/api/quit', forUpdate ? { forUpdate: true } : {});
+    await gone;
   }
   return { start, stop, ready, running: () => !!child };
 }

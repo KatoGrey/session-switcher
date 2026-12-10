@@ -35,7 +35,7 @@ function createHome({ dataDir, relayPort, localUrl, window: win, log = () => {},
   function load(where, why) {
     on = where; reason = why;
     const w = win();
-    if (w && !w.isDestroyed()) w.loadURL(where === 'pc' ? relayUrl : localUrl);
+    if (w && !w.isDestroyed()) w.loadURL(where === 'pc' ? relayUrl : localUrl).catch(err => log(`Home PC load: ${err.message}`));
     log(`Home PC: the window shows ${where === 'pc' ? 'your home PC' : 'this laptop'}${why ? ` (${why})` : ''}.`);
     tell();
   }
