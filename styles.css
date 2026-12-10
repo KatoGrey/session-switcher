@@ -916,6 +916,8 @@ body:not(.motion) :is(.lightbox,.lightbox .lb-stage img,.c-jump,.pal-hl,.hj-ind,
 .lg-owner{display:flex;align-items:center;gap:8px;margin:10px 0 2px;font:600 12px/1 var(--f-caps);color:var(--parch-2)}
 .lg-owner::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--crimson)}
 .lg-owner.codex::before{background:rgb(var(--c-6f97d8))}
+.lg-owner.gemini::before{background:var(--gemini,var(--violet))}
+.lg-owner.cursor::before{background:var(--cursor,#52b788)}
 .lg-owner small{margin-left:auto;font:400 11px/1 var(--f-label);color:var(--ash-2)}
 .lg-i .glyph{flex:none;color:var(--crimson);font-size:11px;width:12px}
 .lg-i .lg-t{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2727,7 +2729,7 @@ dialog.pr-dlg{width:min(880px,calc(calc(100vw / var(--look-ui, 1)) - 32px))}
 .tg-sum:hover{border-color:var(--seam-2);color:var(--parch)}
 .tg-sum .tg-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tg-sum .tg-n{font:400 11px var(--f-mono);color:var(--ash-2)}
-.tg-sum .tg-n::after{content:' ▾';display:inline-block;transition:transform .15s}
+.tg-sum .tg-n::after{content:'▾';margin-left:5px;display:inline-block;transition:transform .16s cubic-bezier(.16,1,.3,1)}
 .tg-sum[aria-expanded="false"] .tg-n::after{transform:rotate(-90deg)}
 .tg-ok{color:rgb(var(--c-7fb79a))}
 .tg-x{color:var(--ember)}

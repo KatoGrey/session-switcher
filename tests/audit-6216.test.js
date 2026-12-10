@@ -182,6 +182,7 @@ test('audit-6216: Gemini toolBlock maps subagents and checklists cleanly, and Ge
   assert.equal(ag.name, 'Agent');
   assert.equal(ag.meta.agent, 'Desktop Shell Auditor');
   assert.equal(ag.meta.model, '');
+  assert.equal(ag.summary, 'Audit desktop');
 
   const td = toolBlock('t1', 'update_steps', { steps: [{ title: 'Inspect code', status: 'done' }, { title: 'Fix bug', status: 'in_progress' }] });
   assert.equal(td.name, 'TodoWrite');

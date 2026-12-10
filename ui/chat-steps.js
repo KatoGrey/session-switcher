@@ -86,7 +86,7 @@ function agentOf(v) {
   const m = v.meta || {}, raw = typeof v.detail === 'string' ? v.detail : '';
   // (From before the PC said so itself: read from the call, as it was shown.)
   const grab = k => { const r = new RegExp(`"${k}"\\s*:\\s*"([^"\\\\]{1,80})"`).exec(raw); return r ? r[1] : ''; };
-  const type = m.agent || grab('subagent_type');
+  const type = typeof m.agent === 'string' ? m.agent : grab('subagent_type');
   return { type, name: type.replace(/^session-switcher:/, ''), model: m.model || grab('model'), effort: m.effort || grab('effort') };
 }
 // Your subagents (Settings → Subagents), read when a chat first shows one, and again after a while.

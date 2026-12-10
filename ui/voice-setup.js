@@ -127,7 +127,7 @@ function renderVoiceBox() {
 
   box.innerHTML = `
     <div class="vc-banner">
-      <span class="vc-shield" aria-hidden="true">◉</span>
+      <span class="vc-shield" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
       <div>
         <b>100% local on your PC — nothing ever leaves this machine.</b>
         <small>Speech recognition, wake word, and talk-back run in an isolated CPU worker process (zero GPU VRAM used, zero audio saved to disk, 0% CPU and 0 MB RAM when idle or off).</small>
@@ -142,13 +142,15 @@ function renderVoiceBox() {
     ${!inst.supported ? `<p class="vc-err">Local ONNX speech binaries aren’t available for ${esc(inst.platform || 'this platform')} yet.</p>` : ''}
     ${dl.error ? `<p class="vc-err">Download problem: ${esc(dl.error)}</p>` : ''}
 
-    <p class="vc-subhead">Local models</p>
-    <div class="vc-quick">
+    <div class="vc-subhead-row">
+      <p class="vc-subhead">Local models</p>
+      ${inst.totalBytes > 0 && !dl.active ? `<button type="button" class="btn quiet sm" data-vc-act="del-all">Remove all models (${esc(voiceFmtBytes(inst.totalBytes))})</button>` : ''}
+    </div>
+    ${missingCore.length || (missingAll.length && missingAll.length > missingCore.length) || dl.active ? `<div class="vc-quick">
       ${missingCore.length ? `<button type="button" class="btn prime sm" data-vc-act="dl-core" ${dl.active || !inst.supported ? 'disabled' : ''}>Download Voice Essentials (~483 MB)</button>` : ''}
       ${missingAll.length && missingAll.length > missingCore.length ? `<button type="button" class="btn sm" data-vc-act="dl-all" ${dl.active || !inst.supported ? 'disabled' : ''}>Download Complete Voice Pack (~805 MB)</button>` : ''}
       ${dl.active ? '<button type="button" class="btn quiet sm" data-vc-act="cancel">Cancel download</button>' : ''}
-      ${inst.totalBytes > 0 && !dl.active ? `<button type="button" class="btn quiet sm" data-vc-act="del-all">Remove all models (${esc(voiceFmtBytes(inst.totalBytes))})</button>` : ''}
-    </div>
+    </div>` : ''}
     <div class="vc-models">${(st.catalog || []).map(modelCard).join('')}</div>
 
     <p class="vc-subhead">Microphone &amp; test</p>

@@ -136,6 +136,7 @@ const VoiceUI = (() => {
     el.dataset.state = st.mode;
     el.dataset.tint = st.tint;
     el.classList.toggle('on', visible);
+    document.body.classList.toggle('voice-hud-on', visible);
     syncHudLayer();
     if ($('vcHudTitle')) $('vcHudTitle').textContent = st.title || '';
     if ($('vcHudSub')) $('vcHudSub').textContent = st.sub || '';

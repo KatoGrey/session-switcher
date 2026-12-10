@@ -3,7 +3,9 @@
    each one's place (--y, --s), size and order; this is how they look and move. */
 #toaster{position:fixed;left:50%;bottom:26px;z-index:80;width:min(620px,calc(calc(100vw / var(--look-ui, 1)) - 32px));transform:translateX(-50%);pointer-events:none}
 #toaster:popover-open{inset:auto;left:50%;bottom:26px;margin:0;padding:0;border:0;background:none;color:inherit;overflow:visible}
-body.chat-open #toaster,body.chat-open #toaster:popover-open{bottom:calc(var(--dock-h, 150px) + 14px)}
+html:not(.dlg-open) body.chat-open #toaster,html:not(.dlg-open) body.chat-open #toaster:popover-open{bottom:calc(var(--dock-h, 150px) + 14px)}
+body.voice-hud-on #toaster,body.voice-hud-on #toaster:popover-open{bottom:102px}
+html:not(.dlg-open) body.chat-open.voice-hud-on #toaster,html:not(.dlg-open) body.chat-open.voice-hud-on #toaster:popover-open{bottom:calc(var(--dock-h, 150px) + 96px)}
 #toaster ol{position:relative;height:0;margin:0;padding:0;list-style:none}
 .toast{position:absolute;bottom:0;left:50%;box-sizing:border-box;width:max-content;max-width:100%;display:flex;align-items:center;gap:14px;
   padding:12px 18px;border:1px solid var(--seam-2);border-radius:var(--r-card, 7px);background:var(--vellum-3);color:var(--parch);

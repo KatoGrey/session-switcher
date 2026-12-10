@@ -180,6 +180,44 @@ module.exports = [
         && liveGrouping.firstFolded === true
         && liveGrouping.visibleAfterFold === 0,
         liveGrouping);
+
+      // 10. Audit 6.21.6 UX polish: Voice HUD sits cleanly above chat composer, toast stacks above
+      //     Voice HUD without overlapping, Light mode keeps crisp contrast, and Gemini TodoWrite
+      //     renders in the right-hand ledger without duplicating subagent names in .t-sum.
+      const polish = await b.eval(`
+        Look.set({ theme: 'studio-light', mode: 'light' });
+        V6.set(true);
+        VoiceUI.flashHud('done', 'Light contrast check', 'No overlap', 10000);
+        toast('Stacked above voice HUD', 10000);
+        handle({ kind: 'assistant', mid: 'g:todo', blocks: [
+          { type: 'tool', id: 'gt-ag', name: 'Agent', summary: 'Scout · inspect routes', meta: { agent: 'Scout', model: 'gemini-4-argon-medium' } },
+          { type: 'tool', id: 'gt-td', name: 'TodoWrite', summary: '2 items', meta: { todos: [{ content: 'Check voice HUD contrast', status: 'completed' }, { content: 'Verify sidebar tasks', status: 'in_progress' }] } },
+        ] });
+        if (typeof renderLedger === 'function') renderLedger();
+        const hud = document.getElementById('voiceHud');
+        const box = document.querySelector('.c-box');
+        const toaster = document.getElementById('toaster');
+        const hr = hud.getBoundingClientRect(), br = box.getBoundingClientRect(), tr = toaster.getBoundingClientRect();
+        const agSum = document.querySelector('.tool[data-tool-id="gt-ag"] .t-sum')?.textContent || '';
+        const agMod = document.querySelector('.tool[data-tool-id="gt-ag"] .t-am')?.textContent || '';
+        const ledgerTxt = document.getElementById('cLedgerBody')?.textContent || '';
+        const hudOn = document.body.classList.contains('voice-hud-on');
+        const hudBg = getComputedStyle(hud).backgroundColor;
+        VoiceUI.cancelAll();
+        return {
+          hudOn,
+          noComposerOverlap: hr.bottom <= br.top + 2,
+          noToastOverlap: tr.bottom <= hr.top + 2,
+          lightSurface: !/rgba?\\(20,\\s*17,\\s*24/.test(hudBg),
+          agSum,
+          agMod,
+          hasLedgerTasks: /Check voice HUD contrast/.test(ledgerTxt) && /Verify sidebar tasks/.test(ledgerTxt),
+        };
+      `);
+      t.check('Voice HUD avoids chat composer/toast overlaps, adapts to Light mode, and Ledger shows Gemini tasks cleanly',
+        polish.hudOn && polish.noComposerOverlap && polish.noToastOverlap && polish.lightSurface
+        && polish.agSum === 'inspect routes' && /Gemini 4 Argon Medium/.test(polish.agMod) && polish.hasLedgerTasks,
+        polish);
     },
   },
 ];

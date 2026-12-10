@@ -218,7 +218,7 @@ function md(src) {
 /* ---------- the ledger: what this chat produced ---------- */
 const L = {};
 let ledgerTimer = null;
-function ledgerReset() { Object.assign(L, { arts: new Map(), links: new Map(), files: new Map(), images: new Map(), cmds: [], plans: { claude: null, codex: null }, tasks: new Map(), pendingTasks: new Map() }); renderLedgerSoon(); }
+function ledgerReset() { Object.assign(L, { arts: new Map(), links: new Map(), files: new Map(), images: new Map(), cmds: [], plans: { claude: null, codex: null, gemini: null, cursor: null }, tasks: new Map(), pendingTasks: new Map() }); renderLedgerSoon(); }
 ledgerReset();
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 function ledgerTool(b) {
@@ -358,7 +358,7 @@ function renderLedger() {
   // The crew plan: each one's own task list, side by side with its owner (they used to overwrite each
   // other). With one assistant it's simply its tasks.
   const step = t => `<li class="lg-i ${t.status === 'completed' ? 'done' : t.status === 'in_progress' ? 'doing' : ''}"><span class="glyph" aria-hidden="true">${t.status === 'completed' ? '✓' : t.status === 'in_progress' ? '▸' : '○'}</span><span class="lg-t" title="${esc(t.subject)}">${esc(t.subject)}</span></li>`;
-  const owners = ['claude', 'codex'].filter(p => L.plans[p] && L.plans[p].length).map(p => [p, L.plans[p].map(t => ({ subject: t.content, status: t.status }))]);
+  const owners = ['claude', 'codex', 'gemini', 'cursor'].filter(p => L.plans[p] && L.plans[p].length).map(p => [p, L.plans[p].map(t => ({ subject: t.content, status: t.status }))]);
   const tasks = owners.length ? owners.flatMap(([, list]) => list) : [...L.tasks.values()];
   if (tasks.length) {
     const done = tasks.filter(t => t.status === 'completed').length;
@@ -380,6 +380,7 @@ function modelName(m) {
   if (!m) return '';
   const big = /\[1m\]$/i.test(m); if (big) return `${modelName(String(m).replace(/\[1m\]$/i, ''))} · 1M`;
   if (/^(gpt|o\d)/i.test(m)) return String(m).replace(/^gpt/i, 'GPT').replace(/-(\d)/, '-$1');
+  if (/^gemini-/i.test(m)) return String(m).split('-').map(w => (w && /^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w)).join(' ');
   const parts = String(m).replace(/^claude-/, '').replace(/-\d{8}$/, '').split('-');
   const words = parts.filter(x => !/^\d+$/.test(x)).map(w => w[0].toUpperCase() + w.slice(1));
   return `${words.join(' ')} ${parts.filter(x => /^\d+$/.test(x)).join('.')}`.trim();
@@ -457,7 +458,12 @@ function toolEl(b, live) {
   const st = b.result ? (b.result.isError ? 'err' : 'ok') : (live ? 'run' : '');
   const filePath = (b.meta && b.meta.path) || (b.name === 'Read' ? b.summary : null);
   const agent = agentOf(b);   // a subagent: which one, on what (ui/chat-steps.js)
-  d.innerHTML = `<summary><span class="t-st ${st}" aria-hidden="true"></span><span class="t-name">${esc(toolVerb(b.name) || b.name)}</span>${agentChip(agent)}${skillChip(b)}<span class="t-sum">${esc(b.summary || '')}</span><span class="t-time"></span></summary>
+  let sumText = String(b.summary || '');
+  if (agent && agent.name && sumText) {
+    if (sumText === agent.name) sumText = '';
+    else if (sumText.startsWith(`${agent.name} · `)) sumText = sumText.slice(agent.name.length + 3);
+  }
+  d.innerHTML = `<summary><span class="t-st ${st}" aria-hidden="true"></span><span class="t-name">${esc(toolVerb(b.name) || b.name)}</span>${agentChip(agent)}${skillChip(b)}<span class="t-sum">${esc(sumText)}</span><span class="t-time"></span></summary>
       <div class="t-body">${b.name && !toolVerb(b.name) ? `<p class="t-tool">Tool: ${esc(b.name)}</p>` : ''}${agent && agent.type ? `<p class="t-tool">Subagent: ${esc(agent.type)}</p>` : ''}${filePath ? `<button type="button" class="btn quiet sm t-open" data-file="${esc(filePath)}">Open ${esc(base(filePath))}</button>` : ''}${toolDetail(b)}<div class="t-res">${toolResultHtml(b.result)}</div></div>`;
   if (b.result && b.ms >= STEP_LONG) stepTookMark(d.querySelector('.t-time'), b.ms);
   d._view = b;
@@ -493,7 +499,10 @@ function foldSteps(src) {
   const turn = lastTurnOf(prov);
   if (!turn) return;
   stepsStop(turn);
-  for (const g of turn.querySelectorAll('.tools')) if (g.querySelectorAll('.tool').length >= 3 && !g._opened) { g.classList.add('folded'); updateGroup(g); }
+  for (const g of turn.querySelectorAll('.tools')) {
+    g.dataset.done = '1';
+    if (g.querySelectorAll('.tool').length >= 3 && !g._opened) { g.classList.add('folded'); updateGroup(g); }
+  }
 }
 // A reply's steps in one line: "Edited songs.lua, party.json · ran 2 commands · read 4 files".
 const READ_TOOLS = new Set(['Read', 'Grep', 'Glob', 'LS', 'NotebookRead']);
@@ -631,7 +640,7 @@ function prevToolGroup(p) {
     const pf = prev.querySelector('.final');
     if (!pf || !pf.children.length) continue;
     const last = pf.lastElementChild;
-    return last && last.classList.contains('tools') ? last : null;
+    return last && last.classList.contains('tools') && !last.dataset.done && !(liveRender && last.dataset.hist) ? last : null;
   }
   return null;
 }
@@ -669,6 +678,7 @@ function addBlock(p, b, live, at) {
     if (!g) {
       g = document.createElement('div');
       g.className = 'tools';
+      if (!liveRender) g.dataset.hist = '1';
       g.innerHTML = '<button type="button" class="tg-more" hidden></button>';
       fin.appendChild(g);
     }

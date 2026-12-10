@@ -8,8 +8,10 @@
   font-size: 13px; line-height: 1.45; color: inherit;
 }
 .vc-banner .vc-shield {
-  font-size: 15px; line-height: 1.2; color: inherit; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; margin-top: 1px; color: var(--gilt, #d9bf74); flex: none;
 }
+[data-mode="light"] .vc-banner .vc-shield { color: var(--focus, var(--gilt, #8a6d2b)); }
 .vc-banner small { display: block; font-size: 12px; color: inherit; margin-top: 2px; }
 
 .vc-models { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; }
@@ -91,9 +93,25 @@
 .vc-key-btn:hover { border-color: var(--gilt, #d9bf74); }
 .vc-key-btn.capturing { border-color: var(--gilt, #d9bf74); color: var(--gilt, #d9bf74); }
 
+.vc-subhead-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin: 14px 0 6px;
+}
+.vc-subhead-row .vc-subhead { margin: 0; }
 .vc-subhead {
   font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em;
   color: var(--ash, #a49c90); margin: 14px 0 6px; font-weight: 600;
+}
+:root.v6:not([data-family]) .vc-subhead {
+  font: 650 12px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--ash-2);
+}
+:root.v6:not([data-family]) .vc-banner { border-radius: var(--v6-r-lg); }
+:root.v6:not([data-family]) .vc-m {
+  border-radius: var(--v6-r-lg); border-color: var(--v6-line-2); background: var(--vellum);
+  box-shadow: inset 0 1px 0 var(--v6-edge-hi);
+}
+:root.v6:not([data-family]) .vc-m.installed {
+  border-color: color-mix(in srgb, var(--ok, #6db57d) 36%, var(--v6-line-2));
 }
 
 .vc-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--ash, #a49c90); }
@@ -110,14 +128,14 @@
   transform: translate(-50%, 10px) scale(.97);
   z-index: 420;
   width: min(460px, calc(100vw - 28px));
-  border-radius: 18px;
+  border-radius: 16px;
   padding: 11px 15px;
-  background: rgba(20, 17, 24, .92);
-  backdrop-filter: blur(18px) saturate(1.25);
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  border: 1px solid color-mix(in srgb, var(--seam, rgba(255,255,255,.14)) 75%, var(--gilt, #d9bf74) 30%);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, .48), 0 0 0 1px rgba(255, 255, 255, .04) inset;
-  color: #ede6d9;
+  background: color-mix(in srgb, var(--v6-sheet, var(--vellum-3, #17141c)) 93%, transparent);
+  backdrop-filter: blur(18px) saturate(1.22);
+  -webkit-backdrop-filter: blur(18px) saturate(1.22);
+  border: 1px solid color-mix(in srgb, var(--v6-line-2, var(--seam-2, rgba(255,255,255,.16))) 72%, var(--vc-accent, var(--gilt, #d9bf74)) 32%);
+  box-shadow: inset 0 1px 0 var(--v6-edge-hi, rgba(255, 255, 255, .06)), 0 18px 44px rgba(0, 0, 0, .48);
+  color: var(--parch, #ede6d9);
   opacity: 0;
   pointer-events: none;
   transition: opacity .18s ease, transform .22s cubic-bezier(.22, 1, .36, 1), border-color .2s ease;
@@ -133,17 +151,56 @@
   bottom: 24px;
   margin: 0;
   overflow: visible;
-  color: #ede6d9;
+  color: var(--parch, #ede6d9);
 }
-.vc-hud .btn.quiet { color: #ede6d9; border-color: rgba(255, 255, 255, .18); }
-.vc-hud .btn.quiet:hover { color: #fff; background: rgba(255, 255, 255, .1); }
+html:not(.dlg-open) body.chat-open .vc-hud,
+html:not(.dlg-open) body.chat-open .vc-hud:popover-open {
+  bottom: calc(var(--dock-h, 150px) + 14px);
+}
+html.dlg-open .vc-hud,
+html.dlg-open .vc-hud:popover-open {
+  bottom: 20px;
+}
+[data-mode="light"] .vc-hud,
+[data-mode="light"] .vc-hud:popover-open {
+  background: color-mix(in srgb, var(--v6-sheet, var(--vellum-3, #ffffff)) 96%, transparent);
+  color: var(--parch, #1e1b18);
+  border-color: color-mix(in srgb, var(--v6-line-2, var(--seam-2, rgba(0,0,0,.14))) 74%, var(--vc-accent, var(--focus, var(--gilt, #8a6d2b))) 34%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 18px 44px -10px rgb(40 30 20 / .24), 0 0 0 1px var(--v6-line-2, var(--seam, rgba(0,0,0,.08)));
+}
+:root.v6:not([data-family]) .vc-hud {
+  border-radius: var(--v6-r-xl, 12px);
+  font-family: var(--f-ui);
+}
+:where(:root:not([data-family="saga"])) body.motion .vc-hud {
+  transition-property: opacity, transform, border-color, overlay, display;
+  transition-duration: .18s, .22s, .2s, .18s, .18s;
+  transition-timing-function: ease, cubic-bezier(.16, 1, .3, 1), ease, ease, ease;
+  transition-behavior: allow-discrete;
+}
+:where(:root:not([data-family="saga"])) body.motion .vc-hud:not(:popover-open),
+:where(:root:not([data-family="saga"])) body.motion .vc-hud[hidden] {
+  opacity: 0;
+  transform: translate(-50%, 10px) scale(.97);
+}
+@starting-style {
+  :where(:root:not([data-family="saga"])) body.motion .vc-hud:popover-open.on {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(.97);
+  }
+}
+body:not(.motion) .vc-hud { transition: none !important; }
 .vc-hud[data-tint="claude"] { --vc-accent: var(--claude, var(--ember, #d68a7c)); }
 .vc-hud[data-tint="codex"]  { --vc-accent: var(--codex, #74b9a3); }
 .vc-hud[data-tint="gemini"] { --vc-accent: var(--gemini, #8ab0f5); }
 .vc-hud[data-tint="cursor"] { --vc-accent: var(--cursor, #c79aeb); }
 .vc-hud[data-state="listening"] {
   border-color: color-mix(in srgb, var(--vc-accent, var(--ember, #d68a7c)) 58%, transparent);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, .52), 0 0 28px color-mix(in srgb, var(--vc-accent, var(--ember, #d68a7c)) 20%, transparent);
+  box-shadow: inset 0 1px 0 var(--v6-edge-hi, rgba(255, 255, 255, .06)), 0 18px 44px rgba(0, 0, 0, .5), 0 0 26px color-mix(in srgb, var(--vc-accent, var(--ember, #d68a7c)) 20%, transparent);
+}
+[data-mode="light"] .vc-hud[data-state="listening"] {
+  border-color: color-mix(in srgb, var(--vc-accent, var(--ember, #b8562f)) 55%, var(--v6-line-2, var(--seam-2)));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 18px 44px -10px rgb(40 30 20 / .24), 0 0 24px color-mix(in srgb, var(--vc-accent, var(--ember, #b8562f)) 18%, transparent);
 }
 .vc-hud-row { display: flex; align-items: center; gap: 12px; min-height: 30px; }
 .vc-hud-dot {
@@ -172,8 +229,8 @@
 .vc-hud[data-state="transcribing"] .vc-hud-bars i:nth-child(3n) { animation-delay: .24s; }
 
 .vc-hud-txt { flex: 1; min-width: 0; }
-.vc-hud-t { font-size: 13px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vc-hud-s { font-size: 11.5px; color: #a49c90; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.vc-hud-t { font-size: 13px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--parch, inherit); }
+.vc-hud-s { font-size: 11.5px; color: var(--ash, #a49c90); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
 .vc-hud-acts { display: flex; align-items: center; gap: 6px; flex: none; }
 
 .vc-hud-bar {
@@ -216,10 +273,13 @@
   display: inline-flex; align-items: center; gap: 6px;
   padding: 5px 10px; border-radius: 999px; cursor: pointer;
   font: 11.5px/1.2 inherit;
-  color: #ede6d9;
-  background: rgba(23, 20, 26, .92);
-  border: 1px solid color-mix(in srgb, var(--ok, #6db57d) 42%, var(--seam, rgba(255,255,255,.12)));
+  color: var(--parch, #ede6d9);
+  background: color-mix(in srgb, var(--v6-sheet, var(--vellum-3, #17141c)) 93%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok, #6db57d) 42%, var(--v6-line-2, var(--seam, rgba(255,255,255,.12))));
   box-shadow: 0 6px 18px rgba(0, 0, 0, .28);
+}
+[data-mode="light"] .vc-wake-pill {
+  box-shadow: 0 8px 22px -6px rgb(40 30 20 / .18);
 }
 .vc-wake-pill .vc-wd { width: 7px; height: 7px; border-radius: 50%; background: var(--ok, #6db57d); }
 .vc-wake-pill.muted { opacity: .72; border-color: var(--seam, rgba(255,255,255,.14)); }
@@ -235,6 +295,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vc-hud, .vc-hud-bars i, .vc-hud-bar > i, .v6-l-mic { transition: none; animation: none; }
-  .vc-hud[data-state="listening"] .vc-hud-dot, .vc-hud[data-state="transcribing"] .vc-hud-bars i { animation: none; }
+  .vc-hud, .vc-hud-bars i, .vc-hud-bar > i, .v6-l-mic { transition: none !important; animation: none !important; }
+  .vc-hud[data-state="listening"] .vc-hud-dot, .vc-hud[data-state="transcribing"] .vc-hud-bars i { animation: none !important; }
 }

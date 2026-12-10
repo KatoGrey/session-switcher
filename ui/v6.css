@@ -414,7 +414,6 @@
   :root.v6:not([data-family]) .chat .turn[data-prov="cursor"] { --who-c: var(--cursor); }
   :root.v6:not([data-family]) .chat .turn.live .who-n::before { animation: v6-orb 1.6s ease-in-out infinite; }
   :root.v6:not([data-family]) .chat .turn :is(.who-m, .who-time) { font: 500 12px/1.2 var(--f-ui); color: var(--ash-2); letter-spacing: 0; text-transform: none; }
-  :root.v6:not([data-family]) .chat .tool, :root.v6:not([data-family]) .chat .tools .tg-sum { border-radius: var(--v6-r-lg); border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi); }
   :root.v6:not([data-family]) .chat .tool .t-name { font-weight: 620; }
   :root.v6:not([data-family]) .chat .tool .t-st.ok { color: var(--ok, var(--cursor)); }
   :root.v6:not([data-family]) .chat .md :not(pre) > code { padding: 1px 6px; border-radius: var(--v6-r-xs); border: 1px solid var(--v6-line-2); background: var(--v6-hover); }
@@ -1184,9 +1183,18 @@
    every other button. */
 :root.v6:not([data-family]) .chat .md .code { border-radius: var(--v6-r-lg); overflow: hidden; }
 :root.v6:not([data-family]) .chat .md .code > pre { border: 0; border-top: 1px solid var(--v6-line-2); border-radius: 0; box-shadow: none; }
-:root.v6:not([data-family]) .chat .tools .tg-sum { border-color: transparent; background: transparent; box-shadow: none; }
+:root.v6:not([data-family]) .chat .tools { border-radius: var(--v6-r-lg); border: 1px solid var(--v6-line-2); background: var(--vellum); box-shadow: inset 0 1px 0 var(--v6-edge-hi); padding: 4px; gap: 4px; }
+:root.v6:not([data-family]) .chat .tool { border-radius: var(--v6-r); border: 1px solid transparent; background: transparent; box-shadow: none; }
+:root.v6:not([data-family]) .chat .tool[open] { border-color: var(--v6-line-2); background: var(--v6-sheet); }
+:root.v6:not([data-family]) .chat .tool summary { border-radius: var(--v6-r); transition: background-color var(--v6-dur-xs); }
+:root.v6:not([data-family]) .chat .tool summary:hover { background: var(--v6-hover); }
+:root.v6:not([data-family]) .chat .tool[open] summary { background: transparent; }
+:root.v6:not([data-family]) .chat .tools .tg-sum { border-radius: var(--v6-r); border: 1px solid transparent; background: transparent; box-shadow: none; font: 500 13px/1.35 var(--f-ui); transition: background-color var(--v6-dur-xs), color var(--v6-dur-xs); }
+:root.v6:not([data-family]) .chat .tools:not(.folded) .tg-sum { border-bottom: 1px solid var(--v6-line); border-radius: var(--v6-r) var(--v6-r) 0 0; margin-bottom: 2px; padding-bottom: 8px; }
 :root.v6:not([data-family]) .chat .tools.folded .tg-sum { margin-bottom: 0; }
 :root.v6:not([data-family]) .chat .tools .tg-sum:hover { background: var(--v6-hover); }
+:root.v6:not([data-family]) .chat .tools .tg-more { font: 500 12.5px/1.3 var(--f-ui); font-style: normal; text-decoration: none; color: var(--ash); padding: 6px 10px; border-radius: var(--v6-r); cursor: pointer; transition: background-color var(--v6-dur-xs), color var(--v6-dur-xs); }
+:root.v6:not([data-family]) .chat .tools .tg-more:hover { background: var(--v6-hover); color: var(--parch); }
 :root.v6:not([data-family]) :is(.tbl, .rd-tools) th { color: var(--ash-2); }
 :root.v6:not([data-family]) .c-jump { border-radius: var(--v6-r-lg); }
 /* The conversation map beside a chat: where you are is a soft fill, not an outlined box next to the scroll bar. */
