@@ -63,7 +63,7 @@ Click a chat to open it; **Got it** puts the card away. It's in the new design, 
 - Long chats do about half the work while a reply streams.
 - In the tray or minimized, the window doesn't redraw or reload the chat list until it's back. It used to do both every few seconds, all day.
 
-## Fixed in 6.21.6
+## Fixed in 6.21.7
 
 - **Copy picture** in the file viewer always said it couldn't copy and sent you to the folder. It copies the picture now, and so does Copy picture in the full-size view of a chat's pictures. Drawings (SVG) copy too, as a sharp picture in their own shape.
 - **Copy markdown** (and Copy text) in the file viewer could say "Copied ✓" when nothing was copied: in 6.21.2 to 6.21.4 on the PC, and on a phone or another computer every time. It copies now, and when a device won't let it, the text opens selected so you can copy it yourself.
