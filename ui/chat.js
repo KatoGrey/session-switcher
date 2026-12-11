@@ -460,6 +460,8 @@ function reset() {
   sel.hidden = false;
   $c('cCompose').hidden = false; $c('cWatch').hidden = true; $c('cWatch').innerHTML = '';
   closeSlash(); Slash.dismissed = null;
+  if (typeof syncShellMode === 'function') syncShellMode();
+  if (typeof renderQueueBar === 'function') renderQueueBar();
 }
 // Opening a chat: GPU-composited transform + opacity reveal (no main-thread clip-path paint work).
 let launchFrom = null;
@@ -862,6 +864,8 @@ async function begin(info, { mode = 'resume', sessionId = null, cwd = null, pare
   }
   if (mode === 'new' && !(S.org && S.org.commander && (info.cwd || cwd) === S.org.commander.cwd)) welcome(info.cwd || cwd);
   restoreDraft();
+  if (typeof syncShellMode === 'function') syncShellMode();
+  if (typeof renderQueueBar === 'function') renderQueueBar();
   connect();
   if (window.ChatReading) await ChatReading.restore();
   else { toBottom(); settle().then(() => { if (gen === C.gen && !unseen) toBottom(); }); }
@@ -1250,6 +1254,13 @@ document.addEventListener('DOMContentLoaded', () => {
         setTimeout(() => { if (lbl) lbl.textContent = was; codePaste.classList.remove('copied'); }, 1500);
       });
     }
+    if (t.closest('#cShellExit')) { if (typeof exitShellMode === 'function') exitShellMode(); return; }
+    const qEdit = t.closest('[data-q-edit]');
+    if (qEdit && typeof editQueuedItem === 'function') return editQueuedItem(qEdit.dataset.qEdit);
+    const qNow = t.closest('[data-q-now]');
+    if (qNow && typeof dispatchQueuedItem === 'function') return dispatchQueuedItem(C.key, qNow.dataset.qNow, { force: true });
+    const qDrop = t.closest('[data-q-drop]');
+    if (qDrop && typeof dropQueuedItem === 'function') return dropQueuedItem(qDrop.dataset.qDrop);
     const more = t.closest('.tg-more'); if (more) { const g = more.closest('.tools'); g.classList.toggle('open'); updateGroup(g); return; }
     const rm = t.closest('[data-rm]'); if (rm) { const [a] = C.attachments.splice(+rm.dataset.rm, 1); if (a && a.url) URL.revokeObjectURL(a.url); renderAttachments(); return; }
     // A picture you're about to send: full size, to check it (and copy or save it).
@@ -1399,7 +1410,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $c('cMode').addEventListener('change', wrap(async e => { await api('/api/chat/mode', { key: C.key, mode: e.target.value }); toast(`Mode: ${(e.target.selectedOptions[0] || {}).textContent || e.target.value}. Remembered for this chat and new ones in ${C.folder || 'this project'}.`, 3000); renderLedgerSoon(); }));
   $c('cCompose').addEventListener('submit', e => { e.preventDefault(); wrap(sendMessage)(); });
-  $c('cText').addEventListener('input', () => { recallReset(); grow(); Slash.moved = false; renderSlash(); saveDraft(); });
+  $c('cText').addEventListener('input', () => { recallReset(); grow(); syncShellMode(); Slash.moved = false; renderSlash(); saveDraft(); });
   $c('cText').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $c('cText')) closeSlash(); }, 120));
   $c('cSlash').addEventListener('mousedown', e => { const li = e.target.closest('[data-si]'); if (!li) return; e.preventDefault(); pickSlash(+li.dataset.si); });
   // A card's note (ui/decision.js): Enter sends the denial, Esc goes back to the choices.
@@ -1422,6 +1433,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (C.target === 'main') { focusMate(ks[0]); setTarget('comp'); } else if (C.target === 'comp' && i >= 0 && i < ks.length - 1) { focusMate(ks[i + 1]); setTarget('comp'); } else setTarget(C.target === 'comp' ? 'both' : 'main');
       return;
     }
+    if (e.key === 'Escape' && !Slash.open && typeof isShellMode === 'function' && isShellMode()) { e.preventDefault(); e.stopPropagation(); exitShellMode(); return; }
     if (e.key === 'Escape' && !$c('cPick').hidden) { e.preventDefault(); closePick(); return; }
   });
   $c('cText').addEventListener('paste', e => {

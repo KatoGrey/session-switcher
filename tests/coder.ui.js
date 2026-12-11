@@ -189,4 +189,134 @@ module.exports = [
       await b.eval(`TermUI.close(); ChatUI.close();`);
     },
   },
+  {
+    name: 'shell mode, coder slash & queue',
+    async run(t) {
+      const calls = [];
+      const b = await t.open({
+        width: 1440,
+        height: 900,
+        seen: (p, _u, body) => calls.push([p, body]),
+      });
+      await waitFor(b, 'window.ChatUI && window.TermUI && S.activity && S.activity.length');
+      await b.eval(`await openActivity(S.activity[0]);`);
+      await waitFor(b, 'ChatUI.isOpen() && C.state === "ready"');
+
+      // 1. Typing "!git status" activates instant Shell mode (>_ Shell chip, Run button) and executes in Terminal with 0 /api/chat/send calls.
+      const setVal = v => b.eval(`const ta = document.getElementById('cText'); ta.focus(); ta.value = ${JSON.stringify(v)}; ta.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+      await setVal('!git status');
+      await sleep(80);
+      const shellOn = await b.eval(`return {
+        cls: document.querySelector('#cCompose .c-box').classList.contains('shell-mode'),
+        bar: !document.getElementById('cShellBar').hidden,
+        btn: document.querySelector('#cSend .ct').textContent,
+      };`);
+      t.check('Typing ! enters instant Shell mode with >_ Shell bar and Run button',
+        shellOn.cls && shellOn.bar && shellOn.btn === 'Run', shellOn);
+
+      calls.length = 0;
+      await b.key('Enter', 'Enter', 13);
+      await waitFor(b, 'TermUI.isOpen()');
+      await sleep(100);
+      t.check('Pressing Enter in Shell mode executes in Terminal and sends nothing to the AI chat',
+        calls.some(([p, x]) => p === '/api/terminal/create' && x && x.cmd === 'git status')
+        && !calls.some(([p]) => p === '/api/chat/send')
+        && await b.eval(`return document.getElementById('cText').value === '' && !document.querySelector('#cCompose .c-box').classList.contains('shell-mode');`));
+
+      // 2. Destructive "!git reset --hard" prompts verbatim; Cancel keeps the draft; Esc exits shell mode cleanly.
+      calls.length = 0;
+      await setVal('!git reset --hard');
+      await b.key('Enter', 'Enter', 13);
+      await waitFor(b, 'document.querySelector("dialog[open]")');
+      const warnTxt = await b.eval(`return document.querySelector('dialog[open]')?.textContent || '';`);
+      t.check('Destructive ! command prompts with exact command before running', warnTxt.includes('git reset --hard'), warnTxt);
+      await b.esc();
+      await sleep(100);
+      t.check('Cancelling destructive ! command preserves composer text and runs nothing',
+        await b.eval(`return document.getElementById('cText').value === '!git reset --hard';`)
+        && !calls.some(([p]) => p === '/api/terminal/write'));
+      await b.eval(`document.getElementById('cText').focus();`);
+      await b.esc();
+      await sleep(80);
+      t.check('Esc in Shell mode strips leading ! and returns to normal chat mode',
+        await b.eval(`return document.getElementById('cText').value === 'git reset --hard' && !document.querySelector('#cCompose .c-box').classList.contains('shell-mode');`));
+      await setVal('');
+
+      // 3. Native coder slash commands appear in / menu and run cleanly (/cost, /compact, /terminal).
+      await setVal('/');
+      await sleep(120);
+      const slashNames = await b.eval(`return [...document.querySelectorAll('#cSlash li b')].map(el => el.textContent.trim().split(/\\s+/)[0]);`);
+      t.check('Slash menu lists native coder commands (/terminal, /diff, /compact, /clear, /cost, /copy)',
+        ['/terminal', '/diff', '/compact', '/clear', '/cost', '/copy'].every(n => slashNames.includes(n)), slashNames);
+
+      calls.length = 0;
+      await setVal('/cost');
+      await b.key('Enter', 'Enter', 13);
+      await sleep(150);
+      const costToast = await b.eval(`return document.getElementById('toast')?.textContent || '';`);
+      t.check('/cost displays model & session summary toast without calling /api/chat/send',
+        /message|New chat|Claude|Codex|Gemini/i.test(costToast) && !calls.some(([p]) => p === '/api/chat/send'), costToast);
+
+      calls.length = 0;
+      await setVal('/compact');
+      await b.key('Enter', 'Enter', 13);
+      await sleep(150);
+      t.check('/compact triggers /api/chat/compact directly', calls.some(([p]) => p === '/api/chat/compact'));
+
+      // 4. Visible editable follow-up Queue pill while agent is busy.
+      await b.eval(`TermUI.close(); handle({ kind: 'state', state: 'busy', seq: 9001 }); return 1;`);
+      await sleep(100);
+      calls.length = 0;
+      await setVal('Also add edge-case tests');
+      await b.key('Enter', 'Enter', 13);
+      await sleep(120);
+      const q1 = await b.eval(`return {
+        hidden: document.getElementById('cQueueBar').hidden,
+        count: document.querySelectorAll('#cQueueBar .cq-item').length,
+        text: document.querySelector('#cQueueBar .cq-text')?.textContent || '',
+        cleared: document.getElementById('cText').value === '',
+      };`);
+      t.check('Sending while busy holds follow-up in visible editable #cQueueBar without prematurely posting /api/chat/send',
+        !q1.hidden && q1.count === 1 && q1.text.includes('Also add edge-case tests') && q1.cleared && !calls.some(([p]) => p === '/api/chat/send'), q1);
+
+      // Edit pulls the queued message back into #cText cleanly.
+      await b.eval(`document.querySelector('#cQueueBar [data-q-edit]').click();`);
+      await sleep(80);
+      t.check('Clicking Edit on queued pill pulls text back into composer and empties queue bar',
+        await b.eval(`return document.getElementById('cText').value === 'Also add edge-case tests' && document.getElementById('cQueueBar').hidden;`));
+
+      // Queue two messages, cancel one, interrupt (Esc twice) — verify interrupt does NOT auto-fire queued message!
+      await setVal('First queued follow-up');
+      await b.key('Enter', 'Enter', 13);
+      await sleep(80);
+      await setVal('Second queued follow-up');
+      await b.key('Enter', 'Enter', 13);
+      await sleep(80);
+      t.check('Multiple queued messages stack cleanly with count badges',
+        await b.eval(`return document.querySelectorAll('#cQueueBar .cq-item').length === 2;`));
+
+      await b.eval(`document.querySelectorAll('#cQueueBar [data-q-drop]')[1].click();`);
+      await sleep(60);
+      t.check('Clicking ✕ drops a single queued message cleanly',
+        await b.eval(`return document.querySelectorAll('#cQueueBar .cq-item').length === 1;`));
+
+      // Simulate user Stop/interrupt then ready: queued follow-up stays safely held!
+      calls.length = 0;
+      await b.eval(`C.interruptedAt = Date.now(); handle({ kind: 'state', state: 'ready', seq: 9002 }); return 1;`);
+      await sleep(180);
+      t.check('Stopping/interrupting does NOT auto-fire queued follow-ups',
+        !calls.some(([p]) => p === '/api/chat/send') && await b.eval(`return document.querySelectorAll('#cQueueBar .cq-item').length === 1;`));
+
+      // Normal busy -> ready completion (not interrupted) auto-dispatches the queued follow-up!
+      calls.length = 0;
+      await b.eval(`C.interruptedAt = 0; handle({ kind: 'state', state: 'busy', seq: 9003 }); handle({ kind: 'state', state: 'ready', seq: 9004 }); return 1;`);
+      await sleep(220);
+      t.check('Normal completion (busy -> ready) automatically dispatches the queued follow-up via /api/chat/send',
+        calls.some(([p, x]) => p === '/api/chat/send' && x && x.text === 'First queued follow-up')
+        && await b.eval(`return document.getElementById('cQueueBar').hidden;`),
+        calls.filter(([p]) => p === '/api/chat/send'));
+
+      await b.eval(`ChatUI.close();`);
+    },
+  },
 ];

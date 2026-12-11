@@ -316,6 +316,9 @@ function renderSlash() {
     ...(!q || 'slack'.startsWith(q) || ['post', 'share', 'announce', 'tell'].some(w => w.startsWith(q)) ? [{ name: 'slack', hint: '[what to say]', description: 'A Slack post about this chat’s pull request: ask for a review or let people know', kind: 'app' }] : []),
   ] : [];
   cmds.push(...own.filter(o => (C.provider !== 'cursor' || o.name === 'mcp') && !cmds.some(c => c.name === o.name)));
+  // Native coder slash commands across all live agents (Claude skills of the same name still take precedence).
+  const coderList = !C.watch ? coderSlashItems(q) : [];
+  cmds.push(...coderList.filter(o => !cmds.some(c => c.name === o.name)));
   Slash.items = [...cmds.map(c => ({ cmd: c })), ...prompts];
   if (!Slash.items.length) return closeSlash();
   Slash.sel = Math.min(Slash.sel, Slash.items.length - 1);
@@ -332,8 +335,198 @@ function pickSlash(i) {
   if (Slash.kind === 'file') { const f = Slash.items[i], at = Slash.at; closeSlash(); if (f && at) { if (typeof f === 'string') insertMention(f, at); else insertChatRef(f, at); } return; }
   const it = Slash.items[i]; closeSlash();
   if (it && it.cmd && it.cmd.kind === 'app') { $c('cText').value = ''; grow(); return it.cmd.name === 'cross-model-pr-review' ? openCrossReview() : it.cmd.name === 'work' ? go('work') : it.cmd.name === 'slack' ? slackFromChat() : it.cmd.name === 'pr' ? makePrFromChat('main') : openChatMcp('main'); }
+  if (it && it.cmd && it.cmd.kind === 'coder') { $c('cText').value = ''; grow(); syncShellMode(); return runCoderSlash(it.cmd.name, ''); }
   if (it && it.cmd) return placeText(`/${it.cmd.name} `, true);
   if (it) insertPrompt(it, true);
+}
+
+/* ---------- ! instant shell mode, native coder slash commands & editable follow-up queue ---------- */
+function isShellMode() {
+  if (window.REMOTE || C.watch || C.provider === 'openclaw') return false;
+  const ta = $c('cText');
+  return !!(ta && /^!/.test(ta.value));
+}
+function syncShellMode() {
+  const on = isShellMode();
+  const box = $c('cCompose') && $c('cCompose').querySelector('.c-box');
+  const bar = $c('cShellBar');
+  const btn = $c('cSend');
+  if (box) box.classList.toggle('shell-mode', on);
+  if (bar) bar.hidden = !on;
+  if (btn) {
+    if (on) {
+      btn.classList.add('shell-go');
+      btn.classList.remove('queue');
+      btn.setAttribute('aria-label', 'Run in Terminal');
+      const ct = btn.querySelector('.ct'); if (ct) ct.textContent = 'Run';
+      btn.title = 'Run command in Terminal (no tokens used)';
+    } else if (btn.classList.contains('shell-go')) {
+      btn.classList.remove('shell-go');
+      if (typeof syncSend === 'function') syncSend();
+    }
+  }
+  return on;
+}
+function exitShellMode() {
+  const ta = $c('cText'); if (!ta) return;
+  if (/^!/.test(ta.value)) ta.value = ta.value.replace(/^! ?/, '');
+  syncShellMode(); grow(); saveDraft(); ta.focus();
+}
+function coderSlashItems(q) {
+  const all = [
+    ...(!window.REMOTE ? [{ name: 'terminal', hint: '[command]', words: ['shell', 'term', 'bash', 'ps', 'powershell', 'run'], description: 'Open the docked terminal beside this chat, or run a command', kind: 'coder' }] : []),
+    { name: 'diff', words: ['changes', 'git', 'patch'], description: 'Review working-tree git diff or this chat’s edits', kind: 'coder' },
+    { name: 'compact', words: ['summarize', 'shrink', 'context'], description: 'Summarize this conversation to free up context room', kind: 'coder' },
+    { name: 'clear', words: ['fresh', 'reset', 'new'], description: 'Start a fresh chat in this same project folder', kind: 'coder' },
+    { name: 'cost', words: ['usage', 'tokens', 'context', 'stats'], description: 'Show current model, context room, and session stats', kind: 'coder' },
+    { name: 'copy', words: ['markdown', 'reply', 'clipboard'], description: 'Copy the latest reply as Markdown', kind: 'coder' },
+  ];
+  return all.filter(it => !q || it.name.startsWith(q) || it.words.some(w => w.startsWith(q)));
+}
+async function openCoderDiff() {
+  if (window.GitWorkUI && typeof window.GitWorkUI.openDiff === 'function') return window.GitWorkUI.openDiff();
+  return viewAllChanges();
+}
+function showChatCost() {
+  const prov = PROV_NAME[C.provider] || 'Chat';
+  const model = C.model || (C.mi.main && modelLabel(C.mi.main)) || '';
+  const ctx = typeof ctxLine === 'function' ? ctxLine('main') : '';
+  const acct = C.info && C.info.accountId && typeof usageLine === 'function' ? usageLine(C.info.accountId, { short: true }) : '';
+  const msgs = $c('cFeed').querySelectorAll('.umsg, .turn').length;
+  const parts = [prov, model && model !== prov ? model : '', ctx ? `Context: ${ctx}` : '', acct, msgs ? `${msgs} message${msgs === 1 ? '' : 's'}` : 'New chat'].filter(Boolean);
+  toast(parts.join(' · '), 6500);
+}
+function copyLatestReply() {
+  const turns = [...$c('cFeed').querySelectorAll('.turn')];
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const text = turnMarkdown(turns[i]);
+    if (text && text.trim()) return copyText(text, 'Copied the latest reply as Markdown.');
+  }
+  toast('No reply to copy yet.', 2500);
+  return undefined;
+}
+function clearToFreshChat() {
+  const cwd = C.info && C.info.cwd;
+  if (!cwd) { toast('No project folder to start a fresh chat in.', 3000); return undefined; }
+  return openChatView({ cwd, mode: 'new', provider: C.provider, separate: true });
+}
+async function runCoderSlash(name, arg) {
+  switch (name) {
+    case 'terminal':
+      if (window.REMOTE) { toast('Terminal is only available on the PC.', 3000); return undefined; }
+      if (!window.TermUI) return undefined;
+      return arg ? TermUI.run(arg, { cwd: C.info && C.info.cwd }) : TermUI.open({ cwd: C.info && C.info.cwd });
+    case 'diff': return openCoderDiff();
+    case 'compact':
+      if (C.state === 'ended') { toast('This chat has stopped. Click “Start again” first.', 3000); return undefined; }
+      return compactNow('main');
+    case 'clear': return clearToFreshChat();
+    case 'cost': showChatCost(); return undefined;
+    case 'copy': return copyLatestReply();
+    default: return undefined;
+  }
+}
+
+const QueuedByChat = new Map();
+let queueSeq = 0;
+function chatQueue(key = C.key) { return (key && QueuedByChat.get(key)) || []; }
+function renderQueueBar() {
+  const bar = $c('cQueueBar'); if (!bar) return;
+  const items = !C.watch && C.key ? chatQueue(C.key) : [];
+  bar.hidden = !items.length;
+  if (!items.length) { bar.innerHTML = ''; return; }
+  bar.innerHTML = items.map((it, idx) => {
+    const snip = String(it.text || '').trim().replace(/\s+/g, ' ');
+    const imgNote = it.images && it.images.length ? ` (${it.images.length} image${it.images.length === 1 ? '' : 's'})` : '';
+    const preview = (snip ? snip.slice(0, 120) : 'Attached images') + (snip.length > 120 ? '…' : '') + (snip ? imgNote : '');
+    const lbl = items.length > 1 ? `Queued ${idx + 1}/${items.length}` : 'Queued';
+    return `<div class="cq-item" data-qid="${esc(it.id)}">
+      <span class="cq-dot" aria-hidden="true"></span>
+      <span class="cq-label">${esc(lbl)}</span>
+      <span class="cq-text" title="${esc(it.text || '')}">${esc(preview)}</span>
+      <span class="cq-acts">
+        <button type="button" class="cq-btn" data-q-edit="${esc(it.id)}" title="Pull back into the message box to edit">Edit</button>
+        <button type="button" class="cq-btn prime" data-q-now="${esc(it.id)}" title="Send to the agent right now">Send now</button>
+        <button type="button" class="cq-btn icon" data-q-drop="${esc(it.id)}" aria-label="Remove queued message" title="Cancel queued message">✕</button>
+      </span>
+    </div>`;
+  }).join('');
+}
+function enqueueFollowUp(key, item) {
+  const list = QueuedByChat.get(key) || [];
+  list.push(item);
+  QueuedByChat.set(key, list);
+  renderQueueBar();
+}
+function editQueuedItem(id) {
+  if (!C.key) return;
+  const list = QueuedByChat.get(C.key); if (!list) return;
+  const i = list.findIndex(x => x.id === id); if (i < 0) return;
+  const [it] = list.splice(i, 1);
+  if (!list.length) QueuedByChat.delete(C.key);
+  renderQueueBar();
+  const ta = $c('cText');
+  if (it.text) placeText(it.text, !(ta && ta.value.trim()));
+  if (it.images && it.images.length) {
+    C.attachments.push(...it.images.map(a => ({ mediaType: a.mediaType, data: a.data })));
+    renderAttachments();
+  }
+  syncShellMode();
+  saveDraft();
+  if (ta) ta.focus();
+}
+function dropQueuedItem(id) {
+  if (!C.key) return;
+  const list = QueuedByChat.get(C.key); if (!list) return;
+  const next = list.filter(x => x.id !== id);
+  if (next.length) QueuedByChat.set(C.key, next); else QueuedByChat.delete(C.key);
+  renderQueueBar();
+}
+async function dispatchQueuedItem(key, id, { force = false } = {}) {
+  const list = QueuedByChat.get(key); if (!list || !list.length) return;
+  const idx = id ? list.findIndex(x => x.id === id) : 0;
+  if (idx < 0) return;
+  if (C.key === key && C.state === 'ended' && list[idx].target !== 'comp') {
+    toast('This chat has stopped. Click “Start again” first.', 3000);
+    return;
+  }
+  const [it] = list.splice(idx, 1);
+  if (!list.length) QueuedByChat.delete(key);
+  if (C.key === key) renderQueueBar();
+  const to = it.target === 'main' ? {}
+    : it.target === 'both' ? { to: 'group', kinds: it.group, how: it.how || 'turns', account: S.acct }
+    : it.target === 'plan' ? { to: 'plan', by: it.group && it.group[0], kind: it.group && it.group[1], account: S.acct }
+    : { to: 'partner', account: S.acct, kind: it.mate };
+  try {
+    speedMark('reply');
+    const r = await api('/api/chat/send', { key, text: it.text, images: it.images || [], ...(it.refs && it.refs.length ? { refs: it.refs } : {}), ...to });
+    if (C.key !== key) return;
+    if (it.group) for (const k of it.group) { if (k !== C.provider) ensureCompanion(k).catch(() => {}); }
+    else if (it.target !== 'main' && !(C.comp && !C.comp.ended && (!r || !r.key || C.comp.key === r.key))) ensureCompanion().catch(() => {});
+  } catch (err) {
+    // Restore at front so a failed dispatch never drops the user's queued follow-up.
+    const back = QueuedByChat.get(key) || [];
+    back.unshift(it);
+    QueuedByChat.set(key, back);
+    if (C.key === key) renderQueueBar();
+    toast(`Couldn’t send queued message: ${err.message}`, 6000);
+  }
+}
+function flushChatQueue(key = C.key) {
+  if (!key || C.key !== key || C.watch || C._drainingQueue) return;
+  // Never auto-fire queued follow-ups right after the user stopped/interrupted the agent.
+  if (Date.now() - (C.interruptedAt || 0) < 4000) return;
+  const list = QueuedByChat.get(key);
+  if (!list || !list.length) return;
+  const next = list[0];
+  const needMain = next.target === 'main' || (next.group && next.group.includes(C.provider));
+  const needComp = next.target === 'comp' || (next.group && next.group.some(k => k !== C.provider));
+  if (needMain && C.state !== 'ready') return;
+  if (needComp && C.comp && !C.comp.ended && (C.comp.state === 'busy' || C.comp.state === 'waiting')) return;
+  C._drainingQueue = true;
+  setTimeout(() => {
+    dispatchQueuedItem(key, next.id).finally(() => { if (C.key === key) C._drainingQueue = false; else C._drainingQueue = false; });
+  }, 40);
 }
 
 /* ---------- @ mentions: a project's files ---------- */
@@ -525,8 +718,17 @@ async function sendMessage() {
     for (const a of sentImgs) if (a.url) URL.revokeObjectURL(a.url);
     C.attachments = C.attachments.filter(a => !sentImgs.includes(a));
     C.files = (C.files || []).filter(f => !sentFiles.includes(f));
-    renderAttachments(); grow();
+    renderAttachments(); grow(); syncShellMode();
   };
+  // ! <cmd>: run a local shell command directly in the docked Terminal (0 agent tokens).
+  if (isShellMode() && !C.attachments.length && !(C.files || []).length) {
+    const rawCmd = typed.slice(1).trim();
+    if (!rawCmd) { toast('Type a command after ! to run it in Terminal (for example, !git status).', 3200); return; }
+    if (!window.TermUI) return;
+    const tab = await TermUI.run(rawCmd, { cwd: C.info && C.info.cwd });
+    if (tab) clear();
+    return;
+  }
   const files = C.files || [];
   if (files.some(f => !f.rel && !f.error)) { toast('Still uploading. It sends once your files are attached; try again in a moment.'); return; }
   const ready = files.filter(f => f.rel);
@@ -534,6 +736,7 @@ async function sendMessage() {
   if (ready.length) text = `${text.replace(/\s+$/, '')}${text.trim() ? '\n\n' : ''}${ready.map(f => `Attached file: \`${f.rel}\` (${f.kind}, ${sizeText(f.size)})`).join('\n')}`;
   // /model and /effort switch without sending.
   const ownCmd = n => (C.provider === 'claude' || C.provider === 'codex' || (C.provider === 'cursor' && n === 'mcp')) && !(C.provider === 'claude' && Cmds.list.some(c => c.name === n));
+  const coderCmd = n => !C.watch && !(C.provider === 'claude' && Cmds.list.some(c => c.name === n));
   if (/^\/mcp\s*$/i.test(text.trim()) && !C.attachments.length && ownCmd('mcp')) { clear(); await openChatMcp('main'); return; }
   if (/^\/work\s*$/i.test(text.trim()) && !C.attachments.length && ownCmd('work')) { clear(); go('work'); return; }
   const crossReview = text.trim().match(/^\/(?:cross-review|cross-model-pr-review)(?:\s+(\S+))?$/i);
@@ -544,6 +747,11 @@ async function sendMessage() {
   // "/pr" (and what to add, if anything): this chat makes a pull request of its work.
   const pr = text.trim().match(/^\/pr(?:\s+([\s\S]{1,1500}))?$/i);
   if (pr && !C.attachments.length && ownCmd('pr') && C.state !== 'ended') { clear(); if (pr[1]) await api('/api/chat/make-pr', { key: C.key, note: pr[1] }); else await makePrFromChat('main'); return; }
+  // Native coder slash commands: /terminal [cmd], /diff, /compact, /clear, /cost, /copy.
+  const termSlash = !window.REMOTE && text.trim().match(/^\/terminal(?:\s+([\s\S]{1,1000}))?$/i);
+  if (termSlash && !C.attachments.length && coderCmd('terminal')) { const arg = (termSlash[1] || '').trim(); clear(); await runCoderSlash('terminal', arg); return; }
+  const coderM = text.trim().match(/^\/(diff|compact|clear|cost|copy)\s*$/i);
+  if (coderM && !C.attachments.length && coderCmd(coderM[1].toLowerCase())) { clear(); await runCoderSlash(coderM[1].toLowerCase(), ''); return; }
   const sw = text.trim().match(/^\/(model|effort)\s+(.{1,160})$/i);
   if (sw && !C.attachments.length) { clear(); await quickSwitch(sw[1].toLowerCase(), sw[2].trim()); return; }
   // "@codex …", "@gemini …", "@claude …" sends just this message to that one; "@both" or "@all" to all of them.
@@ -583,6 +791,29 @@ async function sendMessage() {
     }
   }
   const images = sentImgs;
+  // If the chosen target is already working, hold this follow-up in the visible editable queue bar above the composer
+  // so you can edit, cancel, or force-send it before the agent finishes its current reply.
+  const targetBusy = !after && targetsNow().some(x => x.state === 'busy' || x.state === 'waiting');
+  if (targetBusy && !C.watch && key0) {
+    const refs = chatRefsIn(text);
+    const lost = [...String(text).matchAll(/@chat\[([^\]\n]+)\]/g)].map(m => m[1]).filter(l => !(C.chatRefs && C.chatRefs.get(l)));
+    if (lost.length) { toast(`“${lost[0]}” isn’t linked any more. Type @ and pick it again, so its messages come along.`, 6000); return; }
+    const how = target === 'both' && !at && groupHow() === 'parallel' ? 'parallel' : 'turns';
+    enqueueFollowUp(key0, {
+      id: `q${++queueSeq}`,
+      text,
+      images: images.map(a => ({ mediaType: a.mediaType, data: a.data })),
+      target,
+      mate: mate0,
+      group,
+      how,
+      refs,
+      at: Date.now(),
+    });
+    clear();
+    $c('cText').focus();
+    return;
+  }
   $c('cSend').disabled = true;
   try {
     // The app catches each one up on what it missed (lib/pairs.js); with Both they take turns.

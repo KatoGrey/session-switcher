@@ -190,9 +190,12 @@ function syncSend() {
   $c('cStop').title = `Stop ${ts.filter(x => x.state === 'busy' || x.state === 'waiting').map(x => x.name).join(' and ') || name} (Esc twice)`;
   $c('cTyping').hidden = !ts.some(x => x.state === 'busy');
   $c('cTyping').classList.toggle('codex', (C.target === 'comp' && duo()) || C.provider === 'codex');
-  $c('cSend').classList.toggle('queue', busy); $c('cSend').setAttribute('aria-label', busy ? 'Queue' : 'Send');
-  $c('cSend').querySelector('.ct').textContent = busy ? 'Queue' : 'Send';
-  $c('cSend').title = busy ? `${name} ${ts.length > 1 ? 'are' : 'is'} working; this will be sent when ready` : `Send to ${name}`;
+  const shellOn = typeof isShellMode === 'function' && isShellMode();
+  $c('cSend').classList.toggle('shell-go', shellOn);
+  $c('cSend').classList.toggle('queue', !shellOn && busy);
+  $c('cSend').setAttribute('aria-label', shellOn ? 'Run in Terminal' : busy ? 'Queue' : 'Send');
+  $c('cSend').querySelector('.ct').textContent = shellOn ? 'Run' : busy ? 'Queue' : 'Send';
+  $c('cSend').title = shellOn ? 'Run command in Terminal (no tokens used)' : busy ? `${name} ${ts.length > 1 ? 'are' : 'is'} working; this will be queued above the box and sent when ready` : `Send to ${name}`;
   $c('chat').classList.toggle('to-codex', C.target === 'comp' && duo() && partnerProv() === 'codex');
   $c('chat').classList.toggle('to-claude', C.target === 'comp' && duo() && partnerProv() === 'claude');
   $c('chat').classList.toggle('to-gemini', C.target === 'comp' && duo() && partnerProv() === 'gemini');
@@ -237,6 +240,7 @@ function handleEvent(ev, src) {
       if (comp) { C.comp.state = ev.state; if (ev.state !== 'busy') C.comp.status = ''; renderCrew(); syncSend(); }
       else { setState(ev.state); if (ev.state !== 'busy') { $c('cStatus').textContent = ''; C.status = ''; } renderCrew(); }
       if (was === 'busy' && ev.state === 'ready') landed(src);
+      if ((was === 'busy' || was === 'waiting') && ev.state === 'ready' && typeof flushChatQueue === 'function') flushChatQueue(C.key);
       break;
     }
     case 'model': {
