@@ -1,6 +1,6 @@
 'use strict';
 /* Numbers on the chats you can see while voice listens, so "open 3" or "send to 2 saying …" names one without its
-   title. The numbers sit in one fixed overlay over the chats in the sidebar, the chat rail and Home's "Awaiting you"
+   title, and the pulse on the chat voice just went to (flash). The numbers sit in one fixed overlay over the chats in the sidebar, the chat rail and Home's "Awaiting you"
    and "At work" cards; those aren't touched. What a number means is fixed when they show (list), so a list that redraws while you speak doesn't
    change which chat "3" is. */
 
@@ -92,9 +92,38 @@ const VoiceHints = (() => {
   // The numbers as they were shown (empty when none are showing).
   const list = () => (shown ? snap.map(t => ({ ...t })) : []);
 
+  // The chat voice just opened, sent to or answered for: a ring pulses once over its row, where you can see it. Drawn
+  // over the row (the lists swap a row out when it changes, as on a switch) and following it if the list moves.
+  function flash(t) {
+    if (!t || (!t.key && !t.sessionId)) return;
+    if (document.documentElement.dataset.family === 'saga') return;
+    const old = document.getElementById('vcLanded');
+    if (old) old.remove();
+    const ring = document.createElement('div');
+    ring.id = 'vcLanded';
+    ring.className = 'vc-landed';
+    ring.setAttribute('aria-hidden', 'true');
+    ring.hidden = true;
+    document.body.append(ring);
+    const until = performance.now() + 900;
+    const follow = () => {
+      if (!ring.isConnected) return;
+      if (performance.now() >= until) { ring.remove(); return; }
+      const row = rowFor(t);
+      if (row) {
+        const r = row.getBoundingClientRect();
+        Object.assign(ring.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+        ring.hidden = false;
+      } else ring.hidden = true;
+      requestAnimationFrame(follow);
+    };
+    follow();
+    setTimeout(() => ring.remove(), 950); // a window in the background draws no frames
+  }
+
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && shown) hide(); });
 
-  const api = { show, hide, list, shown: () => shown, rowFor };
+  const api = { show, hide, list, flash, shown: () => shown, rowFor };
   if (typeof window === 'object') window.VoiceHints = api;
   return api;
 })();

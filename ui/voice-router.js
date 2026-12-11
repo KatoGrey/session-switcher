@@ -622,10 +622,14 @@ const VoiceRouter = (() => {
     if (typeof Triage === 'object' && Triage.isOpen && Triage.isOpen() && Triage.onVoiceAnswered) {
       Triage.onVoiceAnswered(target.chat, body.decision);
     }
+    landed(target.chat);
     flashHud('done', label, target.chat.title || '', 1800);
     speakFeedback('confirm', `${label}.`);
     return { handled: true, ok: true };
   }
+
+  // The chat voice went to, pulsing where you can see it.
+  const landed = x => { if (x && typeof VoiceHints === 'object') VoiceHints.flash(x.key ? { key: x.key } : { sessionId: x.sessionId || x.id }); };
 
   // Where voice last moved you from (a chat, or Home), for "go back" and "undo that".
   const recent = s => !!s && Date.now() - s.at < 60000;
@@ -654,6 +658,7 @@ const VoiceRouter = (() => {
     if (to.home) ChatUI.close();
     else if (x) await openActivity(x);
     else await ChatUI.open({ sessionId: to.sessionId });
+    if (!to.home) landed(x || { sessionId: to.sessionId });
     const name = to.home ? 'Home' : (to.title || 'the last chat');
     flashHud('done', `Back to ${name}`, '', 1600);
     speakFeedback('confirm', `Back to ${name}.`);
@@ -777,6 +782,7 @@ const VoiceRouter = (() => {
       const name = cmd.title || (cmd.activity && cmd.activity.folder) || 'chat';
       rememberHere();
       await openNamedChat(cmd);
+      landed(cmd.activity || cmd.session);
       flashHud('done', 'Switched chat', name, 1800);
       speakFeedback('confirm', `Switched to ${name}.`);
       return { handled: true };
@@ -796,6 +802,7 @@ const VoiceRouter = (() => {
           flashHud('error', 'Couldn’t open that chat', cmd.title || '', 2600);
           return { handled: true, ok: false };
         }
+        landed(cmd.activity || cmd.session);
       }
       if (!cmd.message) {
         flashHud('done', 'Switched chat', cmd.title || '', 1600);
@@ -876,6 +883,7 @@ const VoiceRouter = (() => {
         return { handled: true, ok: false };
       }
       await Promise.all([x.key, x.partner && x.partner.key].filter(Boolean).map(key => api('/api/chat/interrupt', { key }).catch(() => {})));
+      landed(x);
       flashHud('done', 'Stopped', named, 1600);
       speakFeedback('confirm', `Stopped ${named}.`);
       return { handled: true, chat: x };
@@ -893,6 +901,7 @@ const VoiceRouter = (() => {
         return { handled: true };
       }
       toggleFav(id);
+      landed(cmd.chat);
       flashHud('done', pinned ? 'Unpinned' : 'Pinned', named, 1600);
       return { handled: true, chat: cmd.chat };
     }

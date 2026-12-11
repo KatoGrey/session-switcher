@@ -378,3 +378,46 @@ body:not(.motion) .vc-hints .vh-badge { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .vc-hints .vh-badge { animation: none !important; }
 }
+
+/* ---------- What voice did ---------- */
+/* The window's edges glow while voice listens after the wake word. */
+.vc-glow {
+  position: fixed; inset: 0; pointer-events: none; z-index: 2147482990; opacity: 0;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--focus, var(--ember, #d45247)) 70%, transparent),
+              inset 0 0 36px 2px color-mix(in srgb, var(--focus, var(--ember, #d45247)) 32%, transparent);
+  transition: opacity .22s ease;
+}
+html.vc-awake:not([data-family="saga"]) .vc-glow { opacity: 1; }
+:root[data-family="saga"] .vc-glow { display: none; }
+body:not(.motion) .vc-glow { transition: none; }
+
+/* The mic button's ring follows how loud you are (by id: the Studio look's quiet buttons drop every shadow). */
+:where(:root:not([data-family="saga"])) body.motion :is(#cVoice, #v6LVoice).listening {
+  box-shadow: 0 0 0 calc(2px + var(--vc-level, 0) * 7px) rgb(212 82 71 / .32), 0 0 14px rgba(212, 82, 71, .45);
+  transition: box-shadow 90ms linear;
+}
+
+/* The chat voice went to: one ring over its row. */
+.vc-landed {
+  position: fixed; pointer-events: none; z-index: 2147482995; box-sizing: border-box; border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--focus, var(--ember, #d45247));
+  opacity: 0;
+}
+.vc-landed[hidden] { display: none; }
+:where(:root:not([data-family="saga"])) body.motion .vc-landed { animation: vc-landed .9s cubic-bezier(.2, .8, .2, 1) both; }
+body:not(.motion) .vc-landed { opacity: 1; animation: none; }
+@keyframes vc-landed {
+  0% { opacity: 0; box-shadow: 0 0 0 0 var(--focus, var(--ember, #d45247)); }
+  25% { opacity: 1; box-shadow: 0 0 0 3px var(--focus, var(--ember, #d45247)); }
+  100% { opacity: 0; box-shadow: 0 0 0 9px color-mix(in srgb, var(--focus, var(--ember, #d45247)) 0%, transparent); }
+}
+
+/* What it heard, a word at a time. */
+:where(:root:not([data-family="saga"])) body.motion .vc-hud-s .vh-w { animation: vh-word .2s ease-out both; animation-delay: var(--d, 0ms); }
+@keyframes vh-word { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .vc-glow { transition: none !important; animation: none !important; }
+  .vc-landed { animation: none !important; opacity: 1; }
+  .vc-hud-s .vh-w { animation: none !important; }
+}

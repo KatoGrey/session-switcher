@@ -200,6 +200,100 @@ module.exports = [
       await b.eval(`await openActivity(S.activity.find(x => x.key === ${JSON.stringify(here.key)}));`);
       await waitFor(b, `C.key === ${JSON.stringify(here.key)}`);
 
+      // See what voice did: the chat it went to pulses where you can see it, the window's edges glow while it listens
+      // after the wake word, the mic button's ring follows your voice, and the words it heard appear in turn.
+      await b.eval(`V6.set(false); renderHub(); if (ChatUI.renderRail) ChatUI.renderRail();`);
+      await waitFor(b, 'ChatUI.isOpen() && document.querySelector("#cRailList .ri")');
+      await sleep(600);
+      await b.eval(`await VoiceUI.handleTranscript(${JSON.stringify(`Hey Switcher, open the ${here.other.title} chat.`)}, 30, 'wake');`);
+      await waitFor(b, `C.key === ${JSON.stringify(here.other.key)}`);
+      await sleep(150);
+      if (process.env.SHOTS) await b.shot(require('path').join(process.env.SHOTS, `voice-landed${process.env.SS_TEST_V6 ? '-v6' : ''}.png`));
+      const landed = await b.eval(`
+        const ring = document.getElementById('vcLanded'), row = VoiceHints.rowFor({ key: ${JSON.stringify(here.other.key)} });
+        if (!ring || !row) return { ring: !!ring, row: !!row };
+        const a = ring.getBoundingClientRect(), r = row.getBoundingClientRect();
+        return { ring: true, row: true, over: Math.abs(a.top - r.top) < 6 && Math.abs(a.left - r.left) < 6 && Math.abs(a.width - r.width) < 8, anim: getComputedStyle(ring).animationName };
+      `);
+      t.check('the chat voice switched to pulses on its row', landed.ring && landed.row && landed.over && landed.anim !== 'none', landed);
+      await sleep(1100);
+      t.check('and the pulse is gone a moment later', await b.eval(`return !document.getElementById('vcLanded')`));
+
+      await b.eval(`VoiceUI.awake(true); VoiceUI.flashHud('done', 'Dictated', '“make the drops bigger and a little slower”', 3000);`);
+      await sleep(350);
+      if (process.env.SHOTS) await b.shot(require('path').join(process.env.SHOTS, `voice-glow${process.env.SS_TEST_V6 ? '-v6' : ''}.png`));
+      const glow = await b.eval(`
+        const g = document.getElementById('vcGlow');
+        const on = { cls: document.documentElement.classList.contains('vc-awake'), op: g ? Number(getComputedStyle(g).opacity) : 0 };
+        VoiceUI.awake(false);
+        await new Promise(r => setTimeout(r, 350));
+        return { on, off: g ? Number(getComputedStyle(g).opacity) : -1, cls: document.documentElement.classList.contains('vc-awake') };
+      `);
+      t.check('the window’s edges glow while voice is awake, and stop after', glow.on.cls && glow.on.op > 0.5 && glow.off === 0 && !glow.cls, glow);
+
+      // A stand-in microphone that reports how loud it is (the test browser has none).
+      const fakeMic = `
+        window.__mic = { real: VoiceAudio.start, realStop: VoiceAudio.stop, feed: null };
+        VoiceAudio.start = async o => { window.__mic.feed = o.onLevel; };
+        VoiceAudio.stop = async () => new Uint8Array(0);
+      `;
+      const realMic = `VoiceAudio.start = window.__mic.real; VoiceAudio.stop = window.__mic.realStop;`;
+      const mic = await b.eval(`
+        ${fakeMic}
+        try {
+          await VoiceUI.beginListening('chat');
+          const settle = () => new Promise(r => setTimeout(r, 200));   // the ring eases between levels
+          window.__mic.feed(0.05); await settle(); const quiet = getComputedStyle(document.getElementById('cVoice')).boxShadow;
+          window.__mic.feed(0.9); await settle(); const loud = getComputedStyle(document.getElementById('cVoice')).boxShadow;
+          const level = document.getElementById('cVoice').style.getPropertyValue('--vc-level');
+          await VoiceUI.cancelAll();
+          await VoiceUI.beginListening('wake');
+          const awake = document.documentElement.classList.contains('vc-awake');
+          await VoiceUI.cancelAll();
+          return { quiet, loud, level, awake, after: document.documentElement.classList.contains('vc-awake') };
+        } finally { ${realMic} }
+      `);
+      const spread = sh => Number((String(sh).match(/0px 0px 0px (\d+(?:\.\d+)?)px/) || [])[1] || 0);
+      t.check('the mic button’s ring grows as you speak louder', !!mic.level && spread(mic.loud) > spread(mic.quiet) + 2, mic);
+      t.check('listening after the wake word turns the glow on, and cancelling turns it off', mic.awake && !mic.after, mic);
+
+      const words = await b.eval(`
+        VoiceUI.flashHud('done', 'Dictated', '“one two three”', 3000);
+        const ws = [...document.querySelectorAll('#vcHudSub .vh-w')];
+        return { n: ws.length, text: document.getElementById('vcHudSub').textContent, anim: ws.map(w => getComputedStyle(w).animationName), delays: ws.map(w => getComputedStyle(w).animationDelay) };
+      `);
+      t.check('what it heard appears word by word', words.n === 3 && words.text === '“one two three”' && words.anim.every(a => a !== 'none') && new Set(words.delays).size === 3, words);
+
+      // Ryan's Imperial and Rebel looks keep their own feel: none of this moves or glows there.
+      const saga = await b.eval(`
+        const prev = Look.get();
+        Look.set({ theme: 'imperial', mode: 'dark' });
+        await new Promise(r => setTimeout(r, 300));
+        VoiceUI.awake(true);
+        await new Promise(r => setTimeout(r, 300));
+        const g = document.getElementById('vcGlow');
+        const glowOp = g ? Number(getComputedStyle(g).opacity) : 0;
+        VoiceUI.awake(false);
+        ${fakeMic}
+        let quiet = '', loud = '';
+        try {
+          await VoiceUI.beginListening('chat');
+          await new Promise(r => setTimeout(r, 600));   // its own listening glow has eased in
+          window.__mic.feed(0.05); await new Promise(r => setTimeout(r, 200)); quiet = getComputedStyle(document.getElementById('cVoice')).boxShadow;
+          window.__mic.feed(0.9); await new Promise(r => setTimeout(r, 200)); loud = getComputedStyle(document.getElementById('cVoice')).boxShadow;
+          await VoiceUI.cancelAll();
+        } finally { ${realMic} }
+        VoiceHints.flash({ key: C.key });
+        await new Promise(r => setTimeout(r, 60));
+        const pulse = !!document.getElementById('vcLanded');
+        Look.set(prev);
+        await new Promise(r => setTimeout(r, 300));
+        return { glowOp, ringSame: quiet === loud, quiet, loud, pulse };
+      `);
+      t.check('in Ryan’s Imperial look there is no glow, no growing ring and no pulse', saga.glowOp === 0 && saga.ringSame && !saga.pulse, saga);
+      await b.eval(`V6.set(true); await openActivity(S.activity.find(x => x.key === ${JSON.stringify(here.key)}));`);
+      await waitFor(b, `C.key === ${JSON.stringify(here.key)}`);
+
       // Switch to countdown mode and confirm Escape cancels without sending.
       await b.eval(`
         S.voice.config.sendMode = 'countdown';
@@ -246,6 +340,20 @@ module.exports = [
         VoiceHints.hide();
         return still;
       `));
+      const still = await b.eval(`
+        VoiceUI.flashHud('done', 'Dictated', '“one two three”', 3000);
+        const ws = [...document.querySelectorAll('#vcHudSub .vh-w')];
+        VoiceUI.awake(true);
+        const g = document.getElementById('vcGlow');
+        const glowStill = !!g && getComputedStyle(g).animationName === 'none' && parseFloat(getComputedStyle(g).transitionDuration) < 0.01;   // (the app's reduced-motion rule makes it 0.01 ms)
+        VoiceUI.awake(false);
+        VoiceHints.flash(VoiceHints.list()[0] || {});
+        const row = document.querySelector('#awaitList > [data-k]');
+        if (row) VoiceHints.flash({ key: row.dataset.k });
+        const ring = document.getElementById('vcLanded');
+        return { words: ws.length, wordsStill: ws.every(w => getComputedStyle(w).animationName === 'none'), glowStill, glow: !!g && [getComputedStyle(g).animationName, getComputedStyle(g).transitionDuration], ring: !!ring, ringStill: !ring || getComputedStyle(ring).animationName === 'none' };
+      `);
+      t.check('under reduced motion the heard words, the pulse and the glow don’t move', still.words === 3 && still.wordsStill && still.glowStill && still.ringStill, still);
 
       // 6. Classic layout (V6 off) still renders Setup → Voice cleanly with zero script errors.
       await b.eval(`V6.set(false); await openSetupAt('st-voice');`);

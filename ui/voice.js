@@ -48,6 +48,8 @@ const VoiceUI = (() => {
     choiceTimer: null,
     cutSend: 0,          // when talking last cut a countdown short (the words stayed in the box, unsent)
     hintTimer: null,
+    fromWake: false,     // this listening began with the wake word (the window's edges glow until it's done)
+    awakeWant: false,
   };
 
   // The open chat's state. `C` is a top-level const in chat-feed.js, so it is never on window.
@@ -149,7 +151,10 @@ const VoiceUI = (() => {
     document.body.classList.toggle('voice-hud-on', visible);
     syncHudLayer(false, visible);
     if ($('vcHudTitle')) $('vcHudTitle').textContent = st.title || '';
-    if ($('vcHudSub')) $('vcHudSub').textContent = st.sub || '';
+    renderSub();
+    const awakeNow = st.fromWake && ['listening', 'transcribing', 'choose'].includes(st.mode);
+    if (!awakeNow) st.fromWake = false;
+    if (awakeNow !== st.awakeWant) { st.awakeWant = awakeNow; awake(awakeNow); }
 
     const acts = $('vcHudActs');
     if (acts) {
@@ -176,6 +181,33 @@ const VoiceUI = (() => {
     syncMicButtons();
     pushDesktopHud(visible);
     syncHints();
+  }
+
+  // What it heard, a word at a time (when it's the words heard: about to be sent, or just dictated or sent). The same
+  // line drawn again isn't started over.
+  function renderSub() {
+    const el = $('vcHudSub');
+    if (!el) return;
+    const sub = st.sub || '';
+    const heard = sub && (st.mode === 'countdown' || (st.mode === 'done' && /^“[^”]*”$/.test(sub)));
+    if (heard && el._heard === sub) return;
+    el._heard = heard ? sub : null;
+    if (!heard) { el.textContent = sub; return; }
+    const words = sub.split(/\s+/).filter(Boolean);
+    const step = Math.min(28, 600 / Math.max(1, words.length));
+    el.replaceChildren(...words.flatMap((w, i) => {
+      const span = document.createElement('span');
+      span.className = 'vh-w';
+      span.style.setProperty('--d', `${Math.round(i * step)}ms`);
+      span.textContent = w;
+      return i ? [' ', span] : [span];
+    }));
+  }
+
+  // The window's edges glow while voice is awake after the wake word, so you can see it's listening to you.
+  function awake(on) {
+    if (!$('vcGlow')) document.body.insertAdjacentHTML('beforeend', '<div id="vcGlow" class="vc-glow" aria-hidden="true"></div>');
+    document.documentElement.classList.toggle('vc-awake', !!on);
   }
 
   // The numbers on the chats stay while voice listens, works it out or asks which one, and go a few seconds after.
@@ -259,6 +291,13 @@ const VoiceUI = (() => {
     }
     const meter = $('vcMeterBar');
     if (meter) meter.style.width = `${Math.round(st.level * 100)}%`;
+    // The mic button's ring follows how loud you are while it listens.
+    for (const id of ['cVoice', 'v6LVoice']) {
+      const b = $(id);
+      if (!b) continue;
+      if (st.mode === 'listening') b.style.setProperty('--vc-level', st.level.toFixed(2));
+      else b.style.removeProperty('--vc-level');
+    }
   }
 
   function syncMicButtons() {
@@ -658,6 +697,7 @@ const VoiceUI = (() => {
 
     const useVad = canVad() && ['toggle', 'wake', 'confirm', 'choice'].includes(source);
     const c = openChat();
+    st.fromWake = source === 'wake' || (source === 'choice' && st.fromWake);
     st.source = source;
     st.target = { chatKey: c ? c.key : null };
     st.tint = activeTint();
@@ -1264,6 +1304,7 @@ const VoiceUI = (() => {
     flashHud,
     askConfirm,
     cancelCountdown,
+    awake,
     onChatEvent,
     state: () => ({ mode: st.mode, source: st.source, tint: st.tint, wakeRunning: st.wakeRunning, wakeMute: st.wakeMute, choosing: st.pendingChoice ? st.pendingChoice.cmd.choices.map(c => c.title) : null }),
   };
