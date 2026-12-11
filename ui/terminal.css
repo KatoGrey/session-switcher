@@ -516,13 +516,16 @@ body.remote-device .code-paste { display: none !important; }
 }
 
 /* ---------- Live Git Branch + +N -M Diff Stat Badge (#cGit) & Sidebar Stats ---------- */
+/* Added lines: the shared green is too pale to read on a light page, so light themes get a deeper one. */
+.c-git, .git-stat, .chg-fs { --git-add: var(--ok, #6db57d); }
+html[data-mode="light"]:where(:not([data-family="saga"])) :is(.c-git, .git-stat, .chg-fs) { --git-add: rgb(20 100 55); }
 .c-git {
   display: inline-flex;
   align-items: center;
   gap: 0;
   border-radius: 999px;
   border: 1px solid var(--seam-2);
-  background: color-mix(in srgb, var(--vellum-2, var(--vellum)) 82%, transparent);
+  background: var(--vellum-2, var(--vellum));
   overflow: hidden;
   max-width: 260px;
   flex-shrink: 1;
@@ -563,7 +566,7 @@ body.remote-device .code-paste { display: none !important; }
   border-radius: 4px;
   background: color-mix(in srgb, var(--focus, var(--gilt)) 22%, transparent);
   color: var(--parch);
-  font: 650 9.5px/1.1 var(--f-ui, var(--f-label));
+  font: 650 11px/1.1 var(--f-ui, var(--f-label));
   letter-spacing: .04em;
 }
 .c-git-br:hover, .c-git-stat:hover {
@@ -576,7 +579,7 @@ body.remote-device .code-paste { display: none !important; }
   gap: 5px;
   flex: none;
 }
-.c-git-stat .d-add { color: var(--ok, #6db57d); font-style: normal; font-weight: 600; }
+.c-git-stat .d-add { color: var(--git-add); font-style: normal; font-weight: 600; }
 .c-git-stat .d-del { color: var(--ember, #d96b6b); font-style: normal; font-weight: 600; }
 .c-git-stat .d-files { color: var(--ash); font-style: normal; }
 :root.v6:not([data-family]) .chat .c-git {
@@ -596,16 +599,16 @@ body.remote-device .code-paste { display: none !important; }
   align-items: center;
   gap: 3px;
   margin-left: 6px;
-  font: 550 10.5px/1 var(--f-mono);
+  font: 550 11px/1 var(--f-mono);
   vertical-align: baseline;
 }
-.git-stat .gs-a { color: var(--ok, #6db57d); }
+.git-stat .gs-a { color: var(--git-add); }
 .git-stat .gs-d { color: var(--ember, #d96b6b); }
 .git-stat .gs-wt { color: var(--gilt, var(--focus)); }
 
 /* Diff modal per-file +N -M summary */
 .chg-fs { margin-left: auto; font: 500 11.5px/1 var(--f-mono); }
-.chg-fs .d-add { color: var(--ok, #6db57d); font-style: normal; }
+.chg-fs .d-add { color: var(--git-add); font-style: normal; }
 .chg-fs .d-del { color: var(--ember, #d96b6b); font-style: normal; }
 
 /* New Chat dialog: Isolated Git Worktree toggle */
@@ -616,7 +619,7 @@ body.remote-device .code-paste { display: none !important; }
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid var(--seam);
-  background: color-mix(in srgb, var(--vellum-2, var(--vellum)) 60%, transparent);
+  background: var(--vellum-2, var(--vellum));
 }
 .nc-wt[hidden] { display: none; }
 .nc-wt-slug {
