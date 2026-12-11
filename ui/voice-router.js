@@ -670,6 +670,8 @@ const VoiceRouter = (() => {
       chatBusy: !!(inChat && openChat() && (C.state === 'busy' || C.state === 'waiting')),
       hasDraft: !!(ta && ta.value.trim()),
       canUndo: !!canUndo || recent(exported.lastSwitch),
+      // The numbers on the chats while listening ("open 3"), as they were when shown.
+      hints: typeof VoiceHints === 'object' && VoiceHints.shown() ? VoiceHints.list() : [],
       projects: (S && S.projects) || [],
       activity: (S && S.activity) || [],
     };

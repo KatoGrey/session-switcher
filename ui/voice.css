@@ -233,7 +233,8 @@ body:not(.motion) .vc-hud { transition: none !important; }
 .vc-hud-s { font-size: 11.5px; color: var(--ash, #a49c90); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
 .vc-hud-acts { display: flex; align-items: center; gap: 6px; flex: none; }
 /* "Which one?": a numbered button per chat (its title is in the line beside them and on hover). */
-.vc-hud .vc-pick { min-width: 30px; justify-content: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vc-hud .vc-pick { min-width: 30px; justify-content: center; font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px var(--seam-2, rgb(127 127 127 / .35)); }
+.vc-hud.vc-choosing .vc-hud-s { white-space: pre-line; line-height: 1.45; margin-top: 3px; }
 .vc-hud[data-state="choose"] .vc-hud-dot { background: var(--vc-accent, var(--focus, #c9a24a)); box-shadow: 0 0 10px var(--vc-accent, var(--focus, #c9a24a)); }
 
 .vc-hud-bar {
@@ -355,4 +356,25 @@ body:not(.motion) :is(.vc-iw-dot, .vc-iw-bars i) { animation: none !important; t
 @media (prefers-reduced-motion: reduce) {
   .vc-hud, .vc-hud-bars i, .vc-hud-bar > i, .v6-l-mic, .vc-iw-bars i, .vc-iw-dot { transition: none !important; animation: none !important; }
   .vc-hud[data-state="listening"] .vc-hud-dot, .vc-hud[data-state="transcribing"] .vc-hud-bars i { animation: none !important; }
+}
+
+/* Numbers on the chats you can see while voice listens ("open 3"). One fixed overlay; the rows aren't touched.
+   The badge is the theme's text colour on its page colour turned round, so it reads on any row. */
+.vc-hints { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; }
+.vc-hints .vh-badge {
+  position: fixed; display: grid; place-items: center;
+  min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px;
+  font: 700 12px/1 var(--f-ui, system-ui, sans-serif); font-variant-numeric: tabular-nums;
+  background: var(--parch, #ede6d9); color: var(--vellum, #14111a);
+  box-shadow: 0 0 0 2px var(--vellum, #14111a), 0 2px 8px rgb(0 0 0 / .35);
+}
+.vc-hints .vh-badge[hidden] { display: none; }
+:where(:root:not([data-family="saga"])) body.motion .vc-hints .vh-badge {
+  animation: vh-pop .18s cubic-bezier(.2, .8, .2, 1) both;
+  animation-delay: calc(var(--i, 0) * 18ms);
+}
+@keyframes vh-pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+body:not(.motion) .vc-hints .vh-badge { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .vc-hints .vh-badge { animation: none !important; }
 }

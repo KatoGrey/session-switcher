@@ -10,6 +10,14 @@ async function waitFor(b, expr) {
   throw new Error(`Timed out waiting for: ${expr}`);
 }
 
+// Home with its chat cards in view (in a chat, the new look's sidebar keeps its chats below the fold at test size).
+async function homeCards(b) {
+  await b.eval(`if (ChatUI.isOpen()) ChatUI.close(); go('hub'); renderHub();`);
+  await waitFor(b, '!ChatUI.isOpen() && document.querySelector("#awaitList > [data-k]")');
+  await b.eval(`document.getElementById('awaitList').scrollIntoView({ block: 'start' })`);
+  await sleep(600);
+}
+
 module.exports = [
   {
     name: 'voice',
@@ -125,6 +133,8 @@ module.exports = [
       `);
       t.check('the demo has two chats to choose between', pair.length === 2, pair);
       await b.eval(`await VoiceUI.handleTranscript('Hey Switcher, open the lantern quest chat.', 30, 'wake');`);
+      if (process.env.SHOTS) await b.shot(require('path').join(process.env.SHOTS, `voice-choose${process.env.SS_TEST_V6 ? '-v6' : ''}.png`));
+      await sleep(500);   // listening for the answer has started, or (no microphone here) failed back to the question
       const asked = await b.eval(`const hud = document.getElementById('voiceHud'); return { choosing: VoiceUI.state().choosing, state: hud.dataset.state, picks: hud.querySelectorAll('.vc-pick').length, text: hud.textContent, key: C.key }`);
       t.check('two chats that fit as well ask “Which one?” with a numbered button each (and listen for the answer, hands-free), and nothing moves yet',
         (asked.state === 'choose' || asked.state === 'listening') && asked.picks === 2 && /Which one/.test(asked.text) && asked.key === here.key && (asked.choosing || []).length === 2, asked);
@@ -148,6 +158,47 @@ module.exports = [
         await b.eval(`return /Nothing waiting in/.test(document.getElementById('voiceHud').textContent) && C.key === ${JSON.stringify(here.key)} && !document.getElementById('cText').value.trim()`)
         && calls.filter(([p]) => p === '/api/chat/permission').length === permBefore);
       await b.eval(`for (const [k, t] of window.__titles) { const x = S.activity.find(y => y.key === k); if (x) x.title = t; }`);
+
+      // Numbers on the chats you can see while listening: "open 2" means the second as numbered. In a chat (classic
+      // look) they go on the open-chats rail; on Home (new look) on the "Awaiting you" and "At work" cards.
+      const numbered = () => b.eval(`
+        const n = VoiceHints.show();
+        const list = VoiceHints.list();
+        const badges = [...document.querySelectorAll('#vcHints .vh-badge')];
+        const placed = badges.map((el, i) => {
+          const r = el.getBoundingClientRect(), row = VoiceHints.rowFor(list[i]), rr = row && row.getBoundingClientRect();
+          const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          return { n: el.textContent, ok: !!rr && cy >= rr.top && cy <= rr.bottom && Math.abs(cx - Math.max(rr.left, 0)) <= 14 };
+        });
+        return { n, count: list.length, badges: badges.length, numbers: placed.map(p => p.n).join(','), placed: placed.every(p => p.ok), list };
+      `);
+      const goodNumbers = h => h.n >= 2 && h.n <= 9 && h.badges === h.n && h.count === h.n && h.numbers === Array.from({ length: h.n }, (_, i) => i + 1).join(',') && h.placed;
+      await b.eval(`V6.set(false); renderHub(); if (ChatUI.renderRail) ChatUI.renderRail();`);
+      await waitFor(b, 'ChatUI.isOpen() && document.querySelector("#cRailList .ri")');
+      await sleep(600);   // the rail has slid in
+      const railHints = await numbered();
+      t.check('in a chat, the open chats on the rail get numbers from 1, each on its row', goodNumbers(railHints), railHints);
+      if (process.env.SHOTS) await b.shot(require('path').join(process.env.SHOTS, 'voice-hints-rail.png'));
+      await b.eval(`VoiceHints.hide(); V6.set(true);`);
+      await homeCards(b);
+      const hints = await numbered();
+      t.check('on Home, the chat cards you can see get numbers from 1, each by its title', goodNumbers(hints), hints);
+      if (process.env.SHOTS) await b.shot(require('path').join(process.env.SHOTS, 'voice-hints-home.png'));
+      t.check('the numbers stay as shown when the lists redraw', await b.eval(`const before = JSON.stringify(VoiceHints.list()); renderNav(); renderHub(); return JSON.stringify(VoiceHints.list()) === before`));
+      // A number past the first, said as a word, for a chat the stand-in opens as itself (it opens k-bard as its partner).
+      const at = Math.max(1, hints.list.findIndex((h, i) => i >= 1 && (h.key ? h.key !== 'k-bard' : !!h.sessionId)));
+      const word = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][at];
+      const target = hints.list[at];
+      await b.eval(`await VoiceUI.handleTranscript('Hey Switcher, open ${word}.', 20, 'wake');`);
+      await waitFor(b, target.key ? `C.key === ${JSON.stringify(target.key)}` : `ChatUI.isOpen() && String((C.watch && C.watch.sessionId) || C.sessionId || '').toLowerCase() === ${JSON.stringify(String(target.sessionId || '').toLowerCase())}`);
+      t.check(`“open ${word}” opens the chat numbered ${at + 1}`, true, target);
+      await b.eval(`VoiceHints.hide();`);
+      t.check('and the numbers go away', await b.eval(`return !document.getElementById('vcHints') && !VoiceHints.shown() && VoiceHints.list().length === 0`));
+      await homeCards(b);
+      const fromPtt = await b.eval(`const ok = await VoiceUI.beginListening('ptt'); const on = VoiceHints.shown(); await VoiceUI.cancelAll(); return { ok, on, after: VoiceHints.shown() }`);
+      t.check('push-to-talk shows the numbers while listening, and Esc/Cancel takes them away', fromPtt.on && !fromPtt.after, fromPtt);   // (the test browser has no microphone, so ok is false there)
+      await b.eval(`await openActivity(S.activity.find(x => x.key === ${JSON.stringify(here.key)}));`);
+      await waitFor(b, `C.key === ${JSON.stringify(here.key)}`);
 
       // Switch to countdown mode and confirm Escape cancels without sending.
       await b.eval(`
@@ -186,6 +237,14 @@ module.exports = [
       t.check('Voice HUD respects prefers-reduced-motion', await b.eval(`
         const cs = getComputedStyle(document.getElementById('voiceHud'));
         return cs.animationName === 'none' && (cs.transitionDuration === '0s' || cs.transitionProperty === 'none');
+      `));
+      await homeCards(b);
+      t.check('chat numbers appear without moving under reduced motion', await b.eval(`
+        VoiceHints.show();
+        const bs = [...document.querySelectorAll('#vcHints .vh-badge')];
+        const still = bs.length > 0 && bs.every(el => getComputedStyle(el).animationName === 'none');
+        VoiceHints.hide();
+        return still;
       `));
 
       // 6. Classic layout (V6 off) still renders Setup → Voice cleanly with zero script errors.

@@ -47,6 +47,7 @@ const VoiceUI = (() => {
     pendingChoice: null, // "Which one?" asked: { cmd } (a pick-chat command) until it's answered or lapses
     choiceTimer: null,
     cutSend: 0,          // when talking last cut a countdown short (the words stayed in the box, unsent)
+    hintTimer: null,
   };
 
   // The open chat's state. `C` is a top-level const in chat-feed.js, so it is never on window.
@@ -143,6 +144,8 @@ const VoiceUI = (() => {
     el.dataset.state = st.mode;
     el.dataset.tint = st.tint;
     el.classList.toggle('on', visible);
+    // "Which one?": the choices one per line.
+    el.classList.toggle('vc-choosing', !!st.pendingChoice && (st.mode === 'choose' || (st.mode === 'listening' && st.source === 'choice')));
     document.body.classList.toggle('voice-hud-on', visible);
     syncHudLayer(false, visible);
     if ($('vcHudTitle')) $('vcHudTitle').textContent = st.title || '';
@@ -172,6 +175,15 @@ const VoiceUI = (() => {
     updateBars(st.level);
     syncMicButtons();
     pushDesktopHud(visible);
+    syncHints();
+  }
+
+  // The numbers on the chats stay while voice listens, works it out or asks which one, and go a few seconds after.
+  function syncHints() {
+    if (typeof VoiceHints !== 'object') return;
+    clearTimeout(st.hintTimer);
+    if (['listening', 'transcribing', 'choose'].includes(st.mode) || !VoiceHints.shown()) return;
+    st.hintTimer = setTimeout(() => { if (!['listening', 'transcribing', 'choose'].includes(st.mode)) VoiceHints.hide(); }, 4000);
   }
 
   // Inline reactive voice waveform inside the chat composer (.c-box) or V6 Home box (.v6-l-box)
@@ -410,7 +422,7 @@ const VoiceUI = (() => {
     st.pendingChoice = { cmd };
     st.mode = 'choose';
     st.title = 'Which one?';
-    st.sub = cmd.choices.map((c, i) => `${i + 1} ${String(c.title || 'Untitled').slice(0, 40)}`).join(' · ');
+    st.sub = cmd.choices.map((c, i) => `${i + 1}  ${String(c.title || 'Untitled').slice(0, 48)}`).join('\n');
     renderHud();
     if (cfg().chimes !== false) VoiceAudio.cue('start');
     const lapse = () => { clearTimeout(st.choiceTimer); st.choiceTimer = setTimeout(() => { if (st.pendingChoice && st.pendingChoice.cmd === cmd && st.mode === 'choose') { dropChoice(); flashHud('done', 'No chat picked', '', 1200); } }, 12000); };
@@ -494,6 +506,8 @@ const VoiceUI = (() => {
     st.gen++; // whatever is still on its way back (a transcription, a voice-activity result) is dropped
     clearTimeout(st.choiceTimer);
     st.pendingChoice = null;
+    clearTimeout(st.hintTimer);
+    if (typeof VoiceHints === 'object') VoiceHints.hide();
     if (st.abort) { try { st.abort.abort(); } catch { /* done */ } st.abort = null; }
     clearTimeout(st.hideTimer);
     clearTimeout(st.maxTimer);
@@ -652,6 +666,8 @@ const VoiceUI = (() => {
     st.sub = source === 'confirm' || source === 'choice' ? st.sub : source === 'ptt' ? 'Release key to transcribe' : 'Speak now · click Done or press Esc';
     st.vadQueue = useVad ? carry : [];
     renderHud();
+    // Numbers on the chats you can see, for "open 3": said to Switcher or by its keys, not into one chat's own mic.
+    if (['wake', 'toggle', 'ptt'].includes(source) && typeof VoiceHints === 'object') VoiceHints.show();
     if (cfg().chimes !== false) VoiceAudio.cue(source === 'wake' ? 'wake' : 'start');
 
     st.vadReady = useVad
@@ -683,6 +699,17 @@ const VoiceUI = (() => {
       return true;
     } catch (err) {
       if ((err && err.cancelled) || gen !== st.gen) return false;
+      // Couldn't listen for the answer to "which one?": the question and its buttons stay, to click or say later
+      // (or, already answered another way, nothing more is shown).
+      if (source === 'choice') {
+        if (st.mode === 'listening' && st.source === 'choice') {
+          st.source = null;
+          st.mode = st.pendingChoice ? 'choose' : 'idle';
+          st.title = st.pendingChoice ? 'Which one?' : '';
+          renderHud();
+        }
+        return false;
+      }
       st.mode = 'error';
       st.title = 'Microphone unavailable';
       const macDenied = S && S.platform === 'darwin' && (err.name === 'NotAllowedError' || /denied|permission/i.test(err.message || ''));
