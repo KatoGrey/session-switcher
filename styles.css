@@ -285,6 +285,7 @@ body.nav-sizing,body.nav-sizing *{cursor:col-resize!important;user-select:none}
 .o-title button:focus-visible{outline:2px solid var(--gilt);outline-offset:3px}
 .o-where{margin:-4px 0 0;font:italic 14px/1.4 var(--f-body);color:var(--ash);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .o-where .ring{display:inline-block;width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--ring);margin:0 5px 0 2px;vertical-align:0}
+:where(:root:not([data-family="saga"])) :is(.tr-where,.mc-t-where,.vp-t small) .ring{display:inline-block;width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--ring);margin:0 5px 0 2px;vertical-align:0}
 .o-step{display:flex;gap:8px;align-items:baseline;min-width:0;font-size:14px;color:var(--parch-2);padding:7px 10px;border-radius:5px;background:rgb(var(--c-0a090c) / .55);border:1px solid var(--seam)}
 .o-step .v{flex:none;font:600 10px/1 var(--f-label);letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
 .o-step code{font:12.5px/1.4 var(--f-mono);color:var(--parch-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}

@@ -44,6 +44,9 @@ module.exports = [
       t.check('Ctrl+Shift+A opens Triage Deck with stacked depth & Decision controls for the first waiting approval',
         initial.open && initial.count === '1 of 2' && initial.ghosts >= 1 && initial.hasAllow && initial.hasAlways && initial.hasDeny && /Hydroponics/.test(initial.title),
         initial);
+      // The account ring beside "as <account>" is drawn (it used to be an empty gap).
+      const ringT = await b.eval(`const r = document.querySelector('#triageDlg .tr-where .ring'); if (!r) return null; return { w: r.getBoundingClientRect().width, shadow: getComputedStyle(r).boxShadow };`);
+      t.check('Triage card draws the account ring beside "as <account>"', !!ringT && ringT.w >= 6 && ringT.shadow !== 'none', ringT);
 
       // 2. Pressing D opens Deny note; Esc closes ONLY the note (keeps Triage open).
       await b.eval(`document.getElementById('triageDlg').dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true, cancelable: true }));`);
@@ -209,6 +212,18 @@ module.exports = [
       t.check('Mission Control Grid renders waiting, working, and ready agent tiles side by side with filters',
         gridState.open && gridState.count >= 3 && gridState.hasNeeds && gridState.hasWorking && gridState.hasReply && gridState.filters.includes('needs') && gridState.filters.includes('working'),
         gridState);
+      const mcPolish = await b.eval(`
+        const d = document.getElementById('missionDlg');
+        const r = d.querySelector('.mc-t-where .ring');
+        const seen = d.querySelector('[data-mc="seen"]');
+        const chips = [...d.querySelectorAll('[data-mc-filter]')].map(x => ({ k: x.dataset.mcFilter, t: x.textContent }));
+        return { ring: r ? { w: r.getBoundingClientRect().width, shadow: getComputedStyle(r).boxShadow } : null, seen: seen && seen.getAttribute('aria-label'), chips };
+      `);
+      t.check('Mission Control tiles draw the account ring beside "as <account>"', !!mcPolish.ring && mcPolish.ring.w >= 6 && mcPolish.ring.shadow !== 'none', mcPolish.ring);
+      t.check('Mission Control "Mark as read" icon button has an accessible name', mcPolish.seen === 'Mark as read', mcPolish.seen);
+      const provChips = mcPolish.chips.filter(c => ['claude', 'codex', 'gemini', 'cursor'].includes(c.k));
+      t.check('Mission Control offers assistant chips only to tell two or more apart, each with its count',
+        (provChips.length === 0 || provChips.length >= 2) && provChips.every(c => /\\(\\d+\\)$/.test(c.t)), mcPolish.chips);
 
       // 2. Filter chip narrows grid cleanly; inline Allow, Stop, and quick reply work directly inside tiles.
       await b.eval(`document.querySelector('#missionDlg [data-mc-filter="working"]').click();`);

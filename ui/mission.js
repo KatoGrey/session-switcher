@@ -118,7 +118,7 @@ const Mission = (() => {
         <span class="mc-t-state"><span class="${dotCls}" aria-hidden="true"></span>${esc(stateLabel)}</span>
         <span class="mc-t-prov ${esc(prov)}"><i aria-hidden="true"></i>${esc(provLabel)}</span>
         <div class="mc-t-acts">
-          ${isReply ? `<button type="button" class="btn quiet sm" data-mc="seen" title="Mark as read">${ICON.check}</button>` : ''}
+          ${isReply ? `<button type="button" class="btn quiet sm" data-mc="seen" title="Mark as read" aria-label="Mark as read">${ICON.check}</button>` : ''}
           <button type="button" class="btn quiet sm" data-mc="open" title="Open full chat">Open</button>
         </div>
       </div>
@@ -142,7 +142,8 @@ const Mission = (() => {
       ['all', `All (${all.length})`],
       ...(needsN ? [['needs', `Awaiting (${needsN})`]] : []),
       ...(workN ? [['working', `Working (${workN})`]] : []),
-      ...provs.filter(p => ['claude', 'codex', 'gemini', 'cursor'].includes(p)).map(p => [p, PROV_NAME[p] || p]),
+      // One assistant chip would only repeat All, so they show when there are two or more to tell apart.
+      ...(provs.length > 1 ? provs.filter(p => ['claude', 'codex', 'gemini', 'cursor'].includes(p)).map(p => [p, `${PROV_NAME[p] || p} (${all.filter(x => (x.provider || 'claude') === p).length})`]) : []),
     ];
     if (!filters.some(([k]) => k === st.filter)) st.filter = 'all';
     const fEl = $('mcFilters');
