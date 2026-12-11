@@ -191,15 +191,22 @@ test('terminal manager: real cross-platform PTY runs a command, resizes cleanly,
   assert.equal(resized.cols, 112);
   assert.equal(resized.rows, 32);
 
-  const marker = `PTY_CHECK_${Date.now()}`;
+  // The command prints its marker in capitals with the width it sees: neither is in the typed text, so
+  // the shell's echo of the command can't pass for it having run (a shell reading the helper's raw
+  // frames once echoed everything and ran nothing).
+  const lower = `pty_check_${Date.now()}`;
+  const marker = `${lower.toUpperCase()} 112`;
   const nodeBin = process.execPath.includes(' ') ? `"${process.execPath}"` : process.execPath;
   const cmd = process.platform === 'win32'
-    ? `& ${nodeBin} -e "console.log('${marker}')"\r`
-    : `${nodeBin} -e "console.log('${marker}')"\r`;
-  mgr.write(sess.id, cmd);
+    ? `& ${nodeBin} -e "console.log('${lower}'.toUpperCase(), process.stdout.columns)"`
+    : `${nodeBin} -e "console.log('${lower}'.toUpperCase(), process.stdout.columns)"`;
+  // Typed a key at a time, the way the terminal pane sends it.
+  for (const ch of cmd) { mgr.write(sess.id, ch); await sleep(4); }
+  mgr.write(sess.id, '\r');
 
-  for (let i = 0; i < 120 && !output.includes(marker); i++) await sleep(100);
-  assert.ok(output.includes(marker), `expected real PTY output to contain ${marker}, got: ${output.slice(-300)}`);
+  for (let i = 0; i < 150 && !plain(output).includes(marker); i++) await sleep(100);
+  assert.ok(plain(output).includes(marker), `expected real PTY output to contain ${marker}, got: ${JSON.stringify(output.slice(-300))}`);
+  assert.ok(!output.includes('\u0000'), 'no raw frame bytes reach the shell');
 
   // Reattaching another client replays the scrollback containing the marker.
   let replayed = '';
@@ -210,16 +217,17 @@ test('terminal manager: real cross-platform PTY runs a command, resizes cleanly,
     onClose: () => {},
     close: () => {},
   });
-  assert.ok(replayed.includes(marker), 'scrollback replays recent output on reattach');
+  assert.ok(plain(replayed).includes(marker), 'scrollback replays recent output on reattach');
 
   await mgr.kill(sess.id);
   assert.equal(mgr.list().length, 0);
 
   // Initial cmd passed to create() runs automatically once the shell prompt settles.
-  const m2 = `PTY_INIT_${Date.now()}`;
+  const lower2 = `pty_init_${Date.now()}`;
+  const m2 = lower2.toUpperCase();
   const initCmd = process.platform === 'win32'
-    ? `& ${nodeBin} -e "console.log('${m2}')"`
-    : `${nodeBin} -e "console.log('${m2}')"`;
+    ? `& ${nodeBin} -e "console.log('${lower2}'.toUpperCase())"`
+    : `${nodeBin} -e "console.log('${lower2}'.toUpperCase())"`;
   const s2 = mgr.create({ cwd: workDir, cols: 90, rows: 24, cmd: initCmd });
   let out2 = '';
   mgr.attach(s2.id, {
@@ -229,8 +237,8 @@ test('terminal manager: real cross-platform PTY runs a command, resizes cleanly,
     onClose: () => {},
     close: () => {},
   });
-  for (let i = 0; i < 120 && !out2.includes(m2); i++) await sleep(100);
-  assert.ok(out2.includes(m2), `expected initial cmd output to contain ${m2}, got: ${out2.slice(-300)}`);
+  for (let i = 0; i < 150 && !plain(out2).includes(m2); i++) await sleep(100);
+  assert.ok(plain(out2).includes(m2), `expected initial cmd output to contain ${m2}, got: ${out2.slice(-300)}`);
   await mgr.kill(s2.id);
 });
 

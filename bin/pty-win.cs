@@ -19,6 +19,7 @@ internal static class PtyWin
     private const int PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016;
     private const uint INFINITE = 0xFFFFFFFF;
     private const uint HANDLE_FLAG_INHERIT = 0x00000001;
+    private const int STARTF_USESTDHANDLES = 0x00000100;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct COORD
@@ -193,6 +194,9 @@ internal static class PtyWin
             var si = new STARTUPINFOEX();
             si.StartupInfo.cb = Marshal.SizeOf(typeof(STARTUPINFOEX));
             si.lpAttributeList = attrList;
+            // Without this the shell takes this helper's own stdin pipe as its input and reads the
+            // framed bytes meant for the loop below: typed keys never run and resizes show as junk.
+            si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
 
             if (!CreateProcessW(null, cmdLine, IntPtr.Zero, IntPtr.Zero, false, EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT, IntPtr.Zero, Environment.CurrentDirectory, ref si, out pi))
             {
