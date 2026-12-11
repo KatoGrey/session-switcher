@@ -5223,6 +5223,8 @@ server.on('upgrade', (req, socket, head) => {
   const host = req.headers.host || '';
   if (host !== `127.0.0.1:${PORT}` && host !== `localhost:${PORT}`) return wsLib.rejectUpgrade(socket, 403, 'Forbidden');
   if (req.headers.origin && !ORIGINS.has(req.headers.origin)) return wsLib.rejectUpgrade(socket, 403, 'Forbidden');
+  const sfs = req.headers['sec-fetch-site'];
+  if (sfs && sfs !== 'same-origin' && sfs !== 'none') return wsLib.rejectUpgrade(socket, 403, 'Forbidden');
   let url;
   try { url = new URL(req.url, `http://${host}`); } catch { return wsLib.rejectUpgrade(socket, 400, 'Bad Request'); }
   if (url.pathname !== '/ws/terminal') return wsLib.rejectUpgrade(socket, 404, 'Not Found');
