@@ -100,6 +100,55 @@ module.exports = [
       await b.eval(`await openActivity(S.activity.find(x => x.key === ${JSON.stringify(here.key)}));`);
       await waitFor(b, `ChatUI.isOpen() && C.key === ${JSON.stringify(here.key)}`);
 
+      // Go back and undo: to the chat voice moved you from, and only when it did.
+      await b.eval(`VoiceRouter.lastSwitch = null; document.getElementById('cText').value = ''; await VoiceUI.handleTranscript('Hey Switcher, go back.', 20, 'wake');`);
+      t.check('“go back” with no voice switch says so and stays put', await b.eval(`return C.key === ${JSON.stringify(here.key)} && /Nothing to go back to/.test(document.getElementById('voiceHud').textContent) && !document.getElementById('cText').value.trim()`));
+      await b.eval(`await VoiceUI.handleTranscript(${JSON.stringify(`Hey Switcher, open the ${here.other.title} chat.`)}, 30, 'wake');`);
+      await waitFor(b, `C.key === ${JSON.stringify(here.other.key)}`);
+      await b.eval(`await VoiceUI.handleTranscript('Go back', 20, 'ptt');`);
+      await waitFor(b, `C.key === ${JSON.stringify(here.key)}`);
+      t.check('“go back” returns to the chat it switched from', await b.eval(`return C.key === ${JSON.stringify(here.key)} && /Back to/.test(document.getElementById('voiceHud').textContent)`));
+      await b.eval(`await VoiceUI.handleTranscript(${JSON.stringify(`Hey Switcher, open the ${here.other.title} chat.`)}, 30, 'wake');`);
+      await waitFor(b, `C.key === ${JSON.stringify(here.other.key)}`);
+      await b.eval(`await VoiceUI.handleTranscript('Hey Switcher, undo that.', 20, 'wake');`);
+      await waitFor(b, `C.key === ${JSON.stringify(here.key)}`);
+      t.check('“undo that” right after a voice switch goes back', await b.eval(`return C.key === ${JSON.stringify(here.key)} && !document.getElementById('cText').value.trim()`));
+
+      // Which one: two open chats (this one and another) that fit what was said about as well. The one with nothing
+      // waiting is the "shader" one, for the approval check below.
+      const pair = await b.eval(`
+        const two = [S.activity.find(x => x.key === C.key), S.activity.find(x => x.key === ${JSON.stringify(here.other.key)})].filter(Boolean);
+        window.__titles = two.map(x => [x.key, x.title]);
+        if ((two[0].pending || []).length) two.reverse();
+        two[0].title = 'Lantern quest shader'; two[1].title = 'Lantern quest particles';
+        return two.map(x => x.key);
+      `);
+      t.check('the demo has two chats to choose between', pair.length === 2, pair);
+      await b.eval(`await VoiceUI.handleTranscript('Hey Switcher, open the lantern quest chat.', 30, 'wake');`);
+      const asked = await b.eval(`const hud = document.getElementById('voiceHud'); return { choosing: VoiceUI.state().choosing, state: hud.dataset.state, picks: hud.querySelectorAll('.vc-pick').length, text: hud.textContent, key: C.key }`);
+      t.check('two chats that fit as well ask “Which one?” with a numbered button each (and listen for the answer, hands-free), and nothing moves yet',
+        (asked.state === 'choose' || asked.state === 'listening') && asked.picks === 2 && /Which one/.test(asked.text) && asked.key === here.key && (asked.choosing || []).length === 2, asked);
+      // The answer is the number of the other chat.
+      const wantKey = here.other.key;
+      const answer = await b.eval(`const i = VoiceUI.state().choosing.findIndex(t => S.activity.find(x => x.title === t).key === ${JSON.stringify(wantKey)}); return ['One.', 'Two.'][i]`);
+      await b.eval(`await VoiceUI.handleTranscript(${JSON.stringify(answer)}, 10, 'ptt');`);
+      await waitFor(b, `C.key === ${JSON.stringify(wantKey)}`);
+      t.check('answering with its number opens that one', await b.eval(`return C.key === ${JSON.stringify(wantKey)} && !VoiceUI.state().choosing`), answer);
+      await b.eval(`await openActivity(S.activity.find(x => x.key === ${JSON.stringify(here.key)}));`);
+      await waitFor(b, `C.key === ${JSON.stringify(here.key)}`);
+      await b.eval(`document.getElementById('cText').value = ''; await VoiceUI.handleTranscript('Hey Switcher, open the lantern quest chat.', 30, 'wake');`);
+      await b.eval(`await VoiceUI.handleTranscript('Refactor the lantern loader next.', 30, 'ptt');`);
+      t.check('an ordinary sentence instead of an answer: the question lapses and the words are typed as usual',
+        await b.eval(`return !VoiceUI.state().choosing && C.key === ${JSON.stringify(here.key)} && document.getElementById('cText').value.includes('Refactor the lantern loader next.')`));
+
+      // Actions on a chat by its name.
+      const permBefore = calls.filter(([p]) => p === '/api/chat/permission').length;
+      await b.eval(`document.getElementById('cText').value = ''; await VoiceUI.handleTranscript('Hey Switcher, allow the lantern quest shader chat.', 30, 'wake');`);
+      t.check('“allow the <chat> chat” with nothing waiting there says so and answers nothing',
+        await b.eval(`return /Nothing waiting in/.test(document.getElementById('voiceHud').textContent) && C.key === ${JSON.stringify(here.key)} && !document.getElementById('cText').value.trim()`)
+        && calls.filter(([p]) => p === '/api/chat/permission').length === permBefore);
+      await b.eval(`for (const [k, t] of window.__titles) { const x = S.activity.find(y => y.key === k); if (x) x.title = t; }`);
+
       // Switch to countdown mode and confirm Escape cancels without sending.
       await b.eval(`
         S.voice.config.sendMode = 'countdown';

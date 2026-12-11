@@ -292,6 +292,89 @@ test('voice-router: prose that starts like a command but names no chat stays dic
   ]) assert.equal(vr.parse(said, ctx).type, 'dictate', said);
 });
 
+test('voice-router: two chats that fit as well as each other ask which one', () => {
+  const vr = require('../ui/voice-router');
+  const ctx = withHistory();
+  ctx.activity.push({ key: 'k5', title: 'Neon rain particles', folder: 'Neon Courier', provider: 'claude', pending: [] });
+  const open = vr.parse('Open the neon rain chat', ctx);
+  assert.equal(open.type, 'pick-chat');
+  const keys = open.choices.map(c => c.activity && c.activity.key);
+  assert.ok(keys.includes('k2') && keys.includes('k5'), keys.join());
+  assert.equal(open.then.type, 'switch-chat');
+  const send = vr.parse('Send to the neon rain chat saying darker', ctx);
+  assert.equal(send.type, 'pick-chat');
+  assert.equal(send.then.type, 'send-to-chat');
+  assert.equal(send.then.message, 'darker');
+  // The whole title said: no question.
+  assert.equal(vr.parse('Open the neon rain shader chat', ctx).activity.key, 'k2');
+  // Older chats with the same title are one name: the newest, not a choice.
+  ctx.projects[0].sessions.push({ id: 's-old-b', title: 'Tavern menu music pass', updated: 900 });
+  const dup = vr.parse('Open the tavern menu music chat', ctx);
+  assert.deepEqual([dup.type, dup.session && dup.session.id], ['switch-chat', 's-old']);
+  // The answer: a number, or words only one of them has.
+  assert.equal(vr.pickChoice('two', open.choices), 1);
+  assert.equal(vr.pickChoice('The second one.', open.choices), 1);
+  const shaderAt = open.choices.findIndex(c => c.activity.key === 'k2');
+  assert.equal(vr.pickChoice('the shader one', open.choices), shaderAt);
+  assert.equal(vr.pickChoice('neon rain', open.choices), -1);
+  assert.equal(vr.pickChoice('four', open.choices), -1);
+});
+
+test('voice-router: numbers pick the chats as they were numbered', () => {
+  const vr = require('../ui/voice-router');
+  const ctx = { ...withHistory(), hints: [{ key: 'k3' }, { sessionId: 's-old' }, { key: 'k1' }] };
+  const two = vr.parse('Open 2', ctx);
+  assert.equal(two.type, 'switch-chat');
+  assert.equal(two.session && two.session.id, 's-old');
+  assert.equal(vr.parse('open number three', ctx).activity.key, 'k1');
+  assert.equal(vr.parse('Switch to the first one', ctx).activity.key, 'k3');
+  const send = vr.parse('Send to 1 saying shorter please', ctx);
+  assert.deepEqual([send.type, send.activity && send.activity.key, send.message], ['send-to-chat', 'k3', 'shorter please']);
+  const allow = vr.parse('Allow 3', ctx);
+  assert.deepEqual([allow.type, allow.chat && allow.chat.key], ['approve', 'k1']);
+  // No numbers showing: a number isn't a chat.
+  const bare = vr.parse('Open 2', withHistory());
+  assert.ok(!(bare.type === 'switch-chat' && bare.session), JSON.stringify(bare.type));
+  // A number nobody was shown.
+  assert.equal(vr.parse('Open 7', { ...ctx, source: 'wake' }).type, 'not-found');
+});
+
+test('voice-router: approvals, stop and close by chat name', () => {
+  const vr = require('../ui/voice-router');
+  const ctx = withHistory();
+  const p = said => vr.parse(said, ctx);
+  assert.deepEqual([p('Allow the bard rally chat').type, p('Allow the bard rally chat').chat.key], ['approve', 'k1']);
+  assert.deepEqual([p('Deny the bard rally chat').type, p('Deny the bard rally chat').chat.key], ['deny', 'k1']);
+  const note = p('Deny the bard rally chat and tell it to use npm ci');
+  assert.deepEqual([note.type, note.chat.key, note.note], ['deny', 'k1', 'use npm ci']);
+  assert.deepEqual([p('Always allow the bard rally chat').type, p('Always allow the bard rally chat').chat.key], ['always-allow', 'k1']);
+  assert.deepEqual([p('Stop the neon rain shader chat').type, p('Stop the neon rain shader chat').chat.key], ['stop-chat', 'k2']);
+  assert.deepEqual([p('Close the dialogue rewrite chat').type, p('Close the dialogue rewrite chat').chat.key], ['close-chat', 'k3']);
+  assert.deepEqual([p('Pin the bard rally chat').type, p('Pin the bard rally chat').chat.key], ['pin-chat', 'k1']);
+  // The short forms still mean the open chat, and prose stays prose.
+  assert.equal(p('Allow').chat, undefined);
+  assert.equal(p('Close this chat').type, 'close-chat');
+  for (const said of [
+    'Allow users to upload PNG files up to ten megabytes.',
+    'Stop the music when the boss dies.',
+    'Close the modal when someone clicks outside it.',
+    'Deny access to the admin panel for guests.',
+    'Pin the version of the shader compiler.',
+  ]) assert.equal(p(said).type, 'dictate', said);
+});
+
+test('voice-router: go back and undo', () => {
+  const vr = require('../ui/voice-router');
+  const ctx = withHistory();
+  for (const said of ['Go back', 'Take me back.', 'Go back to where I was', 'Back to the last chat']) assert.equal(vr.parse(said, ctx).type, 'go-back', said);
+  assert.equal(vr.parse('Undo that', { ...ctx, source: 'wake' }).type, 'undo');
+  assert.equal(vr.parse('Never mind.', { ...ctx, canUndo: true }).type, 'undo');
+  // Said into a chat with nothing of voice's to undo, it's for the assistant ("undo that change").
+  assert.equal(vr.parse('Undo that', { ...ctx, source: 'chat' }).type, 'dictate');
+  // In triage, "go back" is its previous card.
+  assert.deepEqual(vr.parse('Go back', { ...ctx, inTriage: true }), { type: 'triage-act', action: 'prev' });
+});
+
 test('voice-router: natural prose falls through cleanly to dictation without false command hijacks', () => {
   const vr = require('../ui/voice-router');
   const ctx = sampleCtx();

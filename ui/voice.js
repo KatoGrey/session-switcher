@@ -44,6 +44,9 @@ const VoiceUI = (() => {
     vadReady: null,    // the voice-activity reset, which the first chunk waits for
     routingSource: null,
     confirmTimer: null,
+    pendingChoice: null, // "Which one?" asked: { cmd } (a pick-chat command) until it's answered or lapses
+    choiceTimer: null,
+    cutSend: 0,          // when talking last cut a countdown short (the words stayed in the box, unsent)
   };
 
   // The open chat's state. `C` is a top-level const in chat-feed.js, so it is never on window.
@@ -91,6 +94,8 @@ const VoiceUI = (() => {
       if (a === 'edit') return flushCountdown(false);
       if (a === 'confirm-yes') return resolvePendingConfirm(true);
       if (a === 'confirm-no') return resolvePendingConfirm(false);
+      if (a.startsWith('pick-')) return resolveChoice(Number(a.slice(5)));
+      if (a === 'pick-none') { dropChoice(); return flashHud('done', 'Cancelled', '', 1200); }
     }));
     return el;
   }
@@ -147,6 +152,9 @@ const VoiceUI = (() => {
     if (acts) {
       if (st.mode === 'listening' && st.source === 'confirm') {
         acts.innerHTML = '<button type="button" class="btn prime sm" data-vh="confirm-yes">Confirm</button><button type="button" class="btn quiet sm" data-vh="confirm-no">Cancel</button>';
+      } else if (st.pendingChoice && (st.mode === 'choose' || (st.mode === 'listening' && st.source === 'choice'))) {
+        acts.innerHTML = st.pendingChoice.cmd.choices.map((c, i) => `<button type="button" class="btn quiet sm vc-pick" data-vh="pick-${i}" title="${esc(c.title || 'Untitled')}" aria-label="${i + 1}: ${esc(c.title || 'Untitled')}">${i + 1}</button>`).join('')
+          + '<button type="button" class="btn quiet sm" data-vh="pick-none">Cancel</button>';
       } else if (st.mode === 'listening') {
         acts.innerHTML = st.source === 'ptt'
           ? '<button type="button" class="btn quiet sm" data-vh="cancel">Cancel</button>'
@@ -379,8 +387,105 @@ const VoiceUI = (() => {
     }
   }
 
+  // "Undo that" while a send counts down: it stays in the box, unsent. True when there was one to stop.
+  function cancelCountdown() {
+    if (!st.pendingSend) return false;
+    clearCountdown();
+    st.mode = 'idle';
+    renderHud();
+    return true;
+  }
+
+  // Two chats fit what was said about as well: ask which, by number (said or clicked), until it lapses.
+  function askChoice(cmd, src) {
+    clearTimeout(st.choiceTimer);
+    st.pendingChoice = { cmd };
+    st.mode = 'choose';
+    st.title = 'Which one?';
+    st.sub = cmd.choices.map((c, i) => `${i + 1} ${String(c.title || 'Untitled').slice(0, 40)}`).join(' · ');
+    renderHud();
+    if (cfg().chimes !== false) VoiceAudio.cue('start');
+    const lapse = () => { clearTimeout(st.choiceTimer); st.choiceTimer = setTimeout(() => { if (st.pendingChoice && st.pendingChoice.cmd === cmd && st.mode === 'choose') { dropChoice(); flashHud('done', 'No chat picked', '', 1200); } }, 12000); };
+    lapse();
+    // Asked hands-free (wake word or tap-and-talk): listen for the answer straight away, after the spoken question.
+    const handsFree = ['wake', 'toggle', 'choice'].includes(src) && canVad();
+    speak(`Which one? ${cmd.choices.map((c, i) => `${i + 1}: ${c.title || 'Untitled'}`).join('. ')}.`).catch(() => {}).then(() => {
+      if (!st.pendingChoice || st.pendingChoice.cmd !== cmd || st.mode !== 'choose') return;
+      lapse();
+      if (handsFree) beginListening('choice').catch(() => {});
+    });
+  }
+
+  function dropChoice() {
+    clearTimeout(st.choiceTimer);
+    st.pendingChoice = null;
+    if (st.mode === 'choose') { st.mode = 'idle'; renderHud(); maybeResumeWake(); }
+  }
+
+  async function resolveChoice(i, src = 'choice') {
+    const p = st.pendingChoice;
+    const cmd = p && VoiceRouter.chosen(p.cmd, i);
+    if (!cmd) return false;
+    clearTimeout(st.choiceTimer);
+    st.pendingChoice = null;
+    // Picked with a click while listening for the answer: that capture is done with.
+    if (st.mode === 'listening' && st.source === 'choice') {
+      st.gen++;
+      clearTimeout(st.maxTimer);
+      clearTimeout(st.quietTimer);
+      st.vadQueue = [];
+      await VoiceAudio.stop().catch(() => {});
+      st.source = null;
+    }
+    st.mode = 'idle';
+    let routed;
+    try {
+      routed = await VoiceRouter.run(cmd, routeOpts(src));
+    } catch (err) {
+      flashHud('error', 'Couldn’t do that', (err && err.message) || '', 3200);
+      return true;
+    }
+    if (!(await actOn(routed, src))) { renderHud(); maybeResumeWake(); }
+    return true;
+  }
+
+  // What the router is told: where it was said, and how to ask, show and say things back.
+  function routeOpts(src, cut = false) {
+    let held = !!cut;
+    return {
+      source: src,
+      confirmRisky: cfg().confirmRiskyApproval !== false,
+      askConfirm,
+      flashHud,
+      speakFeedback,
+      canUndo: !!st.pendingSend || held,
+      // A send counting down, or one this capture cut short (talking stops a countdown): either way, not sent.
+      cancelSend: () => { if (cancelCountdown()) return true; const was = held; held = false; return was; },
+    };
+  }
+
+  // After a command: true when it's dealt with (done, asked which one, or its words typed into the chat it named).
+  async function actOn(routed, src) {
+    if (!routed) return false;
+    if (routed.choose) { askChoice(routed.choose, src); return true; }
+    if (routed.handled) {
+      if (cfg().chimes !== false && routed.ok !== false) VoiceAudio.cue('ok');
+      maybeResumeWake();
+      return true;
+    }
+    // A message for another chat: that chat is open now, and the words go there, not where they were said.
+    if (routed.dictate) {
+      await dictateText(routed.dictate, src, null);
+      maybeResumeWake();
+      return true;
+    }
+    return false;
+  }
+
   async function cancelAll() {
     st.gen++; // whatever is still on its way back (a transcription, a voice-activity result) is dropped
+    clearTimeout(st.choiceTimer);
+    st.pendingChoice = null;
     if (st.abort) { try { st.abort.abort(); } catch { /* done */ } st.abort = null; }
     clearTimeout(st.hideTimer);
     clearTimeout(st.maxTimer);
@@ -482,6 +587,7 @@ const VoiceUI = (() => {
       st.source = null;
       await VoiceAudio.stop().catch(() => {});
       if (src === 'confirm' && st.pendingConfirm) { await resolvePendingConfirm(false); return; }
+      if (src === 'choice') dropChoice();
       flashHud('done', 'Didn’t hear anything', '', 1200);
     }, ms);
   }
@@ -497,6 +603,8 @@ const VoiceUI = (() => {
     // Instant barge-in: stop any active Kokoro TTS playback immediately.
     VoiceAudio.stopPlayback();
     clearTimeout(st.hideTimer);
+    // Talking stops a send that's counting down (its words stay in the box); "undo that" then says it wasn't sent.
+    if (st.pendingSend) st.cutSend = Date.now();
     clearCountdown();
     // One capture at a time.
     if (st.mode === 'listening' || st.mode === 'transcribing') return false;
@@ -526,14 +634,14 @@ const VoiceUI = (() => {
     st.wakeSent = [];
     st.wakeHeard = false; // the wake phrase on its own has been heard, so the next words are the command
 
-    const useVad = canVad() && ['toggle', 'wake', 'confirm'].includes(source);
+    const useVad = canVad() && ['toggle', 'wake', 'confirm', 'choice'].includes(source);
     const c = openChat();
     st.source = source;
     st.target = { chatKey: c ? c.key : null };
     st.tint = activeTint();
     st.mode = 'listening';
-    st.title = source === 'confirm' ? 'Say “confirm” or “cancel”' : source === 'ptt' ? 'Listening…' : useVad ? 'Listening (auto-stop)…' : 'Listening…';
-    st.sub = source === 'confirm' ? st.sub : source === 'ptt' ? 'Release key to transcribe' : 'Speak now · click Done or press Esc';
+    st.title = source === 'confirm' ? 'Say “confirm” or “cancel”' : source === 'choice' ? 'Which one? Say its number' : source === 'ptt' ? 'Listening…' : useVad ? 'Listening (auto-stop)…' : 'Listening…';
+    st.sub = source === 'confirm' || source === 'choice' ? st.sub : source === 'ptt' ? 'Release key to transcribe' : 'Speak now · click Done or press Esc';
     st.vadQueue = useVad ? carry : [];
     renderHud();
     if (cfg().chimes !== false) VoiceAudio.cue(source === 'wake' ? 'wake' : 'start');
@@ -600,6 +708,7 @@ const VoiceUI = (() => {
       renderHud();
       if (src === 'setup-test') { VoiceSetup.testResult = { text: '', ms: 0 }; renderVoiceBox(); }
       if (src === 'confirm' && st.pendingConfirm) await resolvePendingConfirm(false);
+      if (src === 'choice') dropChoice();
       maybeResumeWake();
       return;
     }
@@ -649,10 +758,33 @@ const VoiceUI = (() => {
       text = window.VoiceRouter.stripWakePrefix(text, cfg().wakePhrase || 'hey switcher');
     }
 
+    // A countdown this capture cut short, for "undo that" (only right after; anything else said moves on).
+    const cut = !!st.cutSend && Date.now() - st.cutSend < 30000;
+    st.cutSend = 0;
+
     if (!text) {
+      if (src === 'choice') dropChoice();
       flashHud('done', 'Didn’t catch that', '', 1300);
       maybeResumeWake();
       return;
+    }
+
+    // "Which one?" was asked: a number (or, said as the answer, words only one of them has) picks it.
+    if (st.pendingChoice) {
+      const lo = text.toLowerCase().replace(/[.!?,]+$/g, '').trim();
+      const i = VoiceRouter.pickChoice(text, st.pendingChoice.cmd.choices, { words: src === 'choice' || /\b(?:one|chat)$/.test(lo) });
+      if (i >= 0) { await resolveChoice(i, src); return; }
+      if (/^(?:cancel|no|never\s*mind|stop|neither|none(?: of them)?)$/.test(lo)) {
+        dropChoice();
+        flashHud('done', 'Cancelled', '', 1200);
+        return;
+      }
+      // Said as the answer, it isn't one: nothing is typed anywhere. Said as something new, the question lapses.
+      dropChoice();
+      if (src === 'choice') {
+        flashHud('done', 'Didn’t catch which one', `Heard “${text.slice(0, 60)}”`, 2200);
+        return;
+      }
     }
 
     // If awaiting voice confirmation on a risky approval, check confirm/cancel first.
@@ -683,13 +815,7 @@ const VoiceUI = (() => {
       st.routingSource = src;
       let routed;
       try {
-        routed = await window.VoiceRouter.route(text, {
-          source: src,
-          confirmRisky: cfg().confirmRiskyApproval !== false,
-          askConfirm,
-          flashHud,
-          speakFeedback,
-        });
+        routed = await window.VoiceRouter.route(text, routeOpts(src, cut));
       } catch (err) {
         flashHud('error', 'Couldn’t do that', (err && err.message) || '', 3200);
         if (cfg().chimes !== false) VoiceAudio.cue('err');
@@ -697,17 +823,7 @@ const VoiceUI = (() => {
       } finally {
         st.routingSource = null;
       }
-      if (routed && routed.handled) {
-        if (cfg().chimes !== false && routed.ok !== false) VoiceAudio.cue('ok');
-        maybeResumeWake();
-        return;
-      }
-      // A message for another chat: that chat is open now, and the words go there, not where they were said.
-      if (routed && routed.dictate) {
-        await dictateText(routed.dictate, src, null);
-        maybeResumeWake();
-        return;
-      }
+      if (await actOn(routed, src)) return;
     }
 
     // Dictation fallback: insert into active chat or Home launcher.
@@ -1112,8 +1228,9 @@ const VoiceUI = (() => {
     handleTranscript,
     flashHud,
     askConfirm,
+    cancelCountdown,
     onChatEvent,
-    state: () => ({ mode: st.mode, source: st.source, tint: st.tint, wakeRunning: st.wakeRunning, wakeMute: st.wakeMute }),
+    state: () => ({ mode: st.mode, source: st.source, tint: st.tint, wakeRunning: st.wakeRunning, wakeMute: st.wakeMute, choosing: st.pendingChoice ? st.pendingChoice.cmd.choices.map(c => c.title) : null }),
   };
   window.VoiceUI = apiObj;
   return apiObj;
