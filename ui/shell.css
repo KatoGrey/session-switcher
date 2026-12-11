@@ -93,6 +93,12 @@ body.aide-pane .c-focus{display:none!important}
 .hub2:not([data-family]) .c-return:hover{color:var(--parch)}
 .hub2:not([data-family]) .c-return-sep{display:inline;margin:0 10px;color:var(--ash)}
 .hub2:not([data-family]) :is(body.pane,body.solo) :is(.c-return,.c-return-sep){display:none}
+/* The "/" leads to the project name, so the two stay on one line; in a narrow chat (a terminal docked beside it) the
+   names shorten instead of the project dropping to a line of its own. */
+.hub2:not(.v6):not([data-family]) .c-folder{flex-wrap:nowrap}
+.hub2:not(.v6):not([data-family]) .c-return{flex:0 1 auto;min-width:0}
+.hub2:not(.v6):not([data-family]) #cFolder{flex:0 1 auto;min-width:3em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hub2:not(.v6):not([data-family]) .c-crumb{flex:0 1 auto}
 .hub2:not([data-family]) .c-title{font-size:22px;line-height:1.25;margin-top:4px;letter-spacing:-.035em}
 .hub2:not([data-family]) .c-acct{border-radius:var(--st-r-xs,2px);font-size:12px;padding:4px 8px}
 .hub2:not([data-family]) .c-acct .ca-n{font:550 12px/1.2 var(--f-ui);letter-spacing:0}
@@ -128,6 +134,7 @@ body.aide-pane .c-focus{display:none!important}
 .hub2:not([data-family]) body:not(.aide-panel) #cSend{background:var(--parch);color:var(--abyss);border-color:var(--parch)}
 .hub2:not([data-family]) body:not(.aide-panel) #cSend.queue{background:var(--vellum-3);color:var(--parch);border:1px solid var(--seam-2)}
 .hub2:not([data-family]) body:not(.aide-panel) .c-hint{display:block;font:400 11px/1.4 var(--f-ui);letter-spacing:0;color:var(--ash);margin:7px 4px 0}
+.hub2:not([data-family]) .c-hint>span{white-space:nowrap}
 @container cmain (max-width:850px){
   .hub2:not([data-family]) body:not(.aide-panel) #cCompose .c-crew{flex:1 0 100%;order:-3;margin-bottom:4px}
   .hub2:not([data-family]) .c-output>span{display:none}

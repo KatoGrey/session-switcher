@@ -92,6 +92,28 @@ module.exports = [
       await b.eval(`Look.set({ theme: 'studio-light', mode: 'light' });`);
       await sleep(140);
       await b.eval(`Look.reset(); TermUI.close(); ChatUI.close();`);
+
+      // 8. Polish, with the terminal docked (the chat is narrow): the hint under the box breaks between hints, never
+      // inside one, and the header's "/" stays on the line with the project it leads to.
+      await b.eval(`await openActivity(S.activity.find(x => x.source === 'app' && !x.parentKey)); await TermUI.open();`);
+      await waitFor(b, 'TermUI.isOpen() && ChatUI.isOpen()');
+      await sleep(500);
+      const narrow = await b.eval(`
+        const hint = document.getElementById('cHint');
+        const chars = [];
+        const walk = n => { for (const c of n.childNodes) { if (c.nodeType === 3) { for (let i = 0; i < c.length; i++) { const r = document.createRange(); r.setStart(c, i); r.setEnd(c, i + 1); const q = r.getClientRects()[0]; chars.push({ ch: c.data[i], top: q ? Math.round(q.top) : null }); } } else walk(c); } };
+        walk(hint);
+        const text = chars.map(x => x.ch).join('');
+        const split = []; let at = 0;
+        for (const part of text.split(' · ')) { const tops = new Set(chars.slice(at, at + part.length).filter(x => x.ch.trim() && x.top != null).map(x => x.top)); if (tops.size > 1) split.push(part); at += part.length + 3; }
+        const box = el => el && el.getClientRects().length ? el.getBoundingClientRect() : null;
+        const sep = box(document.querySelector('#chat .c-return-sep')), folder = box(document.getElementById('cFolder'));
+        const mid = r => r && Math.round(r.top + r.height / 2);
+        return { lines: new Set(chars.filter(x => x.top != null).map(x => x.top)).size, split, sep: mid(sep), folder: mid(folder), folderW: folder && Math.round(folder.width) };
+      `);
+      t.check('narrow chat: the hint under the box breaks between hints, not inside one', narrow.split.length === 0, narrow);
+      t.check('narrow chat: the header’s "/" stays on the line with the project name', !narrow.sep || (narrow.folder != null && Math.abs(narrow.sep - narrow.folder) <= 4), narrow);
+      await b.eval(`TermUI.close(); ChatUI.close();`);
     },
   },
   {

@@ -514,7 +514,9 @@ function renderCrew() {
   if (box._h !== crewHtml) { box.innerHTML = crewHtml; box._h = crewHtml; }
   box.classList.toggle('duo', two);
   renderRelay();
-  $c('cHint').innerHTML = `Enter sends · Shift+Enter new line · / prompts · <b>/model</b>${two ? ` · ${crewKinds().map(k => `<b>@${k}</b>`).join(', ')} or <b>@${many ? 'all' : 'both'}</b> · <b>Ctrl+.</b> switches` : ''} · Esc twice stops`;
+  // One span per hint, so a narrow chat breaks the line between hints, never inside one.
+  const hints = ['Enter sends', 'Shift+Enter new line', '/ prompts', '<b>/model</b>', ...(two ? [`${crewKinds().map(k => `<b>@${k}</b>`).join(', ')} or <b>@${many ? 'all' : 'both'}</b>`, '<b>Ctrl+.</b> switches'] : []), 'Esc twice stops'];
+  $c('cHint').innerHTML = hints.map(h => `<span>${h}</span>`).join(' · ');
   if (!two && C.target !== 'main') setTarget('main');
 }
 function setTarget(t, focus = true) {
