@@ -1,4 +1,32 @@
-# Docked Terminal, native coder controls, Triage Deck, and Mission Control
+# Voice that reaches the right chat, and shows you what it did
+
+**Talk to any chat, not just the open one.** Voice commands used to go into whatever chat you had open. Now "Hey Switcher" (or the mic) works out which chat you mean:
+
+- **Switch** by saying part of a chat's title, with or without "the" or "chat", including chats that aren't open (any chat in your history): "open the Roblox research chat", "switch chats to the hub review".
+- **Send a message to another chat:** "send a message to the top 10 songs chat saying add five more", "tell the Roblox shooter chat to add a sniper rifle" or "message the hub review chat, are you done?". That chat opens and the message goes in the way your dictation does (countdown, at once, or as a draft, as set in Voice). Question marks, exclamation marks and "please" stay in.
+- **Start a chat with something to say:** "new chat about the weather this week", "new Codex chat to fix the tests" or "start a new chat and ask it …". With no project named, it starts in the project of the chat you're in, or the one picked on Home.
+- **Answer, stop, close or pin a chat by name:** "allow the bard chat", "always allow the bard chat", "deny the bard chat and tell it to use npm ci", "stop the shader chat", "close the dialogue rewrite chat", "pin the tavern chat" (or "unpin").
+- **Say a number.** While voice listens, the chats you can see (chats in the sidebar, the cards on Home, the list beside a chat) get small numbers. Say "open 2", "open number three" or "send to 1 saying shorter please".
+- **"Which one?"** When two or three chats match what you said about equally well, voice lists them, numbered, and asks. Say the number or "the first one", click it, or let it lapse. Chats with the same title count once.
+- **Go back, or undo.** "Go back" (or "take me back to the last chat") returns to where you were before voice moved you. "Undo that", "never mind" or "scratch that" during a send countdown stops the message and leaves your words in the box.
+- If you say "Hey Switcher, open …" and no chat matches, it tells you, and nothing is typed into the open chat. Ordinary dictation that happens to start with "open", "tell" or "send" still goes in as you said it.
+
+**See what voice did.**
+
+- The countdown says where the message is going (**Sending to “Tavern brawl encounter…” in 2.5 s**), and says **Not sent** when you stop it.
+- When voice switches chats, a ring pulses once around the chat it opened.
+- After the wake word, the edge of the window glows softly while voice is listening for you, and the mic button's ring grows and shrinks with your voice.
+- The words it heard appear one at a time in the voice card.
+- With reduced motion on, all of this stays still. Imperial and Rebel are unchanged.
+
+**Small fixes across the app.** In the new design and the Studio looks (Imperial and Rebel are unchanged):
+
+- Triage and Mission control show the account ring beside "as <account>" again (it was an empty gap). Mission control's assistant filters appear only when two or more assistants are live, each with its count, and its **Mark as read** button now has a name screen readers can read.
+- In light looks, the Full access switch's track shows when it's off (it looked like a lone dot).
+- Your day tiles no longer leave one word or number alone on a second line, and **Your day at a glance** lines up with **Awaiting you** beside it.
+- With a terminal docked beside a chat, the hints under the message box break between hints, never inside one, and the classic header keeps the "/" on the line with the project name.
+
+## Earlier in 6.22 — Docked Terminal, native coder controls, Triage Deck, and Mission Control
 
 **Docked interactive Terminal beside any chat.** Run commands, inspect test output, or resume a full Claude Code TUI (`claude --resume ...`, PowerShell, zsh, vim) right inside Session Switcher without juggling separate windows. Click **>_** in the chat header, press **Ctrl+J** (**Cmd+J** on Mac, or **Ctrl+`** on Windows/Linux), type **/terminal**, or say **"open terminal"**.
 
@@ -53,14 +81,6 @@
 
 - Resting the pointer on **Recent chats**, **Pinned chats**, or **Your projects** in the sidebar now glides out the same hover peek card used by Active now — showing a chat's last prompt and **Continue**, or a project's live agent count, latest threads, **New chat**, and **Open project**.
 - Opening a chat or local site in Split View glides the new pane in smoothly over a refined divider grip, and switching files in Your work's PR patch browser fades cleanly between diffs.
-
-### Fixed in 6.22.1
-
-- **Voice commands for other chats.** Most of what you'd naturally say to switch chats or start one ("Hey Switcher, open the Roblox research chat", "switch chats to the hub review", "open a new chat") went into the chat you were in as a message. Now:
-  - **Switch** by saying part of a chat's title, with or without "the" or "chat", including chats that aren't open (any chat in your history).
-  - **Send a message to another chat:** "send a message to the top 10 songs chat saying add five more", "tell the Roblox shooter chat to add a sniper rifle" or "message the hub review chat, are you done?". That chat opens and the message goes in the way your dictation does (countdown, at once, or as a draft, as set in Voice).
-  - **Start a chat with something to say:** "new chat about the weather this week", "new Codex chat to fix the tests" or "start a new chat and ask it …". With no project named, it starts in the project of the chat you're in, or the one picked on Home.
-  - If you say "Hey Switcher, open …" and no chat matches, it tells you, and nothing is typed into the open chat. Ordinary dictation that happens to start with "open", "tell" or "send" still goes in as you said it.
 
 ## Earlier in 6.21 — Gemini works like Claude and Codex now, full access for every agent, and voice control
 
