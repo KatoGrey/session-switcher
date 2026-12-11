@@ -298,6 +298,7 @@ function openNewChat({ cwd = null, text = '' } = {}) {
         <div class="nc-as nc-model"><label class="nc-l" for="ncModel">Model</label><select id="ncModel"></select></div>
         <div class="nc-as nc-effort" id="ncEffortWrap" hidden><label class="nc-l" for="ncEffort">Effort</label><select id="ncEffort"></select></div></div>
       <div class="nc-crew" id="ncCrew" hidden></div>
+      <div class="nc-wt" id="ncWtWrap" hidden><label class="nc-check"><input type="checkbox" id="ncWtOn"><span>Start in an isolated git worktree</span></label><input type="text" id="ncWtSlug" class="nc-wt-slug" placeholder="branch name (optional, e.g. fix-login)" maxlength="36" autocomplete="off" spellcheck="false" hidden></div>
       <div><label class="nc-l" for="ncText">First message <small>(optional; it waits in the box for you to send)</small></label><textarea id="ncText" rows="2"></textarea></div>
       <div class="nc-foot"><button type="button" class="btn quiet" data-nc="project">New project…</button><span class="spacer"></span><button type="button" class="btn" data-nc="close">Cancel</button><button type="submit" class="btn prime" id="ncGo">Start chat</button></div>
     </form></dialog>`);
@@ -310,29 +311,31 @@ function openNewChat({ cwd = null, text = '' } = {}) {
       const cw = e.target.closest('input[data-nc-with]');
       if (cw) { NC.with = NC.with.filter(k => k !== cw.dataset.ncWith); if (cw.checked) NC.with.push(cw.dataset.ncWith); return ncRenderCrew(); }
       const hw = e.target.closest('[data-nc-how]'); if (hw) { NC.how = hw.dataset.ncHow; return ncRenderCrew(); }
-      const pr = e.target.closest('[data-nc-p]'); if (pr) { if (NC.cwd !== pr.dataset.ncP) { NC.cwd = pr.dataset.ncP; ncRecall(); ncRenderWho(); } ncRenderList(); return $('ncQ').focus(); }
+      const pr = e.target.closest('[data-nc-p]'); if (pr) { if (NC.cwd !== pr.dataset.ncP) { NC.cwd = pr.dataset.ncP; ncRecall(); ncRenderWho(); ncCheckWorktree(); } ncRenderList(); return $('ncQ').focus(); }
       return undefined;
     }));
     d.addEventListener('dblclick', e => { if (e.target.closest('[data-nc-p]')) wrap(ncStart)(); });
     $('ncForm').addEventListener('submit', e => { e.preventDefault(); wrap(ncStart)(); });
-    $('ncQ').addEventListener('input', () => { NC.q = $('ncQ').value; const was = NC.cwd; ncRenderList(); if (NC.cwd !== was) { ncRecall(); ncRenderWho(); } });
+    $('ncQ').addEventListener('input', () => { NC.q = $('ncQ').value; const was = NC.cwd; ncRenderList(); if (NC.cwd !== was) { ncRecall(); ncRenderWho(); ncCheckWorktree(); } });
     $('ncQ').addEventListener('keydown', e => {
       if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
       e.preventDefault();
       const list = ncShown(), i = list.findIndex(p => p.cwd === NC.cwd);
       const next = list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
-      if (next) { NC.cwd = next.cwd; ncRecall(); ncRenderWho(); ncRenderList(); }
+      if (next) { NC.cwd = next.cwd; ncRecall(); ncRenderWho(); ncRenderList(); ncCheckWorktree(); }
     });
     $('ncAs').addEventListener('change', () => { NC.as = $('ncAs').value; ncRenderModel(); });
     $('ncModel').addEventListener('change', () => { NC.model = $('ncModel').value; ncRenderModel(); });
     $('ncEffort').addEventListener('change', () => { NC.effort = $('ncEffort').value; });
+    $('ncWtOn').addEventListener('change', () => { const on = $('ncWtOn').checked; $('ncWtSlug').hidden = !on; if (on) $('ncWtSlug').focus(); });
   }
   const list = ncProjects();
   const here = cwd || (typeof paletteHere === 'function' ? paletteHere() : null);
   NC.cwd = (list.find(p => p.cwd === here) || list[0] || {}).cwd || null;
   NC.q = ''; $('ncQ').value = ''; $('ncText').value = text;
+  if ($('ncWtOn')) { $('ncWtOn').checked = false; $('ncWtSlug').value = ''; $('ncWtSlug').hidden = true; }
   ncRecall();
-  ncRenderList(); ncRenderWho();
+  ncRenderList(); ncRenderWho(); ncCheckWorktree();
   Who.loadModels().then(() => { if ($('ncDlg').open) ncRenderModel(); });
   $('ncDlg').showModal();
   $('ncQ').focus();
@@ -389,10 +392,25 @@ function ncRenderCrew() {
   const names = [NC.prov, ...NC.with].map(k => PROV_NAME[k]);
   $('ncText').placeholder = NC.with.length && NC.how === 'parallel' ? `Say who does what: “${names[0]}: the save code. ${names[1]}: the menu icons.”` : '';
 }
+let ncWtSeq = 0;
+function ncCheckWorktree() {
+  const wrap = $('ncWtWrap'); if (!wrap) return;
+  const cwd = NC.cwd;
+  if (window.REMOTE || !cwd || !window.GitWorkUI) { wrap.hidden = true; return; }
+  const seq = ++ncWtSeq;
+  GitWorkUI.peek(cwd).then(st => {
+    if (seq !== ncWtSeq || NC.cwd !== cwd) return;
+    wrap.hidden = !(st && st.isRepo);
+    if (wrap.hidden && $('ncWtOn')) { $('ncWtOn').checked = false; $('ncWtSlug').hidden = true; }
+  }).catch(() => { if (seq === ncWtSeq) wrap.hidden = true; });
+}
 function ncSync() { const who = ncWho().find(w => w.v === NC.prov); $('ncGo').disabled = !NC.cwd || !who || !who.on; }
 async function ncStart() {
   if ($('ncGo').disabled) return;
-  const cwd = NC.cwd, prov = NC.prov, chosen = $('ncAsWrap').hidden && prov !== 'cursor' ? null : $('ncAs').value, initialText = $('ncText').value;
+  let cwd = NC.cwd;
+  const useWt = !window.REMOTE && $('ncWtWrap') && !$('ncWtWrap').hidden && $('ncWtOn') && $('ncWtOn').checked;
+  const wtSlug = useWt && $('ncWtSlug') ? $('ncWtSlug').value.trim() : '';
+  const prov = NC.prov, chosen = $('ncAsWrap').hidden && prov !== 'cursor' ? null : $('ncAs').value, initialText = $('ncText').value;
   // Most room: worked out now, whatever it was when the dialog opened.
   const as = chosen === ':room' ? Who.accountFor(`${prov}:room`) : chosen;
   store('nc-prov', prov);
@@ -402,6 +420,18 @@ async function ncStart() {
   const model = $('ncModel').value, effort = $('ncEffortWrap').hidden ? '' : $('ncEffort').value;
   const run = /^preset:/.test(model) ? { preset: model.slice(7) } : Who.runOf(Who.kindOf(prov, ncAccount()), model, effort);
   store(`nc:${cwd}`, JSON.stringify({ prov, as: chosen, with: crew, how, model, effort }));
+  if (useWt) {
+    $('ncGo').disabled = true;
+    try {
+      const r = await api('/api/git/worktree/create', { cwd, name: wtSlug });
+      cwd = r.cwd;
+      toast(`Created worktree on branch ${r.branch}.`, 3500);
+    } catch (err) {
+      $('ncGo').disabled = false;
+      toast(err.message || 'Could not create git worktree.', 5000);
+      return;
+    }
+  }
   $('ncDlg').close();
   await startChat({ cwd, prov, as, run, initialText, crew, how });
 }

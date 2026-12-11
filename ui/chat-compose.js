@@ -375,6 +375,7 @@ function exitShellMode() {
 function coderSlashItems(q) {
   const all = [
     ...(!window.REMOTE ? [{ name: 'terminal', hint: '[command]', words: ['shell', 'term', 'bash', 'ps', 'powershell', 'run'], description: 'Open the docked terminal beside this chat, or run a command', kind: 'coder' }] : []),
+    ...(!window.REMOTE ? [{ name: 'worktree', hint: '[branch name]', words: ['git', 'branch', 'isolated', 'isolate'], description: 'Start a fresh chat in an isolated git worktree', kind: 'coder' }] : []),
     { name: 'diff', words: ['changes', 'git', 'patch'], description: 'Review working-tree git diff or this chat’s edits', kind: 'coder' },
     { name: 'compact', words: ['summarize', 'shrink', 'context'], description: 'Summarize this conversation to free up context room', kind: 'coder' },
     { name: 'clear', words: ['fresh', 'reset', 'new'], description: 'Start a fresh chat in this same project folder', kind: 'coder' },
@@ -416,6 +417,10 @@ async function runCoderSlash(name, arg) {
       if (window.REMOTE) { toast('Terminal is only available on the PC.', 3000); return undefined; }
       if (!window.TermUI) return undefined;
       return arg ? TermUI.run(arg, { cwd: C.info && C.info.cwd }) : TermUI.open({ cwd: C.info && C.info.cwd });
+    case 'worktree':
+      if (window.REMOTE) { toast('Git worktrees can only be created on the PC.', 3500); return undefined; }
+      if (!window.GitWorkUI) return undefined;
+      return arg ? GitWorkUI.startWorktreeChat({ cwd: C.info && C.info.cwd, name: arg }) : GitWorkUI.promptNewWorktree(C.info && C.info.cwd);
     case 'diff': return openCoderDiff();
     case 'compact':
       if (C.state === 'ended') { toast('This chat has stopped. Click “Start again” first.', 3000); return undefined; }
@@ -747,9 +752,11 @@ async function sendMessage() {
   // "/pr" (and what to add, if anything): this chat makes a pull request of its work.
   const pr = text.trim().match(/^\/pr(?:\s+([\s\S]{1,1500}))?$/i);
   if (pr && !C.attachments.length && ownCmd('pr') && C.state !== 'ended') { clear(); if (pr[1]) await api('/api/chat/make-pr', { key: C.key, note: pr[1] }); else await makePrFromChat('main'); return; }
-  // Native coder slash commands: /terminal [cmd], /diff, /compact, /clear, /cost, /copy.
+  // Native coder slash commands: /terminal [cmd], /worktree [name], /diff, /compact, /clear, /cost, /copy.
   const termSlash = !window.REMOTE && text.trim().match(/^\/terminal(?:\s+([\s\S]{1,1000}))?$/i);
   if (termSlash && !C.attachments.length && coderCmd('terminal')) { const arg = (termSlash[1] || '').trim(); clear(); await runCoderSlash('terminal', arg); return; }
+  const wtSlash = !window.REMOTE && text.trim().match(/^\/worktree(?:\s+([\s\S]{1,80}))?$/i);
+  if (wtSlash && !C.attachments.length && coderCmd('worktree')) { const arg = (wtSlash[1] || '').trim(); clear(); await runCoderSlash('worktree', arg); return; }
   const coderM = text.trim().match(/^\/(diff|compact|clear|cost|copy)\s*$/i);
   if (coderM && !C.attachments.length && coderCmd(coderM[1].toLowerCase())) { clear(); await runCoderSlash(coderM[1].toLowerCase(), ''); return; }
   const sw = text.trim().match(/^\/(model|effort)\s+(.{1,160})$/i);

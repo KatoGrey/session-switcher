@@ -35,7 +35,8 @@ function railItem(x) {
   const pin = railPinned(x) ? '<span class="ri-pin" title="Pinned" aria-label="Pinned">★</span>' : '';
   const outside = x.source !== 'app' ? ` title="${x.source === 'terminal' ? 'Running in a terminal window, not in this app: click to watch it here' : 'Used in another app (like the desktop app) in the last few minutes'}"` : '';
   const preview = isChatFocused(x.sessionId) && st !== 'working' ? focusPreview(w, st) : '';
-  return `<li><button type="button" class="ri ${NEEDS.has(st) ? 'needs' : st === 'reply' ? 'replied' : ''}${x.source !== 'app' ? ' outside' : ''}${window.Split && Split.shows(x) ? ' beside' : ''}" aria-current="${isViewing(x)}"${outside}>${crestHtml(projectOf(x), 28, 'ri-crest')}<span class="${dot} ri-dot" aria-hidden="true"></span><span class="ri-t"><span class="ri-n">${draft}${pin}${esc(x.title || 'New chat')}</span><span class="ri-s">${esc(sub)}${x.folder ? ` · ${esc(x.folder)}` : ''}</span>${preview}</span></button></li>`;
+  const gitStat = window.GitWorkUI ? GitWorkUI.badgeHtml(x.cwd) : '';
+  return `<li><button type="button" class="ri ${NEEDS.has(st) ? 'needs' : st === 'reply' ? 'replied' : ''}${x.source !== 'app' ? ' outside' : ''}${window.Split && Split.shows(x) ? ' beside' : ''}" aria-current="${isViewing(x)}"${outside}>${crestHtml(projectOf(x), 28, 'ri-crest')}<span class="${dot} ri-dot" aria-hidden="true"></span><span class="ri-t"><span class="ri-n">${draft}${pin}${esc(x.title || 'New chat')}</span><span class="ri-s">${esc(sub)}${x.folder ? ` · ${esc(x.folder)}` : ''}${gitStat}</span>${preview}</span></button></li>`;
 }
 // The rail: chats you pinned (they stay, running or not), then the rest of what's open, each list in
 // the order you dragged it into. Chats it hasn't placed yet keep their places after those.
@@ -462,6 +463,7 @@ function reset() {
   closeSlash(); Slash.dismissed = null;
   if (typeof syncShellMode === 'function') syncShellMode();
   if (typeof renderQueueBar === 'function') renderQueueBar();
+  if (window.GitWorkUI) GitWorkUI.clearHeader();
 }
 // Opening a chat: GPU-composited transform + opacity reveal (no main-thread clip-path paint work).
 let launchFrom = null;
@@ -866,6 +868,7 @@ async function begin(info, { mode = 'resume', sessionId = null, cwd = null, pare
   restoreDraft();
   if (typeof syncShellMode === 'function') syncShellMode();
   if (typeof renderQueueBar === 'function') renderQueueBar();
+  if (window.GitWorkUI && (info.cwd || cwd)) GitWorkUI.refresh(info.cwd || cwd);
   connect();
   if (window.ChatReading) await ChatReading.restore();
   else { toBottom(); settle().then(() => { if (gen === C.gen && !unseen) toBottom(); }); }
@@ -1008,6 +1011,7 @@ async function watch({ sessionId, source = 'terminal' }) {
   if (gen !== C.gen) return;
   markSeen(findActivity(`s:${sessionId}`) || { sessionId, finishedAt: Date.now() });
   renderRail(); renderLedgerSoon();
+  if (window.GitWorkUI && C.info && C.info.cwd) GitWorkUI.refresh(C.info.cwd);
   clearInterval(C.watchTimer);
   C.watchTimer = setInterval(() => { if (C.watch && !document.hidden) refreshWatch(); }, 4000);
 }
@@ -1305,6 +1309,8 @@ document.addEventListener('DOMContentLoaded', () => {
       return updateGroup(g);
     }
     const gi = t.closest('[data-giveimg]'); if (gi) return giveImage(gi.dataset.giveimg);
+    const gitEl = t.closest('[data-git]');
+    if (gitEl && window.GitWorkUI) return GitWorkUI.handleClick(gitEl);
     const c = t.closest('[data-c]'); if (!c) return;
     switch (c.dataset.c) {
       case 'back': if (PANE) return parent.splitFromPane(window, 'close'); if (SOLO) { window.close(); return undefined; } return closeChatView();

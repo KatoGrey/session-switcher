@@ -509,4 +509,109 @@ body.remote-device .code-paste { display: none !important; }
   box-shadow: inset 0 1px 0 var(--v6-edge-hi);
 }
 
+/* ---------- Live Git Branch + +N -M Diff Stat Badge (#cGit) & Sidebar Stats ---------- */
+.c-git {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  border-radius: 999px;
+  border: 1px solid var(--seam-2);
+  background: color-mix(in srgb, var(--vellum-2, var(--vellum)) 82%, transparent);
+  overflow: hidden;
+  max-width: 240px;
+  flex-shrink: 1;
+}
+.c-git[hidden] { display: none; }
+.c-git-br, .c-git-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ash);
+  font: 500 11.5px/1 var(--f-mono);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color .14s ease, background-color .14s ease;
+}
+.c-git-br {
+  min-width: 0;
+  max-width: 150px;
+}
+.c-git-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.c-git-ico {
+  font-size: 12px;
+  opacity: .8;
+  flex: none;
+}
+.c-git-wt {
+  flex: none;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--focus, var(--gilt)) 22%, transparent);
+  color: var(--parch);
+  font: 650 9.5px/1.1 var(--f-ui, var(--f-label));
+  letter-spacing: .04em;
+}
+.c-git-br:hover, .c-git-stat:hover {
+  color: var(--parch);
+  background: color-mix(in srgb, var(--parch) 9%, transparent);
+}
+.c-git-stat {
+  border-left: 1px solid var(--seam);
+  gap: 5px;
+  flex: none;
+}
+.c-git-stat .d-add { color: var(--ok, #6db57d); font-style: normal; font-weight: 600; }
+.c-git-stat .d-del { color: var(--ember, #d96b6b); font-style: normal; font-weight: 600; }
+.c-git-stat .d-files { color: var(--ash); font-style: normal; }
+@media (max-width: 720px) { .c-git { display: none; } }
+
+/* Lightweight sidebar/rail diff stat pill */
+.git-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  font: 550 10.5px/1 var(--f-mono);
+  vertical-align: baseline;
+}
+.git-stat .gs-a { color: var(--ok, #6db57d); }
+.git-stat .gs-d { color: var(--ember, #d96b6b); }
+.git-stat .gs-wt { color: var(--gilt, var(--focus)); }
+
+/* Diff modal per-file +N -M summary */
+.chg-fs { margin-left: auto; font: 500 11.5px/1 var(--f-mono); }
+.chg-fs .d-add { color: var(--ok, #6db57d); font-style: normal; }
+.chg-fs .d-del { color: var(--ember, #d96b6b); font-style: normal; }
+
+/* New Chat dialog: Isolated Git Worktree toggle */
+.nc-wt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--seam);
+  background: color-mix(in srgb, var(--vellum-2, var(--vellum)) 60%, transparent);
+}
+.nc-wt[hidden] { display: none; }
+.nc-wt-slug {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--seam-2);
+  background: var(--vellum);
+  color: var(--parch);
+  font: 450 12.5px/1.3 var(--f-mono);
+}
+.nc-wt-slug[hidden] { display: none; }
+
+
 

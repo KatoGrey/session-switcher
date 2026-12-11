@@ -68,6 +68,7 @@ const playtestLib = require('./lib/playtest');
 const voiceLib = require('./lib/voice');
 const wsLib = require('./lib/ws');
 const terminalLib = require('./lib/terminal');
+const gitWork = require('./lib/git-work');
 const { ownText } = require('./lib/shared');
 
 const APP_VERSION = '6.21.7';
@@ -1012,6 +1013,13 @@ function queueOnUsage() { if (taskList.some(t => t.state === 'queued')) setTimeo
 const RACES_FILE = path.join(DATA_DIR, 'races.json');
 let raceList = (() => { const j = store.loadOwnJson(RACES_FILE, null, log); return j && Array.isArray(j.races) ? j.races : []; })();
 const raceCopyAt = cwd => (cwd && raceLib.isRaceDir(cwd) && raceList.some(r => r.state === 'running' && Object.values(r.copies).some(c => normCwd(c.cwd) === normCwd(cwd))) && fs.existsSync(cwd) ? { cwd: path.resolve(cwd), exists: true } : null);
+const worktreeProject = cwd => {
+  if (!cwd || typeof cwd !== 'string' || !fs.existsSync(cwd)) return null;
+  try { if (!fs.statSync(cwd).isDirectory()) return null; } catch { return null; }
+  const owner = desktop.worktreeOwner(cwd);
+  if (!owner || !projectAt(owner)) return null;
+  return { cwd: path.resolve(cwd), exists: true };
+};
 function saveRaces() {
   const now = Date.now();
   raceList = raceList.filter(r => r.state === 'running' || now - Date.parse(r.doneAt || r.createdAt) < 6 * 3600e3);
@@ -1223,7 +1231,7 @@ async function openChatInner(c, body) {
   if (body.provider === 'cursor' || (body.mode !== 'new' && isCursorId(body.sessionId))) {
     const sessionId = body.mode === 'new' ? null : body.sessionId;
     const row = cursor.row(sessionId);
-    const project = row || (body.mode === 'new' && (projectAt(body.cwd) || raceCopyAt(body.cwd) || aideProject(body.cwd)));
+    const project = row || (body.mode === 'new' && (projectAt(body.cwd) || raceCopyAt(body.cwd) || worktreeProject(body.cwd) || aideProject(body.cwd)));
     if (!project?.cwd) throw fail(404, 'Choose an existing project or Cursor chat.');
     const chat = await openCursorFor(c, { cwd: project.cwd, sessionId, accountId: body.account, mode: body.permissionMode, model: body.model });
     chat.aide = aide.isHere(chat.cwd);
@@ -1241,7 +1249,7 @@ async function openChatInner(c, body) {
       cwd = row.cwd; sessionId = row.id; title = row.title;
       const live = chats.bySession(sessionId); if (live) return attachedInfo(live);
     } else {
-      const p = projectAt(body.cwd) || raceCopyAt(body.cwd) || aideProject(body.cwd);
+      const p = projectAt(body.cwd) || raceCopyAt(body.cwd) || worktreeProject(body.cwd) || aideProject(body.cwd);
       if (!p) throw fail(404, 'That folder isn’t in the list.');
       if (!p.exists) throw fail(400, `The folder ${p.cwd} no longer exists.`);
       cwd = p.cwd;
@@ -1295,7 +1303,7 @@ async function openChatInner(c, body) {
       if (mode === 'resume') { const live = chats.bySession(threadId); if (live) return attachedInfo(live); }
       if (mode === 'fork' && title) title = `${title} (copy)`;
     } else {
-      const p = projectAt(body.cwd) || raceCopyAt(body.cwd) || themeStudio.project(body.cwd) || aideProject(body.cwd);
+      const p = projectAt(body.cwd) || raceCopyAt(body.cwd) || worktreeProject(body.cwd) || themeStudio.project(body.cwd) || aideProject(body.cwd);
       if (!p) throw fail(404, 'That folder isn’t in the list.');
       if (!p.exists) throw fail(400, `The folder ${p.cwd} no longer exists.`);
       cwd = p.cwd;
@@ -1331,7 +1339,7 @@ async function openChatInner(c, body) {
       }
     }
   } else {
-    const p = projectAt(body.cwd) || raceCopyAt(body.cwd) || aideProject(body.cwd);
+    const p = projectAt(body.cwd) || raceCopyAt(body.cwd) || worktreeProject(body.cwd) || aideProject(body.cwd);
     if (!p) throw fail(404, 'That folder isn’t in the list.');
     if (!p.exists) throw fail(400, `The folder ${p.cwd} no longer exists.`);
     cwd = p.cwd;
@@ -2143,7 +2151,7 @@ function activityList() {
 function fileBase(q) {
   if (q.key) { try { return chats.get(q.key).cwd; } catch { /* not running any more */ } }
   if (q.session) { try { return sessions.find(q.session).project.cwd; } catch { const cx = codexFind(q.session) || cursor.row(q.session) || geminiRow(q.session); if (cx) return cx.cwd; } }
-  if (q.cwd) { const p = projectAt(q.cwd); if (p) return p.cwd; }
+  if (q.cwd) { const p = projectAt(q.cwd) || worktreeProject(q.cwd); if (p) return p.cwd; }
   return null;
 }
 let activityTimer = null, activitySaid = '';
@@ -2313,6 +2321,49 @@ async function terminalApi(req, res, url, remote) {
   }
   if (route === 'POST /api/terminal/kill') {
     return send(res, 200, await terminals.kill(String(b.id || '')));
+  }
+  throw fail(404, 'Not found.');
+}
+
+async function gitApi(req, res, url, remote) {
+  const route = `${req.method} ${url.pathname}`;
+  if (route === 'GET /api/git/status') {
+    const cwd = fileBase(Object.fromEntries(url.searchParams));
+    if (!cwd) return send(res, 200, { isRepo: false });
+    const fresh = url.searchParams.get('fresh') === '1';
+    return send(res, 200, await gitWork.gitStatus(cwd, { fresh }));
+  }
+  if (route === 'GET /api/git/diff') {
+    const cwd = fileBase(Object.fromEntries(url.searchParams));
+    if (!cwd) throw fail(404, 'That folder isn’t available.');
+    return send(res, 200, await gitWork.gitDiff(cwd));
+  }
+  if (route === 'GET /api/git/worktrees') {
+    const cwd = fileBase(Object.fromEntries(url.searchParams));
+    if (!cwd) return send(res, 200, { worktrees: [] });
+    return send(res, 200, { worktrees: await gitWork.listWorktrees(cwd) });
+  }
+  if (req.method !== 'POST') throw fail(404, 'Not found.');
+  if (remote) throw fail(403, 'Git worktrees can only be created or removed on this computer.', 'worktree-pc-only');
+  const b = await readBody(req, 64 * 1024);
+  if (route === 'POST /api/git/worktree/create') {
+    const cwd = fileBase({ key: b.key, session: b.session, cwd: b.cwd });
+    if (!cwd) throw fail(404, 'Choose a known project folder first.');
+    try {
+      return send(res, 200, await gitWork.createWorktree(cwd, { name: b.name || '', base: b.base || '' }));
+    } catch (err) {
+      throw fail(400, err.message);
+    }
+  }
+  if (route === 'POST /api/git/worktree/remove') {
+    const cwd = fileBase({ key: b.key, session: b.session, cwd: b.cwd || b.path });
+    if (!cwd) throw fail(404, 'That worktree folder isn’t available.');
+    try {
+      return send(res, 200, await gitWork.removeWorktree(cwd, b.path || cwd, { force: !!b.force }));
+    } catch (err) {
+      if (err && err.dirty) return send(res, 409, { error: err.message, dirty: true });
+      throw fail(400, err.message);
+    }
   }
   throw fail(404, 'Not found.');
 }
@@ -2988,6 +3039,7 @@ async function handleApi(req, res, url, remote = false) {
   }
   if (url.pathname.startsWith('/api/voice/')) return voiceApi(req, res, url, remote);
   if (url.pathname.startsWith('/api/terminal/')) return terminalApi(req, res, url, remote);
+  if (url.pathname.startsWith('/api/git/')) return gitApi(req, res, url, remote);
   if (req.method !== 'POST') throw fail(404, 'Not found.');
   const body = await readBody(req, url.pathname === '/api/chat/send' ? 40 * 1024 * 1024 : url.pathname === '/api/themes/save' ? 6 * 1024 * 1024 : ['/api/rules', '/api/prompts', '/api/draft', '/api/board/mark', '/api/board/export', '/api/chats/done', '/api/chats/headless'].includes(url.pathname) ? 2 * 1024 * 1024 : 65536);
 

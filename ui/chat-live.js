@@ -271,7 +271,10 @@ function handleEvent(ev, src) {
     case 'resumeat': renderResumeAt(ev, src); break;
     case 'stuck': renderStuck(ev, src); break;
     case 'mcp': renderMcpCard(ev, src); break;
-    case 'changes': renderChanges(ev, src); break;
+    case 'changes':
+      renderChanges(ev, src);
+      if (liveRender && window.GitWorkUI && C.info && C.info.cwd) GitWorkUI.refresh(C.info.cwd, { fresh: true });
+      break;
     case 'undone': renderUndone(ev, src); break;
     case 'unsent': if (!comp) restoreUnsent(ev); break;
     case 'user':
@@ -337,6 +340,7 @@ function handleEvent(ev, src) {
       if (!ev.ok && Date.now() - C.interruptedAt > 8000 && (ev.errors.length || ev.text)) {
         withStick(() => renderItem(feed, { kind: 'notice', level: 'warning', text: ev.text || ev.errors.join('\n') || `${PROV_NAME[provFor(src)]} stopped with an error.` }));
       }
+      if (liveRender && window.GitWorkUI && C.info && C.info.cwd) GitWorkUI.refresh(C.info.cwd, { fresh: true });
       break;
     case 'ended': {
       if (comp) {

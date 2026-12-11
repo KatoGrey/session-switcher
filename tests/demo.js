@@ -338,7 +338,7 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
     if (p === '/api/image') { const f = artFor(q.get('path') || ''); return f && fs.existsSync(path.join(ART, f)) ? { type: 'image/png', body: fs.readFileSync(path.join(ART, f)) } : { status: 404, body: {} }; }
     if (p === '/api/events') return { type: 'text/event-stream', body: 'retry: 600000\n\n' };
     if (p === '/api/chat/open' && gemini && (body.provider === 'gemini' || body.sessionId === GEM_ID)) return { body: { ...info, key: 'k-gem', provider: 'gemini', accountId: 'gemini', accountName: 'Gemini', sessionId: body.sessionId || null, permissionMode: 'accept-edits', modes: [{ value: 'plan', label: 'Plan only' }, { value: 'accept-edits', label: 'Edit files' }, { value: 'full', label: 'Full access' }], model: 'gemini-4-argon-medium', resolvedModel: 'gemini-4-argon-medium', models: GEM_MODELS, effort: null, efforts: [], companionKey: null, companionThread: null, title: body.sessionId ? 'The tavern’s lore book' : 'New Gemini chat', context: null } };
-    if (p === '/api/chat/open') return { body: info };
+    if (p === '/api/chat/open') return { body: body && body.cwd && /worktrees/i.test(body.cwd) ? { ...info, key: `k-wt-${++aideNewId}`, sessionId: null, cwd: body.cwd, title: 'New chat', folder: body.cwd.split(/[\\/]/).pop() } : info };
     if (p === '/api/chat/attach' && String(body.key).startsWith('k-aide')) return { body: { ...info, key: 'k-aide', sessionId: 'aide-1', title: 'A question', folder: 'companion', ...(aideOpened.get(body.key) || {}), attached: true, companionKey: null, companionThread: null, crew: null, mate: null } };
     if (p === '/api/chat/attach') return { body: compInfo };
     if (p === '/api/aide') return { body: aideData() };
@@ -366,6 +366,24 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
     if (p === '/api/terminal/list') return { body: { sessions: [] } };
     if (p === '/api/terminal/create') return { body: { session: { id: `t-demo-${++aideNewId}`, cwd: (body && body.cwd) || ROOT, title: (body && body.title) || 'PowerShell', shell: 'PowerShell', pty: true, cols: (body && body.cols) || 96, rows: (body && body.rows) || 28, alive: true, exitCode: null } } };
     if (p === '/api/terminal/write' || p === '/api/terminal/resize' || p === '/api/terminal/kill') return { body: { ok: true } };
+    if (p === '/api/git/status') {
+      const cwd = q.get('cwd') || bard;
+      const isWt = /worktrees/i.test(cwd);
+      return { body: { isRepo: true, cwd, root: cwd, branch: isWt ? `ss/${cwd.split(/[\\/]/).pop()}` : 'feat/bard-songs', ahead: 1, behind: 0, add: isWt ? 0 : 42, del: isWt ? 0 : 9, files: isWt ? 0 : 2, untracked: 0, dirty: !isWt, isWorktree: isWt, mainCwd: bard } };
+    }
+    if (p === '/api/git/diff') {
+      return { body: { isRepo: true, branch: 'feat/bard-songs', isWorktree: false, add: 42, del: 9, truncated: false, files: [
+        { path: 'scripts/bard/encore.lua', status: 'modified', add: 30, del: 6, diff: '@@ -12,4 +12,6 @@\n-  rally.stacks = true\n+  rally.stacks = false\n+  rally.cooldown = 3\n' },
+        { path: 'data/balance/party.json', status: 'modified', add: 12, del: 3, diff: '@@ -4,2 +4,3 @@\n-  "encoreBonus": 2\n+  "encoreBonus": 1.5\n' },
+      ] } };
+    }
+    if (p === '/api/git/worktrees') return { body: { worktrees: [{ path: bard, branch: 'feat/bard-songs', head: 'a1b2c3d4', main: true }] } };
+    if (p === '/api/git/worktree/create') {
+      const slug = String((body && body.name) || 'wt-demo').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'wt-demo';
+      const wtPath = `${bard}\\.claude\\worktrees\\${slug}`;
+      return { body: { ok: true, cwd: wtPath, branch: `ss/${slug}`, mainCwd: bard, slug } };
+    }
+    if (p === '/api/git/worktree/remove') return { body: { ok: true, removed: (body && (body.path || body.cwd)) || '', branch: 'ss/demo', mainCwd: bard } };
     if (p === '/api/aide/open') {
       const found = body.sessionId && AIDE_GROUPS().find(g => g.chats.some(c => c.id === body.sessionId));
       const chat = found && found.chats.find(c => c.id === body.sessionId);

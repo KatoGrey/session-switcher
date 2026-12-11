@@ -319,4 +319,82 @@ module.exports = [
       await b.eval(`ChatUI.close();`);
     },
   },
+  {
+    name: 'git badges & worktree chats',
+    async run(t) {
+      const calls = [];
+      const b = await t.open({
+        width: 1440,
+        height: 900,
+        seen: (p, _u, body) => calls.push([p, body]),
+      });
+      await waitFor(b, 'window.ChatUI && window.GitWorkUI && S.activity && S.activity.length');
+      await b.eval(`await openActivity(S.activity[0]);`);
+      await waitFor(b, 'ChatUI.isOpen() && !document.getElementById("cGit").hidden');
+
+      // 1. Chat header shows live git branch & +42 -9 diff stat pill; rail row also gets compact diff badge.
+      const gitHead = await b.eval(`return {
+        branch: document.querySelector('#cGit .c-git-name')?.textContent || '',
+        stat: document.querySelector('#cGit .c-git-stat')?.textContent || '',
+        railStat: document.querySelector('#cRailList .git-stat')?.textContent || '',
+      };`);
+      t.check('Chat header shows live git branch & +N -M diff pill and rail row shows cached diff stats',
+        gitHead.branch === 'feat/bard-songs' && gitHead.stat.includes('+42') && gitHead.stat.includes('9') && gitHead.railStat.includes('+42'),
+        gitHead);
+
+      // 2. Clicking the +N -M pill (or /diff) opens the working-tree git diff dialog with per-file hunks.
+      await b.eval(`document.querySelector('#cGit [data-git="diff"]').click();`);
+      await waitFor(b, 'document.getElementById("chgDlg")?.open');
+      const diffDlg = await b.eval(`return {
+        title: document.getElementById('chgTitle')?.textContent || '',
+        files: [...document.querySelectorAll('#chgBody .chg-fh b')].map(el => el.textContent),
+        hasAdd: !!document.querySelector('#chgBody .dl.add'),
+      };`);
+      t.check('Clicking +N -M opens the working-tree git diff dialog with highlighted hunks',
+        diffDlg.title.includes('feat/bard-songs') && diffDlg.files.includes('scripts/bard/encore.lua') && diffDlg.hasAdd,
+        diffDlg);
+      await b.esc();
+      await sleep(80);
+
+      // 3. /worktree slash command creates an isolated worktree and opens a new chat in it showing the WT chip.
+      calls.length = 0;
+      await b.eval(`const ta = document.getElementById('cText'); ta.focus(); ta.value = '/worktree fix-login'; ta.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+      await b.key('Enter', 'Enter', 13);
+      await waitFor(b, 'document.querySelector("#cGit .c-git-wt") !== null');
+      const wtHead = await b.eval(`return {
+        branch: document.querySelector('#cGit .c-git-name')?.textContent || '',
+        hasWt: !!document.querySelector('#cGit .c-git-wt'),
+      };`);
+      t.check('/worktree creates an isolated git worktree and opens a fresh chat showing branch ss/fix-login + WT badge',
+        calls.some(([p, x]) => p === '/api/git/worktree/create' && x && x.name === 'fix-login')
+        && wtHead.branch === 'ss/fix-login' && wtHead.hasWt,
+        wtHead);
+
+      // 4. Branch menu inside a worktree offers Remove this worktree…
+      await b.eval(`document.querySelector('#cGit [data-git="menu"]').click();`);
+      await sleep(100);
+      const wtMenu = await b.eval(`return [...document.querySelectorAll('#menu .m-l')].map(x => x.textContent);`);
+      t.check('Git badge menu inside a worktree includes diff, copy branch, terminal, new worktree, and remove worktree',
+        wtMenu.some(s => /View git diff/.test(s)) && wtMenu.some(s => /Remove this worktree/.test(s)),
+        wtMenu);
+      await b.esc();
+
+      // 5. New Chat dialog (#ncDlg) exposes the isolated git worktree checkbox & branch name input for git repos.
+      await b.eval(`ChatUI.close(); openNewChat(); return 1;`);
+      await waitFor(b, 'document.getElementById("ncDlg")?.open && !document.getElementById("ncWtWrap").hidden');
+      calls.length = 0;
+      await b.eval(`
+        const cb = document.getElementById('ncWtOn');
+        cb.checked = true;
+        cb.dispatchEvent(new Event('change', { bubbles: true }));
+        document.getElementById('ncWtSlug').value = 'ui-polish';
+        document.getElementById('ncGo').click();
+      `);
+      await waitFor(b, 'ChatUI.isOpen() && document.querySelector("#cGit .c-git-name")?.textContent === "ss/ui-polish"');
+      t.check('New Chat worktree toggle creates branch ss/ui-polish and opens the chat in the isolated worktree',
+        calls.some(([p, x]) => p === '/api/git/worktree/create' && x && x.name === 'ui-polish'));
+
+      await b.eval(`ChatUI.close();`);
+    },
+  },
 ];
