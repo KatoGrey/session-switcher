@@ -321,14 +321,22 @@ const VoiceUI = (() => {
     }
   }
 
-  function startCountdown(text, onSend) {
+  // "Sending to “Neon rain shader” in 2.4s…": the chat it goes to, so a send to the wrong one can be stopped.
+  function sendingTitle(dest, ms) {
+    const secs = (Math.max(0, ms) / 1000).toFixed(1);
+    if (!dest) return `Sending in ${secs}s…`;
+    const name = dest.length > 28 ? `${dest.slice(0, 27).trimEnd()}…` : dest;
+    return `Sending to “${name}” in ${secs}s…`;
+  }
+
+  function startCountdown(text, onSend, dest = '') {
     clearCountdown();
     const sec = Number(cfg().countdownSec) || 2.5;
     st.countdownTotal = Math.max(500, sec * 1000);
     st.countdownEnd = Date.now() + st.countdownTotal;
     st.pendingSend = onSend;
     st.mode = 'countdown';
-    st.title = `Sending in ${Math.ceil(st.countdownTotal / 1000)}s…`;
+    st.title = sendingTitle(dest, st.countdownTotal);
     st.sub = text.slice(0, 120);
     renderHud();
     const fill = $('vcHudBarFill');
@@ -338,7 +346,7 @@ const VoiceUI = (() => {
       if (left <= 0) { flushCountdown(true).catch(() => {}); return; }
       const pct = Math.max(0, Math.min(100, (left / st.countdownTotal) * 100));
       if (fill) fill.style.width = `${pct}%`;
-      if ($('vcHudTitle')) $('vcHudTitle').textContent = `Sending in ${(left / 1000).toFixed(1)}s…`;
+      if ($('vcHudTitle')) $('vcHudTitle').textContent = sendingTitle(dest, left);
     }, 80);
   }
 
@@ -881,7 +889,7 @@ const VoiceUI = (() => {
       if (cfg().chimes !== false) VoiceAudio.cue('ok');
       await doSend();
     } else {
-      startCountdown(text, doSend);
+      startCountdown(text, doSend, c ? (c.title || c.folder || '') : '');
     }
   }
 

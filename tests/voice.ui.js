@@ -164,6 +164,22 @@ module.exports = [
       await waitFor(b, 'VoiceUI.state().mode === "idle"');
       t.check('Escape immediately cancels Voice HUD', await b.eval(`return document.getElementById('voiceHud').hidden;`));
 
+      // The countdown names the chat it's sending to, and "undo that" stops it with the words kept.
+      const sendsBefore = calls.length;
+      await b.eval(`document.getElementById('cText').value = ''; await VoiceUI.handleTranscript(${JSON.stringify(`Hey Switcher, send a message to the ${here.other.title} chat saying ping`)}, 30, 'wake');`);
+      await waitFor(b, 'VoiceUI.state().mode === "countdown"');
+      const cd = await b.eval(`return { title: document.getElementById('vcHudTitle').textContent, key: C.key }`);
+      t.check('the countdown says which chat it’s sending to', /^Sending to “/.test(cd.title) && cd.title.includes(here.other.title.slice(0, 12)) && cd.key === here.other.key, cd);
+      await sleep(250);
+      const ticked = await b.eval(`return document.getElementById('vcHudTitle').textContent`);
+      t.check('and still says it as it counts down', /^Sending to “.+” in \d\.\ds…$/.test(ticked), ticked);
+      await b.eval(`await VoiceUI.handleTranscript('Undo that', 20, 'ptt');`);
+      await sleep(3000);
+      const undone = await b.eval(`return { mode: VoiceUI.state().mode, box: document.getElementById('cText').value, hud: document.getElementById('voiceHud').textContent }`);
+      t.check('“undo that” during the countdown stops it: not sent, still in the box',
+        undone.mode !== 'countdown' && undone.box.includes('ping') && !calls.slice(sendsBefore).some(([p, x]) => /send/.test(p) && x && JSON.stringify(x).includes('ping')), { ...undone, hud: undone.hud.trim().slice(0, 80) });
+      await b.eval(`document.getElementById('cText').value = ''; VoiceUI.cancelAll();`);
+
       // 5. Reduced motion disables HUD animations cleanly.
       await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
       await b.eval(`VoiceUI.flashHud('done', 'Reduced motion check', '', 2000);`);
