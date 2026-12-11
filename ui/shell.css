@@ -99,6 +99,11 @@ body.aide-pane .c-focus{display:none!important}
 .hub2:not(.v6):not([data-family]) .c-return{flex:0 1 auto;min-width:0}
 .hub2:not(.v6):not([data-family]) #cFolder{flex:0 0 auto;max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hub2:not(.v6):not([data-family]) .c-crumb{flex:0 1 auto}
+/* Above 1020px the chips sit beside the title; with many of them (branch, account, status, mode) they took their
+   whole one-line width and left the title a few letters. The title keeps 300px and the chips wrap instead. */
+@container cmain (min-width:1021px){
+  .hub2:not(.v6):not([data-family]) .c-head{grid-template-columns:auto minmax(min(100%,300px),1fr) auto auto}
+}
 .hub2:not([data-family]) .c-title{font-size:22px;line-height:1.25;margin-top:4px;letter-spacing:-.035em}
 .hub2:not([data-family]) .c-acct{border-radius:var(--st-r-xs,2px);font-size:12px;padding:4px 8px}
 .hub2:not([data-family]) .c-acct .ca-n{font:550 12px/1.2 var(--f-ui);letter-spacing:0}

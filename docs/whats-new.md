@@ -25,6 +25,7 @@
 - In light looks, the Full access switch's track shows when it's off (it looked like a lone dot).
 - Your day tiles no longer leave one word or number alone on a second line, and **Your day at a glance** lines up with **Awaiting you** beside it.
 - With a terminal docked beside a chat, the hints under the message box break between hints, never inside one, and the classic header keeps the "/" on the line with the project name.
+- In the classic header, a chat with many chips beside its title (branch, account, status, mode) keeps room for the title; the chips wrap to a second line instead of shrinking the title to a letter or two.
 
 ## Earlier in 6.22 — Docked Terminal, native coder controls, Triage Deck, and Mission Control
 

@@ -208,6 +208,8 @@ module.exports = [{
     await t.shot(b, 'chat-dark');
     await b.clickOn('#navToggle');
     t.check('focus mode expands chat and makes its hidden rail inert', await b.eval(`return document.getElementById('cRail').inert && document.querySelector('.c-main').getBoundingClientRect().left < 2 && document.querySelector('.c-return').getBoundingClientRect().width > 0`));
+    // With many chips beside it (branch, account, status, mode), the title still gets room rather than shrinking to "B…".
+    t.check('a wide chat header keeps room for the title beside its chips', await b.eval(`return document.querySelector('.c-titles').getBoundingClientRect().width >= 280 && document.querySelector('.c-return').getBoundingClientRect().width >= 60`));
     await t.shot(b, 'chat-focus');
     await b.clickOn('#navToggle');
     await b.eval(`toggleFocus(true); return 1`);
