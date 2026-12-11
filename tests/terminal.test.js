@@ -180,11 +180,11 @@ test('terminal manager: real cross-platform PTY runs a command, resizes cleanly,
   };
   mgr.attach(sess.id, fakeWs);
 
-  // Wait for shell prompt to initialize (e.g., PSReadLine on Windows or zsh login init on macOS).
+  // Wait for an actual shell prompt character (e.g., PS C:\...> after PSReadLine init on Windows, or $ / % on macOS).
   // eslint-disable-next-line no-control-regex
   const plain = s => s.replace(/\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-9;?]*[ -/]*[@-~]|[@-Z\\-_])/g, '').trim();
-  for (let i = 0; i < 100 && plain(output).length < 2; i++) await sleep(100);
-  await sleep(150);
+  for (let i = 0; i < 120 && !/[>$#%❯➜]\s*$/.test(plain(output)); i++) await sleep(100);
+  await sleep(350);
 
   // Resize mid-session and run a cross-platform command via node.
   const resized = mgr.resize(sess.id, 112, 32);
