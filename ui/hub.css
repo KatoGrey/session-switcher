@@ -681,6 +681,8 @@ html.hub2[data-mode="light"] .ta.rv:not([data-by="claude"]){color:var(--codex-in
 .fullpill.on .fp-ico{opacity:1;color:var(--ember-soft)}
 .fullpill.on .fp-s{color:var(--ember-soft)}
 .fullpill.on .fp-sw{background:var(--ember)}
+/* In light looks the off track is nearly the sidebar's colour, so it gets an edge (it read as a lone dot). */
+:where(:root:not([data-family="saga"]))[data-mode="light"] .fullpill:not(.on) .fp-sw{box-shadow:inset 0 0 0 1px var(--ash-2)}
 .fullpill.on .fp-sw i{transform:translateX(10px);background:var(--parch)}
 .hub2:not([data-family]) .bar>.fullpill{order:4;height:34px}
 /* In the classic look's top bar it's the bolt and the switch (its tooltip says the rest): the words didn't fit at larger

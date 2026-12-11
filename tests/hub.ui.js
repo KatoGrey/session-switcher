@@ -698,6 +698,27 @@ module.exports = [
       t.check('Alt+1 opens the first open chat', await b.eval(`return ChatUI.isOpen()`));
       await b.eval(`ChatUI.close(); return 1`); await sleep(300);
 
+      // Polish, new design in Studio light: the Full access switch reads as a switch when off, a tile's small line
+      // doesn't leave one word on its own, and the column beside Awaiting you starts on the same line.
+      const v6was = await b.eval(`return document.documentElement.classList.contains('v6')`);
+      await b.eval(`V6.set(true); Look.set({ theme: 'studio-light', mode: 'light' }); go('hub'); renderHub(); return 1`); await sleep(1200);
+      const pol = await b.eval(`
+        const rgb = s => (s.match(/rgba?\\(([^)]+)\\)/) || [, ''])[1].split(',').map(Number);
+        const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+        const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+        const under = el => { for (let e = el.parentElement; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length >= 3 && (c[3] === undefined || c[3] > 0.5)) return c; } return [255, 255, 255]; };
+        const sw = document.querySelector('#fullPill .fp-sw'), cs = getComputedStyle(sw);
+        const bg = under(sw);
+        const edge = cs.boxShadow !== 'none' ? rgb(cs.boxShadow) : rgb(cs.backgroundColor);
+        const lines = el => { const r = document.createRange(); r.selectNodeContents(el); const by = {}; for (const x of r.getClientRects()) { const k = Math.round(x.top); by[k] = (by[k] || 0) + x.width; } return Object.values(by); };
+        const subs = [...document.querySelectorAll('#secDay .dy-s')].map(el => ({ t: el.textContent, w: lines(el) })).filter(x => x.w.length > 1);
+        const top = s => { const h = document.querySelector(s + ' .sec-h'); return h ? Math.round(h.getBoundingClientRect().top) : null; };
+        return { off: !document.getElementById('fullPill').classList.contains('on'), edge: ratio(edge, bg).toFixed(2), subs, awaitTop: top('#secAwait'), todayTop: top('#secToday') };`);
+      t.check('Studio light: the Full access switch’s track stands out from the sidebar when off (3:1)', pol.off && pol.edge >= 3, pol.edge);
+      t.check('Your day tiles: a wrapped small line doesn’t leave a word on its own', pol.subs.every(x => Math.min(...x.w) / Math.max(...x.w) >= 0.4), pol.subs);
+      t.check('the column beside Awaiting you starts on the same line', pol.awaitTop != null && pol.todayTop != null && Math.abs(pol.awaitTop - pol.todayTop) <= 2, pol);
+      await b.eval(`Look.reset(); V6.set(${v6was}); go('hub'); renderHub(); return 1`); await sleep(400);
+
       // Imperial stays as Ryan made it.
       const saga = await b.eval(`Look.set({ theme: 'imperial' }); await new Promise(r => setTimeout(r, 500)); return { seal: !!document.getElementById('seal'), jump: !!document.getElementById('hubJump'), dials: !!document.querySelector('#dials.dials .dial-card'), hub2: document.documentElement.classList.contains('hub2'), newChat: getComputedStyle(document.getElementById('newChat')).display, begin: [...document.querySelectorAll('#nav .nav-h')].map(x => x.textContent.trim())[0], tile: !!document.querySelector('.world-new'), order: [...document.querySelectorAll('#page > section, #page > div')].map(x => x.id).filter(Boolean).slice(0, 4) }`);
       t.check('Imperial keeps its seal, sidebar, dials and page', saga.seal && !saga.jump && saga.dials && !saga.hub2 && saga.newChat === 'none' && saga.begin === 'Command' && saga.tile && saga.order[0] === 'welcomeSlot', saga);
