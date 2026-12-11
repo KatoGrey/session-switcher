@@ -109,10 +109,12 @@ module.exports = [
         const box = el => el && el.getClientRects().length ? el.getBoundingClientRect() : null;
         const sep = box(document.querySelector('#chat .c-return-sep')), folder = box(document.getElementById('cFolder'));
         const mid = r => r && Math.round(r.top + r.height / 2);
-        return { lines: new Set(chars.filter(x => x.top != null).map(x => x.top)).size, split, sep: mid(sep), folder: mid(folder), folderW: folder && Math.round(folder.width) };
+        const fb = document.getElementById('cFolder');
+        return { lines: new Set(chars.filter(x => x.top != null).map(x => x.top)).size, split, sep: mid(sep), folder: mid(folder), folderW: folder && Math.round(folder.width), folderCut: !!(fb && fb.scrollWidth > fb.clientWidth + 1) };
       `);
       t.check('narrow chat: the hint under the box breaks between hints, not inside one', narrow.split.length === 0, narrow);
       t.check('narrow chat: the header’s "/" stays on the line with the project name', !narrow.sep || (narrow.folder != null && Math.abs(narrow.sep - narrow.folder) <= 4), narrow);
+      t.check('narrow chat: the project name stays whole; the back label shortens first', !narrow.folderCut, narrow);
       await b.eval(`TermUI.close(); ChatUI.close();`);
     },
   },

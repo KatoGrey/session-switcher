@@ -94,10 +94,10 @@ body.aide-pane .c-focus{display:none!important}
 .hub2:not([data-family]) .c-return-sep{display:inline;margin:0 10px;color:var(--ash)}
 .hub2:not([data-family]) :is(body.pane,body.solo) :is(.c-return,.c-return-sep){display:none}
 /* The "/" leads to the project name, so the two stay on one line; in a narrow chat (a terminal docked beside it) the
-   names shorten instead of the project dropping to a line of its own. */
+   back label shortens first (then a very long project name) instead of the project dropping to a line of its own. */
 .hub2:not(.v6):not([data-family]) .c-folder{flex-wrap:nowrap}
 .hub2:not(.v6):not([data-family]) .c-return{flex:0 1 auto;min-width:0}
-.hub2:not(.v6):not([data-family]) #cFolder{flex:0 1 auto;min-width:3em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hub2:not(.v6):not([data-family]) #cFolder{flex:0 0 auto;max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hub2:not(.v6):not([data-family]) .c-crumb{flex:0 1 auto}
 .hub2:not([data-family]) .c-title{font-size:22px;line-height:1.25;margin-top:4px;letter-spacing:-.035em}
 .hub2:not([data-family]) .c-acct{border-radius:var(--st-r-xs,2px);font-size:12px;padding:4px 8px}
