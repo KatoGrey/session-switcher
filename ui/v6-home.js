@@ -118,5 +118,5 @@ const V6Home = (() => {
     if (s.dataset.v6s === 'work') return go('work');
     if (s.dataset.v6s === 'prompt') return promptMenu(s, cwd);
   }));
-  return { mount, launch };
+  return { mount, launch, pickedCwd };
 })();

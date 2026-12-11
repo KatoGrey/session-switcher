@@ -702,6 +702,12 @@ const VoiceUI = (() => {
         maybeResumeWake();
         return;
       }
+      // A message for another chat: that chat is open now, and the words go there, not where they were said.
+      if (routed && routed.dictate) {
+        await dictateText(routed.dictate, src, null);
+        maybeResumeWake();
+        return;
+      }
     }
 
     // Dictation fallback: insert into active chat or Home launcher.

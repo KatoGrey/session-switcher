@@ -136,6 +136,71 @@ const VoiceRouter = (() => {
     return best;
   }
 
+  // ---------- naming a chat by voice ----------
+  // What was said, as a command: no "can you", "please", "um" in front, no "?" at the end, and no pause comma
+  // in its first words ("Open, the …"). Only for finding a command; dictation keeps the words as they were.
+  function commandText(s) {
+    let t = String(s || '').trim().replace(/[.!?]+$/g, '').trim();
+    for (let i = 0; i < 4; i++) {
+      const was = t;
+      t = t.replace(/^(?:(?:hey|okay|ok|so|um+|uh+|and|then|please)\b[\s,]*)+/i, '')
+        .replace(/^(?:can|could|would|will)\s+you\s+(?:please\s+)?/i, '')
+        .replace(/^(?:i\s+(?:want|need|would\s+like)\s+(?:you\s+)?to|let'?s)\s+/i, '');
+      if (t === was) break;
+    }
+    t = t.replace(/[\s,]+please$/i, '').replace(/\s+for\s+me$/i, '');
+    return t.replace(/^((?:[\w']+\s+){0,2}?[\w']+)\s*,\s+/, '$1 ').trim();
+  }
+
+  const CHAT_WORD = /^(?:chat|conversation|thread|session)$/i;
+  const STOP_WORDS = new Set(['the', 'a', 'an', 'my', 'our', 'your', 'that', 'this', 'of', 'for', 'to', 'in', 'on', 'and', 'with', 'now', 'about', 'chat', 'conversation', 'thread', 'session', 'one', 'please']);
+  const bare = w => String(w || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const contentWords = s => norm(s).split(' ').filter(w => w && !STOP_WORDS.has(w));
+  const wordHit = (w, list) => list.some(x => x === w
+    || (w.length >= 4 && x.length >= 4 && (x.startsWith(w) || w.startsWith(x)))
+    || (w.length >= 5 && x.length >= 5 && editDistance(w, x) <= 1));
+
+  // "the neon rain shader chat" → its name, and whether "chat" was said (which makes it plainly a chat).
+  function chatName(phrase) {
+    let words = String(phrase || '').replace(/[“”"]/g, '').trim().split(/\s+/).filter(Boolean);
+    let explicit = false;
+    while (words.length > 1 && /^(?:the|my|our|that|a|an)$/.test(bare(words[0]))) words.shift();
+    if (words.length > 2 && bare(words[0]) === 'chat' && /^(?:called|named|about)$/.test(bare(words[1]))) { words = words.slice(2); explicit = true; }
+    while (words.length > 1 && CHAT_WORD.test(bare(words[words.length - 1]))) { words.pop(); explicit = true; }
+    const name = words.join(' ').replace(/[\s,.:;!?]+$/, '');
+    return { name, explicit, here: /^(?:this|here|this one|the current one|current)$/.test(norm(name)) };
+  }
+
+  // How well a spoken name fits a title: how much of what was said is in it, and how much of it was said.
+  function titleFit(spoken, title) {
+    const s = contentWords(spoken), t = contentWords(title);
+    if (!s.length || !t.length) return { precision: 0, recall: 0 };
+    return { precision: s.filter(w => wordHit(w, t)).length / s.length, recall: t.filter(w => wordHit(w, s)).length / t.length };
+  }
+
+  // The chat a spoken name means: an open one, or one from a project's history. Most of what was said has to be in
+  // its title, and enough of the title said; saying "chat" is enough for a word or two. strict: a verb that also
+  // starts ordinary sentences (tell, ask, message) and no "chat" said, so half the title at least.
+  function findChat(name, ctx, { explicit = false, strict = false } = {}) {
+    if (!contentWords(name).length) return null;
+    const activity = ctx.activity || [];
+    const openIds = new Set(activity.map(x => String(x.sessionId || '').toLowerCase()).filter(Boolean));
+    const cands = activity.map(x => ({ title: x.title || '', activity: x, open: true, updated: Infinity }));
+    for (const p of ctx.projects || []) for (const s of p.sessions || []) {
+      if (s && s.title && s.id && !openIds.has(String(s.id).toLowerCase())) cands.push({ title: s.title, session: s, project: p, open: false, updated: s.updated || 0 });
+    }
+    let best = null;
+    for (const c of cands) {
+      const f = titleFit(name, c.title);
+      const ok = f.precision >= 0.75 && (f.recall >= 0.5 || (explicit && f.recall > 0) || (!strict && c.open && f.recall > 0 && similarity(name, c.title) > 44));
+      if (!ok) continue;
+      const score = f.precision * 0.6 + f.recall * 0.4 + (c.open ? 0.05 : 0);
+      if (!best || score > best.score || (score === best.score && c.updated > best.c.updated)) best = { c, score };
+    }
+    return best ? { ...best.c, score: best.score } : null;
+  }
+  const chatHit = c => (c.activity ? { activity: c.activity } : { session: c.session, project: c.project });
+
   function isRiskyPending(p) {
     if (!p) return false;
     if (p.question) return false;
@@ -253,23 +318,39 @@ const VoiceRouter = (() => {
     if (/^(?:open|show)\s+(?:setup|settings|preferences|options)$/i.test(lo)) return { type: 'setup', section: null };
     if (/^(?:open\s+)?(?:search|command\s+palette|find\s+anything)$/i.test(lo)) return { type: 'palette' };
 
-    // 6. New chat: "new [provider] chat [in <project>] [about/to <prompt>]" OR "ask <provider> in <project> to <prompt>".
+    // What was said as a command, for the commands below that name chats and projects.
+    const said = commandText(clean);
+
+    // 6. New chat: "[open/start/create] [a] new [provider] chat [in <project>] [about/to/and ask it to <prompt>]"
+    //    OR "ask <provider> in <project> to <prompt>".
     {
-      const nm = clean.match(/^(?:start\s+(?:a\s+)?)?new\s+(?:(claude|codex|code\s+x|gemini|cursor)\s+)?chat(?:\s+(?:in|for|on)\s+(.+))?$/i);
+      const nm = said.match(/^(?:(?:start|open|create|make|begin)(?:\s+up)?\s+)?(?:(?:a|another)\s+)?(?:brand\s+)?new\s+(?:(claude|codex|code\s+x|gemini|cursor)\s+)?(?:chat|conversation|session)(?:\s+with\s+(claude|codex|code\s+x|gemini|cursor))?(?:\s+(.+))?$/i);
       if (nm) {
-        const provider = parseProvider(nm[1]) || null;
-        let project = null, prompt = '';
-        if (nm[2]) {
-          const rest = nm[2].trim();
-          const split = rest.match(/^(.+?)\s+(?:about|to|for|saying|with)\s+(.+)$/i);
-          if (split) {
-            project = matchProject(split[1], projects);
-            prompt = split[2].trim();
-          } else {
-            project = matchProject(rest, projects);
+        const provider = parseProvider(nm[1] || nm[2]) || null;
+        const rest = (nm[3] || '').trim();
+        // What comes before the words to send: "about", "to", "saying", "and ask it to", "asking it to", …
+        const intro = /^(?:(?:and\s+)?(?:ask|tell)\s+(?:it|them)\s+(?:to\s+)?|(?:and\s+)?(?:say|ask|tell)\s+|asking\s+(?:it\s+|them\s+)?(?:to\s+)?|telling\s+(?:it\s+|them\s+)?(?:to\s+)?|saying\s+|about\s+|to\s+|that\s+says\s+|with\s+(?:the\s+)?(?:message|prompt)\s+)/i;
+        if (!rest) return { type: 'new-chat', provider, project: null, prompt: '' };
+        const inm = rest.match(/^(?:in|for|on|inside)\s+(.+)$/i);
+        if (inm) {
+          // The project, then what to send: the split whose project fits best ("in Path to Glory" stays one name).
+          const toks = inm[1].split(/\s+/);
+          let pick = null;
+          for (let i = 1; i < toks.length; i++) {
+            const tail = toks.slice(i).join(' '), im = tail.match(intro);
+            if (!im && !/[,:;]$/.test(toks[i - 1])) continue;
+            const name = toks.slice(0, i).join(' ').replace(/[,:;]+$/, '');
+            const project = matchProject(name, projects);
+            if (!project) continue;
+            const sc = similarity(name, project.name);
+            if (!pick || sc > pick.sc) pick = { sc, project, prompt: (im ? tail.slice(im[0].length) : tail).trim() };
           }
+          if (pick) return { type: 'new-chat', provider, project: pick.project, prompt: pick.prompt };
+          return { type: 'new-chat', provider, project: matchProject(inm[1], projects), prompt: '' };
         }
-        return { type: 'new-chat', provider, project, prompt };
+        const im = rest.match(intro);
+        if (im) return { type: 'new-chat', provider, project: null, prompt: rest.slice(im[0].length).trim() };
+        // Anything else after "new chat" ("New chat bubbles should fade in") is prose.
       }
     }
     {
@@ -315,19 +396,59 @@ const VoiceRouter = (() => {
       }
     }
 
-    // 8. Switch to chat or project: "switch to <name>", "go to <name>", "open <name>".
+    // 8. A message for another chat: "send a message to <chat> saying …", "tell <chat> to …", "message <chat>, …",
+    //    "ask <chat> whether …". The chat is open or in a project's history; "this chat" is the open one.
     {
-      const sm = clean.match(/^(?:switch\s+to|go\s+to|open|jump\s+to)\s+(.+)$/i);
+      let m = said.match(/^(?:send|write|post)\s+(?:(?:a|the)\s+)?(?:message|note|this|it|that|word)?\s*(?:to|in|into|over\s+to)\s+(.+)$/i);
+      let verb = 'send';
+      if (!m) {
+        const tm = said.match(/^(tell|ask|message|text|ping)\s+(.+)$/i);
+        if (tm) { verb = tm[1].toLowerCase(); m = [tm[0], tm[2]]; }
+      }
+      if (m) {
+        const toks = m[1].split(/\s+/);
+        let named = false, best = null;
+        // Where the chat's name ends: before "to", "saying", "that", "whether", …, at a comma or colon, after "chat", or at
+        // the end. Every place is tried: a title can have a colon of its own ("Hydroponics sim: fix nutrient drift chat"),
+        // so a name followed by "chat" wins, then the closest fit.
+        const better = (a, b) => !b || (a.explicit !== b.explicit ? a.explicit : a.score > b.score);
+        for (let i = 1; i <= toks.length; i++) {
+          const next = bare(toks[i]);
+          const cut = i === toks.length || /[,:;]$/.test(toks[i - 1]) || CHAT_WORD.test(bare(toks[i - 1]))
+            || /^(?:to|saying|that|asking|telling|whether|if|about|and)$/.test(next);
+          if (!cut) continue;
+          const nm = chatName(toks.slice(0, i).join(' ').replace(/[,:;]+$/, ''));
+          if (nm.explicit) named = true;
+          let message = toks.slice(i).join(' ').replace(/^[\s,:;—–-]+/, '');
+          message = message.replace(/^(?:and\s+)?(?:saying|say|that\s+says|that|(?:telling|asking|tell|ask)\s+(?:it|them)(?:\s+to)?)\s+/i, '');
+          if (verb === 'tell') message = message.replace(/^to\s+/i, '');
+          message = message.trim();
+          if (nm.here && ctx.inChat) { best = { cmd: { type: 'send-to-chat', current: true, message }, explicit: true, score: 9 }; break; }
+          const c = findChat(nm.name, ctx, { explicit: nm.explicit, strict: verb !== 'send' && !nm.explicit });
+          const cand = c && { cmd: { type: 'send-to-chat', ...chatHit(c), title: c.title, message }, explicit: nm.explicit, score: c.score };
+          if (cand && better(cand, best)) best = cand;
+        }
+        if (best) return best.cmd;
+        if (named && ctx.source === 'wake') return { type: 'not-found', target: chatName(toks.join(' ')).name.replace(/\s+(?:saying|to|that)\s.*$/i, '') };
+      }
+    }
+
+    // 9. Switch to chat or project: "switch to <name>", "go back to the <name> chat", "open <name>", "take me to …".
+    {
+      const sm = said.match(/^(?:switch(?:\s+(?:over|chats?|back))?\s+to|go\s+(?:back\s+|over\s+)?to|open(?:\s+up)?|jump\s+(?:back\s+)?to|take\s+me\s+(?:back\s+)?to|bring\s+up|pull\s+up|show\s+me|head\s+(?:back\s+)?to)\s+(.+)$/i);
       if (sm) {
         const target = sm[1].trim();
+        const nm = chatName(target);
+        const chat = findChat(nm.name, ctx, { explicit: nm.explicit });
+        // A project by its name, unless "chat" was said: the better fit of the two.
+        const proj = nm.explicit ? null : matchProject(target, projects);
+        if (proj && (!chat || similarity(target, proj.name) >= similarity(nm.name, chat.title))) return { type: 'open-project', project: proj };
+        if (chat) return { type: 'switch-chat', ...chatHit(chat), title: chat.title };
         const act = matchActivity(target, activity);
-        const proj = matchProject(target, projects);
-        // Prefer exact/strong project match over weaker folder match in activity when user names a project not matching chat title.
-        if (proj && (!act || similarity(target, proj.name) > Math.max(similarity(target, act.title || ''), similarity(target, act.folder || '') * 0.92))) {
-          return { type: 'open-project', project: proj };
-        }
-        if (act) return { type: 'switch-chat', activity: act };
+        if (act) return { type: 'switch-chat', activity: act, title: act.title };
         if (proj) return { type: 'open-project', project: proj };
+        // Said to Switcher by name: it was meant for it, so say what wasn't found rather than type it into a chat.
+        if (ctx.source === 'wake') return { type: 'not-found', target: nm.name };
       }
     }
 
@@ -335,6 +456,14 @@ const VoiceRouter = (() => {
   }
 
   /* ---------- Browser Execution (only runs when invoked in the app UI) ---------- */
+  // Opens a chat voice named, open now or from history (as Ctrl+K does), and waits until it shows.
+  async function openNamedChat(cmd) {
+    if (cmd.activity) return openActivity(cmd.activity);
+    const id = cmd.session.id;
+    if (typeof isRunning === 'function' && isRunning(id) && !(typeof liveOf === 'function' && liveOf(id))) return ChatUI.watch({ sessionId: id, source: 'terminal' });
+    return ChatUI.open({ sessionId: id });
+  }
+
   function findPendingTarget() {
     if (typeof Triage === 'object' && Triage.isOpen && Triage.isOpen()) {
       return Triage.currentPending();
@@ -362,11 +491,12 @@ const VoiceRouter = (() => {
   }
 
   async function route(rawText, opts = {}) {
-    const { confirmRisky = true, askConfirm = () => {}, flashHud = () => {}, speakFeedback = () => {} } = opts;
+    const { confirmRisky = true, askConfirm = () => {}, flashHud = () => {}, speakFeedback = () => {}, source = null } = opts;
     const inChat = !!(window.ChatUI && ChatUI.isOpen && ChatUI.isOpen());
     const inTriage = !!(typeof Triage === 'object' && Triage.isOpen && Triage.isOpen());
     const ta = inChat ? $('cText') : $('v6LText');
     const ctx = {
+      source,
       inChat,
       inTriage,
       chatBusy: !!(inChat && openChat() && (C.state === 'busy' || C.state === 'waiting')),
@@ -436,11 +566,39 @@ const VoiceRouter = (() => {
       return { handled: true };
     }
 
-    if (cmd.type === 'switch-chat' && cmd.activity) {
-      openActivity(cmd.activity);
-      flashHud('done', 'Switched chat', cmd.activity.title || cmd.activity.folder || '', 1800);
-      speakFeedback('confirm', `Switched to ${cmd.activity.title || cmd.activity.folder || 'chat'}.`);
+    if (cmd.type === 'switch-chat' && (cmd.activity || cmd.session)) {
+      const name = cmd.title || (cmd.activity && cmd.activity.folder) || 'chat';
+      await openNamedChat(cmd);
+      flashHud('done', 'Switched chat', name, 1800);
+      speakFeedback('confirm', `Switched to ${name}.`);
       return { handled: true };
+    }
+
+    if (cmd.type === 'send-to-chat') {
+      const was = openChat() ? C.key : null;
+      const already = cmd.current || (cmd.activity && was && (cmd.activity.key === was || cmd.activity.parentKey === was));
+      if (!already) {
+        await openNamedChat(cmd);
+        // Only once that chat is the one showing: the words must never land in the chat it was said in.
+        const now = openChat();
+        if (!now || now.key === was) {
+          flashHud('error', 'Couldn’t open that chat', cmd.title || '', 2600);
+          return { handled: true, ok: false };
+        }
+      }
+      if (!cmd.message) {
+        flashHud('done', 'Switched chat', cmd.title || '', 1600);
+        if ($('cText')) $('cText').focus();
+        return { handled: true };
+      }
+      // Typed in and sent like any dictation there (countdown, at once, or left as a draft, as set in Voice).
+      return { handled: false, dictate: cmd.message, cmd };
+    }
+
+    if (cmd.type === 'not-found') {
+      flashHud('error', `No chat called “${String(cmd.target || '').slice(0, 40)}”`, 'Say “open” and words from its title', 3000);
+      speakFeedback('confirm', 'I couldn’t find that chat.');
+      return { handled: true, ok: false };
     }
 
     if (cmd.type === 'open-project' && cmd.project) {
@@ -462,11 +620,16 @@ const VoiceRouter = (() => {
     }
 
     if (cmd.type === 'new-chat') {
-      if (cmd.project && cmd.prompt && typeof startChat === 'function') {
+      // With something to send and no project named: the project of the chat it was said in, or Home's picked one.
+      const here = !cmd.project && cmd.prompt
+        ? ((inChat && openChat() && C.info && C.info.cwd) || (typeof V6Home === 'object' && V6Home.pickedCwd && V6Home.pickedCwd()) || null)
+        : null;
+      const proj = cmd.project || (here && (S.projects || []).find(p => p.cwd === here)) || (here ? { cwd: here, name: here.split(/[\\/]/).filter(Boolean).pop() } : null);
+      if (proj && cmd.prompt && typeof startChat === 'function') {
         const prov = cmd.provider && cmd.provider !== 'both' ? cmd.provider : 'claude';
-        flashHud('done', `Starting ${prov} in ${cmd.project.name}`, cmd.prompt.slice(0, 90), 2200);
-        speakFeedback('confirm', `Starting ${prov} in ${cmd.project.name}.`);
-        await startChat({ cwd: cmd.project.cwd, prov, initialText: cmd.prompt, send: true });
+        flashHud('done', `Starting ${prov} in ${proj.name}`, cmd.prompt.slice(0, 90), 2200);
+        speakFeedback('confirm', `Starting ${prov} in ${proj.name}.`);
+        await startChat({ cwd: proj.cwd, prov, initialText: cmd.prompt, send: true });
         return { handled: true };
       }
       openNewChat({ cwd: cmd.project ? cmd.project.cwd : null, text: cmd.prompt || '' });

@@ -1,5 +1,6 @@
 'use strict';
 const { sleep } = require('./browser');
+const demo = require('./demo');
 
 async function waitFor(b, expr) {
   for (let i = 0; i < 80; i++) {
@@ -14,7 +15,10 @@ module.exports = [
     name: 'voice',
     async run(t) {
       const calls = [];
-      const b = await t.open({ desktopStub: {}, seen: (p, _u, body) => calls.push([p, body]) });
+      // The stand-in attaches every open chat as the same one: here each attaches as itself, so voice can move between them.
+      const open = (await demo.activityBody()).list;
+      const attachAs = key => { const x = open.find(y => y.key === key && y.source === 'app' && !y.parentKey && y.key !== 'k-bard'); return x && { body: { key: x.key, provider: x.provider || 'claude', sessionId: x.sessionId, cwd: x.cwd, title: x.title, folder: x.folder, accountId: x.accountId, accountName: x.accountName, state: 'ready', startedAt: new Date().toISOString(), permissionMode: 'default', modes: null, model: 'opus', resolvedModel: 'claude-opus-5-5', effort: 'high', models: [], efforts: [], companionKey: null, parentKey: null } }; };
+      const b = await t.open({ desktopStub: {}, seen: (p, _u, body) => calls.push([p, body]), respond: (p, _q, body) => (p === '/api/chat/attach' && body ? attachAs(body.key) : null) });
       await waitFor(b, 'window.VoiceUI && window.VoiceRouter && window.VoiceDigest && S.voice');
 
       // 1. Setup → Voice renders cleanly in V6 grouped tabs and toggles persist.
@@ -68,6 +72,33 @@ module.exports = [
       t.check('Dictation inserts spoken prose into #cText in draft mode', await b.eval(`
         return document.getElementById('cText').value.includes('Refactor the bard song loop cleanly.');
       `));
+
+      // Commands said to Switcher from inside a chat act on other chats; nothing lands in the one it was said in.
+      const here = await b.eval(`const o = S.activity.find(x => x.key === C.key); const other = S.activity.find(x => x.key !== C.key && x.source === 'app' && !x.parentKey && x.title); document.getElementById('cText').value = ''; return { key: C.key, cwd: C.info && C.info.cwd, other: other && { key: other.key, title: other.title } }`);
+      t.check('the demo has a second chat to talk to', !!(here.other && here.key), here);
+      await b.eval(`await VoiceUI.handleTranscript(${JSON.stringify(`Hey Switcher, send a message to the ${here.other.title} chat saying the spawn point moved.`)}, 40, 'wake');`);
+      await waitFor(b, `ChatUI.isOpen() && C.key === ${JSON.stringify(here.other.key)} && /the spawn point moved/.test(document.getElementById('cText').value)`);
+      t.check('“send a message to <chat> saying …” opens that chat and puts the words there', await b.eval(`return C.key === ${JSON.stringify(here.other.key)} && document.getElementById('cText').value.includes('the spawn point moved')`));
+      await b.eval(`document.getElementById('cText').value = ''; await openActivity(S.activity.find(x => x.key === ${JSON.stringify(here.key)}));`);
+      await waitFor(b, `ChatUI.isOpen() && C.key === ${JSON.stringify(here.key)}`);
+      t.check('and the chat it was said in got none of it', await b.eval(`return !document.getElementById('cText').value.includes('spawn point')`));
+
+      await b.eval(`await VoiceUI.handleTranscript(${JSON.stringify(`Hey Switcher, open the ${here.other.title} chat.`)}, 30, 'wake');`);
+      await waitFor(b, `ChatUI.isOpen() && C.key === ${JSON.stringify(here.other.key)}`);
+      t.check('“open the <title> chat” switches to it', await b.eval(`return C.key === ${JSON.stringify(here.other.key)} && !document.getElementById('cText').value.trim()`));
+
+      const before = await b.eval(`document.getElementById('cText').value = ''; return { key: C.key, cwd: C.info && C.info.cwd }`);
+      await b.eval(`await VoiceUI.handleTranscript('Hey Switcher, open the purple elephant chat.', 30, 'wake');`);
+      t.check('a chat that isn’t there is said so, and nothing is typed', await b.eval(`const hud = document.getElementById('voiceHud'); return C.key === ${JSON.stringify(before.key)} && !document.getElementById('cText').value.trim() && /No chat called/.test(hud.textContent)`));
+
+      const sentBefore = calls.length;
+      await b.eval(`await VoiceUI.handleTranscript('Hey Switcher, new chat about the weather this week.', 30, 'wake');`);
+      await waitFor(b, `ChatUI.isOpen() && C.key !== ${JSON.stringify(before.key)}`);
+      const started = await b.eval(`return { key: C.key, cwd: C.info && C.info.cwd }`);
+      const said = calls.slice(sentBefore).some(([, x]) => x && JSON.stringify(x).includes('the weather this week'));
+      t.check('“new chat about …” from a chat starts one in the same project and sends it', started.key !== before.key && started.cwd === before.cwd && said, { before, started, said });
+      await b.eval(`await openActivity(S.activity.find(x => x.key === ${JSON.stringify(here.key)}));`);
+      await waitFor(b, `ChatUI.isOpen() && C.key === ${JSON.stringify(here.key)}`);
 
       // Switch to countdown mode and confirm Escape cancels without sending.
       await b.eval(`

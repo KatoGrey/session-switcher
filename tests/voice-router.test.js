@@ -181,6 +181,117 @@ test('voice-router: parses approvals, safety risk detection, deny notes, and mul
   assert.equal(vr.isRiskyPending({ toolName: 'AskUserQuestion', question: true }), false);
 });
 
+// The open chats plus older ones only in a project's history, as the app has them.
+const withHistory = () => {
+  const ctx = sampleCtx();
+  ctx.activity[2].sessionId = 's-k3';
+  ctx.projects[0].sessions = [{ id: 's-old', title: 'Tavern menu music pass', updated: 1000 }];
+  ctx.projects[2].sessions = [{ id: 's-k3', title: 'Dialogue rewrite', updated: 3000 }, { id: 's-old2', title: 'Rebirth boss intro cutscene', updated: 2000 }];
+  return ctx;
+};
+
+test('voice-router: switching chats the way people say it (articles, "chat", a pause, a polite start, older chats)', () => {
+  const vr = require('../ui/voice-router');
+  const ctx = withHistory();
+  const to = (said, extra = {}) => vr.parse(said, { ...ctx, ...extra });
+  for (const said of ['Open the Neon rain shader chat.', 'Open, the neon rain shader chat', 'Take me to my neon rain chat', 'Can you open the neon rain chat?', 'Switch chats to the neon rain shader', 'Go back to the neon rain shader conversation']) {
+    const r = to(said);
+    assert.equal(r.type, 'switch-chat', said);
+    assert.equal(r.activity && r.activity.key, 'k2', said);
+  }
+  // Not open now, only in history: opened from there.
+  const old = to('Open the tavern menu music chat');
+  assert.equal(old.type, 'switch-chat');
+  assert.equal(old.activity, undefined);
+  assert.equal(old.session.id, 's-old');
+  // A chat that's open and in history is the open one.
+  assert.equal(to('Switch to the dialogue rewrite chat').activity.key, 'k3');
+  // A project by its name still opens the project.
+  assert.equal(to('Switch to claude switcher').type, 'open-project');
+});
+
+test('voice-router: sending a message to another chat, open or older', () => {
+  const vr = require('../ui/voice-router');
+  const ctx = withHistory();
+  const cases = [
+    ['Send a message to the neon rain shader chat saying make the drops bigger.', 'k2', 'make the drops bigger'],
+    ['Tell the bard rally chat to run the tests again', 'k1', 'run the tests again'],
+    ['Message the dialogue rewrite chat, keep it under 200 words.', 'k3', 'keep it under 200 words'],
+    ['Send to the neon rain chat: use a darker blue', 'k2', 'use a darker blue'],
+    ['Ask the bard rally chat whether the fix is pushed', 'k1', 'whether the fix is pushed'],
+  ];
+  for (const [said, key, message] of cases) {
+    const r = vr.parse(said, ctx);
+    assert.equal(r.type, 'send-to-chat', said);
+    assert.equal(r.activity && r.activity.key, key, said);
+    assert.equal(r.message, message, said);
+  }
+  // A title with a colon of its own: the whole title is the name, not the part before the colon.
+  const colon = withHistory();
+  colon.activity.push({ key: 'k4', title: 'Hydroponics sim: fix nutrient drift', folder: 'Orbital Garden', provider: 'claude', pending: [] });
+  const hydro = vr.parse('Send a message to the Hydroponics sim: fix nutrient drift chat saying the spawn point moved.', colon);
+  assert.deepEqual([hydro.type, hydro.activity && hydro.activity.key, hydro.message], ['send-to-chat', 'k4', 'the spawn point moved']);
+  const old = vr.parse('Send a message to the boss intro cutscene chat saying add a camera shake', ctx);
+  assert.equal(old.type, 'send-to-chat');
+  assert.equal(old.session.id, 's-old2');
+  assert.equal(old.message, 'add a camera shake');
+  // "This chat" is the open one.
+  const here = vr.parse('Send a message to this chat saying looks good', ctx);
+  assert.equal(here.type, 'send-to-chat');
+  assert.equal(here.current, true);
+  assert.equal(here.message, 'looks good');
+});
+
+test('voice-router: new chats, with or without a project, and with what to send', () => {
+  const vr = require('../ui/voice-router');
+  const ctx = withHistory();
+  const nc = said => vr.parse(said, ctx);
+  for (const said of ['Open a new chat', 'Open up a new chat.', 'Create a new chat', 'New chat']) {
+    const r = nc(said);
+    assert.equal(r.type, 'new-chat', said);
+    assert.equal(r.prompt, '', said);
+    assert.equal(r.project, null, said);
+  }
+  assert.equal(nc('Open up a new Codex chat').provider, 'codex');
+  let r = nc('New chat about the weather this week.');
+  assert.deepEqual([r.type, r.project, r.prompt], ['new-chat', null, 'the weather this week']);
+  r = nc('New Claude chat to research Roblox monetization');
+  assert.deepEqual([r.type, r.provider, r.project, r.prompt], ['new-chat', 'claude', null, 'research Roblox monetization']);
+  r = nc('Start a new chat and ask it what the weather is');
+  assert.deepEqual([r.type, r.project, r.prompt], ['new-chat', null, 'what the weather is']);
+  r = nc('Open a new chat in Neon Courier and ask it to fix the tests.');
+  assert.deepEqual([r.type, r.project && r.project.name, r.prompt], ['new-chat', 'Neon Courier', 'fix the tests']);
+  r = nc('Start a new Gemini chat in Rebirth saying draft three boss names');
+  assert.deepEqual([r.type, r.provider, r.project && r.project.name, r.prompt], ['new-chat', 'gemini', 'Rebirth', 'draft three boss names']);
+});
+
+test('voice-router: an open or switch said to Switcher that names no chat says so, instead of typing it into the open chat', () => {
+  const vr = require('../ui/voice-router');
+  const ctx = withHistory();
+  const woke = vr.parse('Open the purple elephant chat', { ...ctx, source: 'wake' });
+  assert.equal(woke.type, 'not-found');
+  assert.match(woke.target, /purple elephant/);
+  assert.equal(vr.parse('Send a message to the purple elephant chat saying hi', { ...ctx, source: 'wake' }).type, 'not-found');
+  // The same words from the chat's own mic are still dictation.
+  assert.equal(vr.parse('Open the purple elephant chat', { ...ctx, source: 'chat' }).type, 'dictate');
+});
+
+test('voice-router: prose that starts like a command but names no chat stays dictation', () => {
+  const vr = require('../ui/voice-router');
+  const ctx = withHistory();
+  for (const said of [
+    'Open the settings file and change the port to 8080.',
+    'Tell me how the save system works.',
+    'Send the logs to the server when it crashes.',
+    'Switch to a struct for the player data.',
+    'Message passing between workers is slow.',
+    'Ask the user for their name before saving.',
+    'New chat bubbles should fade in.',
+    'Open a pull request when the tests pass.',
+    'Tell the bard to sing louder in the second verse.',
+  ]) assert.equal(vr.parse(said, ctx).type, 'dictate', said);
+});
+
 test('voice-router: natural prose falls through cleanly to dictation without false command hijacks', () => {
   const vr = require('../ui/voice-router');
   const ctx = sampleCtx();

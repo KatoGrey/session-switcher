@@ -54,6 +54,14 @@
 - Resting the pointer on **Recent chats**, **Pinned chats**, or **Your projects** in the sidebar now glides out the same hover peek card used by Active now — showing a chat's last prompt and **Continue**, or a project's live agent count, latest threads, **New chat**, and **Open project**.
 - Opening a chat or local site in Split View glides the new pane in smoothly over a refined divider grip, and switching files in Your work's PR patch browser fades cleanly between diffs.
 
+### Fixed in 6.22.1
+
+- **Voice commands for other chats.** Most of what you'd naturally say to switch chats or start one ("Hey Switcher, open the Roblox research chat", "switch chats to the hub review", "open a new chat") went into the chat you were in as a message. Now:
+  - **Switch** by saying part of a chat's title, with or without "the" or "chat", including chats that aren't open (any chat in your history).
+  - **Send a message to another chat:** "send a message to the top 10 songs chat saying add five more", "tell the Roblox shooter chat to add a sniper rifle" or "message the hub review chat, are you done?". That chat opens and the message goes in the way your dictation does (countdown, at once, or as a draft, as set in Voice).
+  - **Start a chat with something to say:** "new chat about the weather this week", "new Codex chat to fix the tests" or "start a new chat and ask it …". With no project named, it starts in the project of the chat you're in, or the one picked on Home.
+  - If you say "Hey Switcher, open …" and no chat matches, it tells you, and nothing is typed into the open chat. Ordinary dictation that happens to start with "open", "tell" or "send" still goes in as you said it.
+
 ## Earlier in 6.21 — Gemini works like Claude and Codex now, full access for every agent, and voice control
 
 **Gemini, live.** If you use Gemini in Session Switcher, this release is for you. Gemini chats (Google's Gemini models, through Google's Antigravity CLI and your Google AI plan) used to run one reply at a time and couldn't stop to ask you anything. They now run as a live session, the way Claude's and Codex's do.
