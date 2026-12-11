@@ -389,3 +389,64 @@ test('voice-router: natural prose falls through cleanly to dictation without fal
   const d3 = vr.parse('Allow users to upload PNG files up to ten megabytes.', ctx);
   assert.equal(d3.type, 'dictate');
 });
+
+test('voice-router: review fixes — a sentence about the work stays a sentence', () => {
+  const vr = require('../ui/voice-router');
+  const ctx = withHistory();
+  ctx.activity.push(
+    { key: 'k6', title: 'Login page tests', folder: 'Neon Courier', provider: 'claude', pending: [] },
+    { key: 'k7', title: 'Fix the build', folder: 'Rebirth', provider: 'codex', pending: [] },
+    { key: 'k8', title: 'Plan the release', folder: 'Rebirth', provider: 'claude', pending: [{ requestId: 'r8', toolName: 'Bash', detail: 'git tag' }] },
+  );
+  // Actions on another chat need "chat", a number, or the wake word: these are things said to the assistant.
+  for (const said of ['Close the dialog', 'Stop the build', 'Approve the plan', 'Close this.', 'Stop here', 'Pin the neon rain shader colours',
+    'Close the neon rain shader window', 'Stop the neon rain shader animation', 'Close the neon rain shader']) {
+    assert.equal(vr.parse(said, ctx).type, 'dictate', said);
+  }
+  assert.equal(vr.parse('Close the neon rain shader chat', ctx).chat.key, 'k2');
+  assert.equal(vr.parse('Stop the build', { ...ctx, source: 'wake' }).chat.key, 'k7');
+  assert.equal(vr.parse('Close this chat', ctx).type, 'close-chat');
+  // Switching: the new ways of saying it ("show me", "pull up", …) need "chat" or the wake word; the old ones match
+  // a chat only on most of its name.
+  for (const said of ['Show me the tests', 'Open the tests', 'Jump to the tests', 'Show me the bug', 'Pull up the build']) {
+    assert.equal(vr.parse(said, ctx).type, 'dictate', said);
+  }
+  assert.equal(vr.parse('Show me the login page tests chat', ctx).activity.key, 'k6');
+  assert.equal(vr.parse('Show me the login page tests', { ...ctx, source: 'wake' }).activity.key, 'k6');
+  assert.equal(vr.parse('Open the login page tests', ctx).activity.key, 'k6');
+  // "Go back" is a command when it's all that was said, or said to Switcher; "can you go back?" is for the assistant.
+  for (const said of ['Can you go back?', "Let's go back", 'Please go back to the previous one']) assert.equal(vr.parse(said, ctx).type, 'dictate', said);
+  assert.equal(vr.parse('Can you go back?', { ...ctx, source: 'wake' }).type, 'go-back');
+});
+
+test('voice-router: review fixes — messages, "this chat", and answers to which one', () => {
+  const vr = require('../ui/voice-router');
+  const ctx = withHistory();
+  // After "saying", a short courtesy is the message; without it, it's only politeness.
+  const thanks = vr.parse('Send to the neon rain shader chat saying thanks!', ctx);
+  assert.deepEqual([thanks.type, thanks.message], ['send-to-chat', 'thanks!']);
+  assert.equal(vr.parse('Send to the neon rain shader chat saying please', ctx).message, 'please');
+  assert.equal(vr.parse('Send a message to the neon rain shader chat please', ctx).message, '');
+  // "This chat" is the open one, marked so a request waiting somewhere else isn't answered in its place.
+  assert.deepEqual(vr.parse('Allow this chat', ctx), { type: 'approve', here: true });
+  // "Which one?" answers: a no, a sentence about one of them, or another command isn't a pick.
+  ctx.activity.push({ key: 'k5', title: 'Neon rain particles', folder: 'Neon Courier', provider: 'claude', pending: [] });
+  const open = vr.parse('Open the neon rain chat', ctx);
+  const shaderAt = open.choices.findIndex(c => c.activity.key === 'k2');
+  for (const said of ['No, not the shader one', 'Do not send that to the shader chat', "Don't pick the shader one", 'Stop the neon rain shader chat', 'Close the shader chat']) {
+    assert.equal(vr.pickChoice(said, open.choices), -1, said);
+  }
+  assert.equal(vr.pickChoice('the shader one', open.choices), shaderAt);
+  assert.equal(vr.pickChoice('Open the shader one', open.choices), shaderAt);
+  // Two open chats with the same title (Claude and Codex on the same task): a question, each labelled, not the first.
+  ctx.activity.push(
+    { key: 'k9', title: 'Optimize the lighting pass', folder: 'Rebirth', provider: 'claude', pending: [{ requestId: 'r9', toolName: 'Bash', detail: 'npm run bake' }] },
+    { key: 'k10', title: 'Optimize the lighting pass', folder: 'Rebirth', provider: 'codex', pending: [{ requestId: 'r10', toolName: 'Bash', detail: 'npm run bake' }] },
+  );
+  const both = vr.parse('Allow the lighting pass chat', ctx);
+  assert.equal(both.type, 'pick-chat');
+  assert.deepEqual(both.choices.map(c => c.activity.key).sort(), ['k10', 'k9']);
+  // Older chats with the same title as each other still count once (the newest).
+  ctx.projects[0].sessions.push({ id: 's-old-b', title: 'Tavern menu music pass', updated: 900 });
+  assert.equal(vr.parse('Open the tavern menu music chat', ctx).session.id, 's-old');
+});

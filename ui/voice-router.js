@@ -202,9 +202,10 @@ const VoiceRouter = (() => {
       if (ok) hits.push({ ...c, score: f.precision * 0.6 + f.recall * 0.4 + (c.open ? 0.05 : 0) });
     }
     hits.sort((a, b) => b.score - a.score || (b.updated > a.updated) - (b.updated < a.updated));
-    // Chats with the same title are one name to whoever says it: the open one, or else the newest.
-    const seen = new Set();
-    return hits.filter(h => { const t = norm(h.title); if (seen.has(t)) return false; seen.add(t); return true; });
+    // Chats with the same title are one name to whoever says it: the open one, or else the newest. Two open ones (Claude
+    // and Codex on the same task) stay two, for a "which one?".
+    const seen = new Map();
+    return hits.filter(h => { const t = norm(h.title); const first = seen.get(t); if (!first) { seen.set(t, h); return true; } return h.open && first.open; });
   }
   const chatHit = c => (c.activity ? { activity: c.activity } : { session: c.session, project: c.project });
 
@@ -248,7 +249,12 @@ const VoiceRouter = (() => {
     const list = choices || [];
     const n = hintIndex(chatName(String(answer || '').replace(/[.!?,]+$/, '')).name);
     if (n >= 0) return n < list.length ? n : -1;
-    const said = words ? contentWords(answer) : [];
+    if (!words) return -1;
+    // A no ("not the shader one", "neither"), or another command ("stop the shader chat"), isn't an answer.
+    const lo = String(answer || '').toLowerCase().trim();
+    if (/\b(?:not|no|don[’']?t|neither|nor|never|cancel)\b/.test(lo)) return -1;
+    if (/^(?:stop|interrupt|close|pin|unpin|favorite|star|allow|approve|always|deny|reject|send|tell|message|ask|text|ping|new|start|undo)\b/.test(lo)) return -1;
+    const said = contentWords(answer);
     if (!said.length) return -1;
     const hits = list.map(c => { const t = contentWords(c.title); return said.filter(w => wordHit(w, t)).length; });
     const top = Math.max(...hits);
@@ -268,9 +274,13 @@ const VoiceRouter = (() => {
   function actionChat(rest, ctx) {
     const nm = chatName(rest);
     if (!nm.name) return null;
-    if (nm.here) return ctx.inChat ? { here: true } : null;
+    // Said to Switcher, or with "chat": an action on a chat. Otherwise "close the dialog", "stop the build" or "close
+    // this" are things said to the assistant.
+    const sure = nm.explicit || ctx.source === 'wake';
+    if (nm.here) return ctx.inChat && sure ? { here: true } : null;
     const n = numbered(nm.name, ctx);
     if (n) return n.c && !n.c.activity ? { missing: true, closed: n.c } : n;
+    if (!sure) return null;
     const hits = findChats(nm.name, ctx, { explicit: nm.explicit, strict: !nm.explicit, openOnly: true });
     const choices = closeCalls(hits);
     return choices ? { choices } : hits[0] ? { c: hits[0] } : null;
@@ -279,7 +289,7 @@ const VoiceRouter = (() => {
   function forChat(cmd, rest, ctx) {
     const a = actionChat(rest, ctx);
     if (!a) return null;
-    if (a.here) return cmd;
+    if (a.here) return { ...cmd, here: true };
     if (a.choices) return { type: 'pick-chat', choices: a.choices, then: cmd };
     if (a.c) return { ...cmd, chat: a.c.activity };
     if (a.closed) return { type: 'not-open', title: a.closed.title };
@@ -377,9 +387,13 @@ const VoiceRouter = (() => {
     }
 
     // 3. Active chat quick commands.
-    // Back to the chat voice moved you from. "Undo that" said into a chat is for the assistant ("undo that change"),
-    // unless voice has something of its own to undo (a send counting down, a switch just now) or Switcher was named.
-    if (/^(?:go\s+back|take\s+me\s+back|(?:go\s+|take\s+me\s+)?back\s+to\s+(?:where\s+i\s+was|the\s+(?:last|previous)\s+(?:chat|one)))$/i.test(said)) return { type: 'go-back' };
+    // Back to the chat voice moved you from: "go back" said on its own, or to Switcher ("can you go back?" said into a
+    // chat is for the assistant). "Undo that" said into a chat is for the assistant too ("undo that change"), unless a
+    // send is counting down; said to Switcher right after a switch, it goes back.
+    {
+      const back = /^(?:go\s+back|take\s+me\s+back|(?:go\s+|take\s+me\s+)?back\s+to\s+(?:where\s+i\s+was|the\s+(?:last|previous)\s+(?:chat|one)))$/i;
+      if (back.test(said) && (ctx.source === 'wake' || back.test(clean))) return { type: 'go-back' };
+    }
     if ((ctx.source === 'wake' || ctx.canUndo) && /^(?:undo(?:\s+(?:that|it|this))?|cancel\s+that|never\s*mind|scratch\s+that)$/i.test(said)) return { type: 'undo' };
     if (/^(?:stop|stop\s+(?:generating|replying|this\s+chat|chat|claude|codex|gemini|cursor)|cancel\s+reply)$/i.test(lo)) {
       if (ctx.inChat || /chat|generating|reply|claude|codex|gemini|cursor/.test(lo)) return { type: 'stop-chat' };
@@ -535,10 +549,12 @@ const VoiceRouter = (() => {
           const nm = chatName(toks.slice(0, i).join(' ').replace(/[,:;]+$/, ''));
           if (nm.explicit) named = true;
           let message = toks.slice(i).join(' ').replace(/^[\s,:;—–-]+/, '');
+          const raw = message;
           message = message.replace(/^(?:and\s+)?(?:saying|say|that\s+says|that|(?:telling|asking|tell|ask)\s+(?:it|them)(?:\s+to)?)\s+/i, '');
+          const said2 = message !== raw;   // "saying …": what follows is the message, however short
           if (verb === 'tell') message = message.replace(/^to\s+/i, '');
           message = message.trim();
-          if (/^(?:please|now|thanks|thank\s+you|for\s+me)[.!?]*$/i.test(message)) message = '';
+          if (!said2 && /^(?:please|now|thanks|thank\s+you|for\s+me)[.!?]*$/i.test(message)) message = '';
           if (nm.here && ctx.inChat) { best = { cmd: { type: 'send-to-chat', current: true, message }, explicit: true, score: 9 }; break; }
           const n = numbered(nm.name, ctx);
           if (n) {
@@ -568,11 +584,15 @@ const VoiceRouter = (() => {
         const target = sm[1].trim();
         const nm = chatName(target);
         const n = numbered(nm.name, ctx);
+        // "Show me", "pull up" and "bring up" are said to assistants too ("show me the tests"), so they need "chat" or the
+        // wake word; the other ways of saying it are about where to go. Said plainly, a chat matches on most of its name.
+        const plain = !/^(?:show\s+me|pull\s+up|bring\s+up)\s/i.test(said);
+        const sure = nm.explicit || ctx.source === 'wake';
         if (n) {
           if (n.c) return { type: 'switch-chat', ...chatHit(n.c), title: n.c.title };
           if (ctx.source === 'wake') return { type: 'not-found', target: String(n.number), number: n.number };
-        } else {
-          const hits = findChats(nm.name, ctx, { explicit: nm.explicit });
+        } else if (plain || sure) {
+          const hits = findChats(nm.name, ctx, { explicit: nm.explicit, strict: !sure });
           const chat = hits[0] || null;
           // A project by its name, unless "chat" was said: the better fit of the two.
           const proj = nm.explicit ? null : matchProject(target, projects);
@@ -580,7 +600,8 @@ const VoiceRouter = (() => {
           const choices = closeCalls(hits);
           if (choices) return { type: 'pick-chat', choices, then: { type: 'switch-chat' } };
           if (chat) return { type: 'switch-chat', ...chatHit(chat), title: chat.title };
-          const act = matchActivity(target, activity);
+          // The loose match 6.22 had, for the ways of saying it 6.22 knew.
+          const act = /^(?:switch\s+to|go\s+to|open|jump\s+to)\s/i.test(said) ? matchActivity(target, activity) : null;
           if (act) return { type: 'switch-chat', activity: act, title: act.title };
           if (proj) return { type: 'open-project', project: proj };
           // Said to Switcher by name: it was meant for it, so say what wasn't found rather than type it into a chat.
@@ -593,6 +614,14 @@ const VoiceRouter = (() => {
   }
 
   /* ---------- Browser Execution (only runs when invoked in the app UI) ---------- */
+  // The chat showing is the one a command named: its key (or the chat it works in), or its session.
+  function isFor(cmd, now) {
+    if (cmd.activity && (now.key === cmd.activity.key || (cmd.activity.parentKey && now.key === cmd.activity.parentKey))) return true;
+    const sid = String((cmd.activity ? cmd.activity.sessionId : cmd.session && cmd.session.id) || '').toLowerCase();
+    const at = String(now.sessionId || (now.watch && now.watch.sessionId) || '').toLowerCase();
+    return !!sid && sid === at;
+  }
+
   // Opens a chat voice named, open now or from history (as Ctrl+K does), and waits until it shows.
   async function openNamedChat(cmd) {
     if (cmd.activity) return openActivity(cmd.activity);
@@ -674,7 +703,7 @@ const VoiceRouter = (() => {
       inTriage: !!(typeof Triage === 'object' && Triage.isOpen && Triage.isOpen()),
       chatBusy: !!(inChat && openChat() && (C.state === 'busy' || C.state === 'waiting')),
       hasDraft: !!(ta && ta.value.trim()),
-      canUndo: !!canUndo || recent(exported.lastSwitch),
+      canUndo: !!canUndo,
       // The numbers on the chats while listening ("open 3"), as they were when shown.
       hints: typeof VoiceHints === 'object' && VoiceHints.shown() ? VoiceHints.list() : [],
       projects: (S && S.projects) || [],
@@ -696,6 +725,11 @@ const VoiceRouter = (() => {
     const ta = inChat ? $('cText') : $('v6LText');
     // A chat named a moment ago (a "which one?" answer comes seconds later): as it is now.
     if (cmd.chat) cmd = { ...cmd, chat: ((S && S.activity) || []).find(a => a.key === cmd.chat.key) || cmd.chat };
+    // "Allow this chat": the one open, so a request waiting somewhere else isn't answered in its place.
+    if (cmd.here && !cmd.chat && /^(?:approve|always-allow|deny)$/.test(cmd.type)) {
+      const oc = openChat();
+      cmd = { ...cmd, chat: (oc && ((S && S.activity) || []).find(a => a.key === oc.key)) || { key: oc ? oc.key : '', title: 'this chat', pending: [] } };
+    }
     const named = cmd.chat ? (cmd.chat.title || cmd.chat.folder || 'that chat') : '';
     const showing = cmd.chat && inChat && openChat() && cmd.chat.key === C.key;
 
@@ -800,6 +834,11 @@ const VoiceRouter = (() => {
         if (!now || now.key === was) {
           exported.lastSwitch = from; // it didn't move, so there's nothing new to go back from
           flashHud('error', 'Couldn’t open that chat', cmd.title || '', 2600);
+          return { handled: true, ok: false };
+        }
+        // Another chat showing (one clicked while this opened): the words go nowhere rather than into it.
+        if (!isFor(cmd, now)) {
+          flashHud('done', 'Not sent: another chat opened', cmd.title || '', 2600);
           return { handled: true, ok: false };
         }
         landed(cmd.activity || cmd.session);

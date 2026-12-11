@@ -11,6 +11,7 @@ const VoiceHints = (() => {
   let shown = false;
   let raf = 0;
   let watch = null;
+  let tick = 0;
 
   const sameId = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
 
@@ -33,9 +34,9 @@ const VoiceHints = (() => {
   }
 
   // The row showing a chat now (the lists may have redrawn since the numbers were taken).
-  function rowFor(t) {
+  const visibleRows = () => [...document.querySelectorAll(ROWS)].filter(onScreen);
+  function rowFor(t, rows = visibleRows()) {
     if (!t) return null;
-    const rows = [...document.querySelectorAll(ROWS)].filter(onScreen);
     return rows.find(el => { const x = targetOf(el); return x && (t.key ? x.key === t.key : sameId(x.sessionId, t.sessionId)); }) || null;
   }
 
@@ -43,8 +44,9 @@ const VoiceHints = (() => {
     raf = 0;
     const box = document.getElementById('vcHints');
     if (!box) return;
+    const rows = visibleRows();
     box.querySelectorAll('.vh-badge').forEach((b, i) => {
-      const row = rowFor(snap[i]);
+      const row = rowFor(snap[i], rows);
       if (!row) { b.hidden = true; return; }
       const r = row.getBoundingClientRect();
       b.hidden = false;
@@ -57,6 +59,11 @@ const VoiceHints = (() => {
 
   // Numbers the chats on screen, top to bottom; returns how many. Not over a dialog (the rows are behind it).
   function show() {
+    // Showing already (a new capture straight after the last): the same numbers, while each one's chat is still there.
+    if (shown && snap.length) {
+      const rows = visibleRows();
+      if (snap.every(t => rowFor(t, rows))) { place(); return snap.length; }
+    }
     hide();
     if (document.querySelector('dialog:modal')) return 0;
     const seen = new Set();
@@ -76,6 +83,9 @@ const VoiceHints = (() => {
     addEventListener('resize', queue);
     watch = new MutationObserver(queue);
     for (const id of ['nav', 'cRailList']) { const el = document.getElementById(id); if (el) watch.observe(el, { childList: true, subtree: true }); }
+    // Cards also move without any of that (one arriving above, a section folding, the lists' own motion): a few times
+    // a second while the numbers show, they're put back on their chats.
+    tick = setInterval(queue, 150);
     return snap.length;
   }
 
@@ -83,6 +93,7 @@ const VoiceHints = (() => {
     const box = document.getElementById('vcHints');
     if (box) box.remove();
     if (watch) { watch.disconnect(); watch = null; }
+    clearInterval(tick); tick = 0;
     removeEventListener('scroll', queue, true);
     removeEventListener('resize', queue);
     snap = [];

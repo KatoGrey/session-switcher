@@ -121,6 +121,13 @@ module.exports = [
       await b.eval(`await VoiceUI.handleTranscript('Hey Switcher, undo that.', 20, 'wake');`);
       await waitFor(b, `C.key === ${JSON.stringify(here.key)}`);
       t.check('“undo that” right after a voice switch goes back', await b.eval(`return C.key === ${JSON.stringify(here.key)} && !document.getElementById('cText').value.trim()`));
+      // Said into the chat (not to Switcher) after a switch, "undo that" is for the assistant.
+      await b.eval(`await VoiceUI.handleTranscript(${JSON.stringify(`Hey Switcher, open the ${here.other.title} chat.`)}, 30, 'wake');`);
+      await waitFor(b, `C.key === ${JSON.stringify(here.other.key)}`);
+      await b.eval(`document.getElementById('cText').value = ''; await VoiceUI.handleTranscript('Undo that.', 20, 'ptt'); VoiceUI.cancelCountdown();`);
+      t.check('“undo that” said into a chat after a voice switch goes to the assistant, not back', await b.eval(`return C.key === ${JSON.stringify(here.other.key)} && /Undo that/.test(document.getElementById('cText').value)`));
+      await b.eval(`document.getElementById('cText').value = ''; await openActivity(S.activity.find(x => x.key === ${JSON.stringify(here.key)}));`);
+      await waitFor(b, `C.key === ${JSON.stringify(here.key)}`);
 
       // Which one: two open chats (this one and another) that fit what was said about as well. The one with nothing
       // waiting is the "shader" one, for the approval check below.
@@ -157,6 +164,52 @@ module.exports = [
       t.check('“allow the <chat> chat” with nothing waiting there says so and answers nothing',
         await b.eval(`return /Nothing waiting in/.test(document.getElementById('voiceHud').textContent) && C.key === ${JSON.stringify(here.key)} && !document.getElementById('cText').value.trim()`)
         && calls.filter(([p]) => p === '/api/chat/permission').length === permBefore);
+      // Review fixes: the question's Cancel, "no, cancel", a "no" about one of them, a command instead of an answer,
+      // and an answer that comes after the question lapsed.
+      const ask = async () => { await b.eval(`document.getElementById('cText').value = ''; await VoiceUI.handleTranscript('Hey Switcher, open the lantern quest chat.', 30, 'wake');`); await sleep(500); };
+      const stayed = () => b.eval(`return C.key === ${JSON.stringify(here.key)} && !VoiceUI.state().choosing`);
+      await ask();
+      await b.eval(`document.querySelector('#voiceHud [data-vh="pick-none"]').click();`); await sleep(150);
+      t.check('Cancel on “Which one?” puts the question away and stays put', await stayed() && await b.eval(`return /Cancelled/.test(document.getElementById('voiceHud').textContent)`));
+      await ask();
+      await b.eval(`await VoiceUI.handleTranscript('No, cancel.', 10, 'choice');`);
+      t.check('“no, cancel” as the answer cancels', await stayed() && await b.eval(`return /Cancelled/.test(document.getElementById('voiceHud').textContent)`));
+      const otherWord = pair[0] === here.other.key ? 'shader' : 'particles';
+      await ask();
+      await b.eval(`await VoiceUI.handleTranscript('No, not the ${otherWord} one.', 10, 'choice');`); await sleep(300);
+      t.check('“no, not the <one> one” doesn’t pick that one', await stayed());
+      await ask();
+      await b.eval(`await VoiceUI.handleTranscript('Open mission control.', 10, 'choice');`); await sleep(300);
+      const ran = await b.eval(`const on = !!(window.Mission && Mission.isOpen()); if (on) Mission.close(); return on`);
+      t.check('a command said instead of an answer drops the question and does the command', ran && await stayed());
+      await ask();
+      await b.eval(`window.__realNow = Date.now; Date.now = () => window.__realNow() + 13000; try { await VoiceUI.handleTranscript('Two.', 10, 'ptt'); } finally { Date.now = window.__realNow; } VoiceUI.cancelCountdown();`);
+      t.check('an answer after the question lapsed picks nothing', await stayed());
+      await b.eval(`document.getElementById('cText').value = '';`);
+
+      // "Allow this chat" in a chat with nothing waiting: says so, and nothing waiting elsewhere is answered.
+      const quiet = pair[0];
+      await b.eval(`await openActivity(S.activity.find(x => x.key === ${JSON.stringify(quiet)}));`);
+      await waitFor(b, `C.key === ${JSON.stringify(quiet)}`);
+      const permAt = calls.filter(([p]) => p === '/api/chat/permission').length;
+      const waitingElsewhere = await b.eval(`return S.activity.some(x => x.key !== C.key && (x.pending || []).length)`);
+      await b.eval(`await VoiceUI.handleTranscript('Hey Switcher, allow this chat.', 20, 'wake');`);
+      t.check('“allow this chat” with nothing waiting in it says so, and answers nothing elsewhere',
+        waitingElsewhere && await b.eval(`return /Nothing waiting in/.test(document.getElementById('voiceHud').textContent)`) && calls.filter(([p]) => p === '/api/chat/permission').length === permAt, { waitingElsewhere });
+      await b.eval(`await openActivity(S.activity.find(x => x.key === ${JSON.stringify(here.key)}));`);
+      await waitFor(b, `C.key === ${JSON.stringify(here.key)}`);
+
+      // A message for one chat, while another chat is clicked as it opens: it goes nowhere, rather than into that one.
+      const third = await b.eval(`const x = S.activity.find(x => !x.parentKey && x.key !== 'k-bard' && !${JSON.stringify(pair)}.includes(x.key) && x.key !== C.key); return x ? (x.key || 's:' + x.sessionId) : null`);
+      await b.eval(`window.__oa = openActivity; window.openActivity = () => window.__oa(S.activity.find(y => (y.key || 's:' + y.sessionId) === ${JSON.stringify(third)}));`);
+      try {
+        await b.eval(`await VoiceUI.handleTranscript('Hey Switcher, send a message to the lantern quest ${otherWord} chat saying ship the lantern fix.', 30, 'wake'); VoiceUI.cancelCountdown();`);
+      } finally { await b.eval(`window.openActivity = window.__oa;`); }
+      t.check('a message never lands in a chat other than the one named (clicked while it opened)',
+        !!third && await b.eval(`return !document.getElementById('cText').value.includes('ship the lantern fix')`) && !calls.some(([, x]) => x && JSON.stringify(x).includes('ship the lantern fix')),
+        { third, box: await b.eval(`return { key: C.key, text: document.getElementById('cText').value, hud: document.getElementById('voiceHud').textContent }`), sent: calls.filter(([, x]) => x && JSON.stringify(x).includes('ship the lantern fix')).map(([p]) => p) });
+      await b.eval(`document.getElementById('cText').value = ''; await openActivity(S.activity.find(x => x.key === ${JSON.stringify(here.key)}));`);
+      await waitFor(b, `C.key === ${JSON.stringify(here.key)}`);
       await b.eval(`for (const [k, t] of window.__titles) { const x = S.activity.find(y => y.key === k); if (x) x.title = t; }`);
 
       // Numbers on the chats you can see while listening: "open 2" means the second as numbered. In a chat (classic
@@ -194,6 +247,35 @@ module.exports = [
       t.check(`“open ${word}” opens the chat numbered ${at + 1}`, true, target);
       await b.eval(`VoiceHints.hide();`);
       t.check('and the numbers go away', await b.eval(`return !document.getElementById('vcHints') && !VoiceHints.shown() && VoiceHints.list().length === 0`));
+      await homeCards(b);
+      // The numbers follow Home's cards when they move (nothing else on the page changing), and a new capture while
+      // they show keeps them as they are.
+      const follows = await b.eval(`
+        VoiceHints.hide(); VoiceHints.show();
+        const list = VoiceHints.list();
+        const tops = list.map(t => { const r = VoiceHints.rowFor(t); return r ? r.getBoundingClientRect().top : null; });
+        const pad = document.createElement('style'); pad.textContent = '* { overflow-anchor: none !important; } #secAwait, #secWork { margin-top: 140px !important; }';
+        document.head.append(pad);
+        await new Promise(r => setTimeout(r, 300));
+        const moved = list.filter((t, i) => { const r = VoiceHints.rowFor(t); return r && tops[i] != null && Math.abs(r.getBoundingClientRect().top - tops[i]) > 60; }).length;
+        const bad = [...document.querySelectorAll('#vcHints .vh-badge')].map((el, i) => {
+          if (el.hidden) return null;
+          const row = VoiceHints.rowFor(list[i]), rr = row && row.getBoundingClientRect(), r = el.getBoundingClientRect();
+          const cy = r.top + r.height / 2;
+          return rr && rr.height > 0 && cy >= rr.top && cy <= rr.bottom ? null : el.textContent;
+        }).filter(Boolean);
+        pad.remove(); await new Promise(r => setTimeout(r, 300));
+        return { bad, moved, shown: list.length, tops: tops.map(x => x == null ? null : Math.round(x)) };`);
+      t.check('when Home’s cards move, each number moves with its card', follows.moved > 0 && follows.bad.length === 0, follows);
+      const kept = await b.eval(`
+        const before = JSON.stringify(VoiceHints.list());
+        const box = document.getElementById('awaitList').children.length > 1 ? document.getElementById('awaitList') : document.getElementById('board');
+        box.insertBefore(box.children[1], box.children[0]);
+        VoiceHints.show();
+        const same = JSON.stringify(VoiceHints.list()) === before;
+        VoiceHints.hide(); renderHub();
+        return same;`);
+      t.check('a new capture while numbers show keeps the same numbers', kept);
       await homeCards(b);
       const fromPtt = await b.eval(`const ok = await VoiceUI.beginListening('ptt'); const on = VoiceHints.shown(); await VoiceUI.cancelAll(); return { ok, on, after: VoiceHints.shown() }`);
       t.check('push-to-talk shows the numbers while listening, and Esc/Cancel takes them away', fromPtt.on && !fromPtt.after, fromPtt);   // (the test browser has no microphone, so ok is false there)

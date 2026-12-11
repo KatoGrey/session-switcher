@@ -251,6 +251,10 @@ module.exports = [
       t.check('Inline Allow inside Mission Control posts /api/chat/permission',
         calls.some(([p, x]) => p === '/api/chat/permission' && x && x.decision === 'allow'));
 
+      const sagaChips = await b.eval(`Look.set({ theme: 'imperial' }); Mission.close(); Mission.open('all'); await new Promise(r => setTimeout(r, 200));
+        const chips = [...document.querySelectorAll('#missionDlg [data-mc-filter]')].map(x => ({ k: x.dataset.mcFilter, t: x.textContent }));
+        Mission.close(); Look.reset(); await new Promise(r => setTimeout(r, 200)); Mission.open('all'); return chips;`);
+      t.check('Imperial keeps Mission control’s assistant chips as they were', sagaChips.some(c => c.k === 'claude' && c.t === 'Claude'), sagaChips);
       await b.eval(`Mission.close();`);
       await sleep(100);
 

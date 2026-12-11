@@ -2,14 +2,14 @@
 
 **Talk to any chat, not just the open one.** Voice commands used to go into whatever chat you had open. Now "Hey Switcher" (or the mic) works out which chat you mean:
 
-- **Switch** by saying part of a chat's title, with or without "the" or "chat", including chats that aren't open (any chat in your history): "open the Roblox research chat", "switch chats to the hub review".
+- **Switch** by saying most of a chat's title, with or without "the" or "chat", including chats that aren't open (any chat in your history): "open the Roblox research chat", "switch chats to the hub review". "Show me …" and "pull up …" need the word "chat" (or "Hey Switcher" first), since you say those to assistants too.
 - **Send a message to another chat:** "send a message to the top 10 songs chat saying add five more", "tell the Roblox shooter chat to add a sniper rifle" or "message the hub review chat, are you done?". That chat opens and the message goes in the way your dictation does (countdown, at once, or as a draft, as set in Voice). Question marks, exclamation marks and "please" stay in.
 - **Start a chat with something to say:** "new chat about the weather this week", "new Codex chat to fix the tests" or "start a new chat and ask it …". With no project named, it starts in the project of the chat you're in, or the one picked on Home.
-- **Answer, stop, close or pin a chat by name:** "allow the bard chat", "always allow the bard chat", "deny the bard chat and tell it to use npm ci", "stop the shader chat", "close the dialogue rewrite chat", "pin the tavern chat" (or "unpin").
+- **Answer, stop, close or pin a chat by name:** "allow the bard chat", "always allow the bard chat", "deny the bard chat and tell it to use npm ci", "stop the shader chat", "close the dialogue rewrite chat", "pin the tavern chat" (or "unpin"). Say "chat" after the name, or start with "Hey Switcher", so "close the dialog" or "stop the build" said to an assistant stays a sentence for it.
 - **Say a number.** While voice listens, the chats you can see (chats in the sidebar, the cards on Home, the list beside a chat) get small numbers. Say "open 2", "open number three" or "send to 1 saying shorter please".
-- **"Which one?"** When two or three chats match what you said about equally well, voice lists them, numbered, and asks. Say the number or "the first one", click it, or let it lapse. Chats with the same title count once.
-- **Go back, or undo.** "Go back" (or "take me back to the last chat") returns to where you were before voice moved you. "Undo that", "never mind" or "scratch that" during a send countdown stops the message and leaves your words in the box.
-- If you say "Hey Switcher, open …" and no chat matches, it tells you, and nothing is typed into the open chat. Ordinary dictation that happens to start with "open", "tell" or "send" still goes in as you said it.
+- **"Which one?"** When two or three chats match what you said about equally well, voice lists them, numbered, and asks. Say the number or "the first one", click it, say "cancel", or let it lapse. Two open chats with the same title (Claude and Codex on one task, say) are told apart by their assistant; older chats with the same title count once.
+- **Go back, or undo.** "Go back" (or "take me back to the last chat") returns to where you were before voice moved you, and so does "Hey Switcher, undo that" right after a switch. "Undo that", "never mind" or "scratch that" during a send countdown stops the message and leaves your words in the box.
+- If you say "Hey Switcher, open …" and no chat matches, it tells you, and nothing is typed into the open chat. Ordinary dictation that happens to start with "open", "tell", "send", "stop" or "close" still goes in as you said it.
 
 **See what voice did.**
 

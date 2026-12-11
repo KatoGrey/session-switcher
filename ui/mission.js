@@ -138,12 +138,15 @@ const Mission = (() => {
     if (sum) sum.textContent = all.length ? `${all.length} active · ${needsN} awaiting · ${workN} working` : 'All quiet';
 
     const provs = [...new Set(all.map(x => x.provider || 'claude'))];
+    const known = provs.filter(p => ['claude', 'codex', 'gemini', 'cursor'].includes(p));
+    const saga = document.documentElement.dataset.family === 'saga';
     const filters = [
       ['all', `All (${all.length})`],
       ...(needsN ? [['needs', `Awaiting (${needsN})`]] : []),
       ...(workN ? [['working', `Working (${workN})`]] : []),
-      // One assistant chip would only repeat All, so they show when there are two or more to tell apart.
-      ...(provs.length > 1 ? provs.filter(p => ['claude', 'codex', 'gemini', 'cursor'].includes(p)).map(p => [p, `${PROV_NAME[p] || p} (${all.filter(x => (x.provider || 'claude') === p).length})`]) : []),
+      // One assistant chip would only repeat All, so they show when there are two or more to tell apart, with counts.
+      // Imperial and Rebel keep theirs as they were.
+      ...(saga ? known.map(p => [p, PROV_NAME[p] || p]) : known.length > 1 ? known.map(p => [p, `${PROV_NAME[p] || p} (${all.filter(x => (x.provider || 'claude') === p).length})`]) : []),
     ];
     if (!filters.some(([k]) => k === st.filter)) st.filter = 'all';
     const fEl = $('mcFilters');
