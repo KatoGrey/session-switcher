@@ -1,4 +1,27 @@
-# Triage Deck, Mission Control, inline diff peeks, and Voice 2.0
+# Docked Terminal, native coder controls, Triage Deck, and Mission Control
+
+**Docked interactive Terminal beside any chat.** Run commands, inspect test output, or resume a full Claude Code TUI (`claude --resume ...`, PowerShell, zsh, vim) right inside Session Switcher without juggling separate windows. Click **>_** in the chat header, press **Ctrl+J** (**Cmd+J** on Mac, or **Ctrl+`** on Windows/Linux), type **/terminal**, or say **"open terminal"**.
+
+- **Real cross-platform PTY, multi-tab.** Runs native Windows ConPTY or POSIX PTY on Mac with zero native addons. Open multiple tabs (`+`), switch between them, drag the split divider, scale text with the bottom-right zoom slider (**− ● +**), and match any of the 44 dark and light themes automatically.
+- **Send to chat.** Pull selected terminal text (or the latest output) straight into your chat message box with one click.
+- **PC-only by design.** Terminal sessions only run locally on your computer and stay hidden when accessing Session Switcher from a phone or remote device.
+
+**Inline Run (`▷`) and Paste to Terminal (`>_`) on chat code blocks.**
+
+- Short single-line commands (like `claude --resume <id>`, `npm test`, or `git status`) render as compact command bars with one-click **Run (`▷`)** and **Copy (`⧉`)** buttons.
+- Multi-line code or prompt blocks offer **>_ Terminal**, which sends the text into the active terminal tab using bracketed paste **without pressing Enter** so you can review or edit before running.
+- **Destructive command guard.** Commands that recursively delete files, pipe remote scripts into a shell, run encoded PowerShell, or wipe git state (`rm -rf`, `Remove-Item -Recurse`, `git reset --hard`, `git push --force`, etc.) always ask first, showing the exact command verbatim and defaulting to Cancel.
+
+**Instant `!` shell mode, coder slash commands, and an editable follow-up queue.**
+
+- **Type `!` at the start of the message box** (like `!git status` or `!npm test`) to run a command straight in the docked terminal using zero AI tokens. Press **Esc** to leave shell mode.
+- **Native coder slash commands** work across Claude, Codex, Gemini and Cursor chats (while still letting any matching Claude skill take precedence): **/terminal [cmd]**, **/worktree [name]**, **/diff**, **/compact**, **/clear**, **/cost**, and **/copy**.
+- **Visible editable queue while an agent is busy.** Sending a follow-up while an assistant is still replying holds it in a compact **Queued** bar right above the message box, with **Edit** (pulls it back into the box), **Send now**, and **✕**. It dispatches automatically when the reply finishes, and stays safely held if you hit Stop.
+
+**Live git branch badges, working-tree `/diff`, and isolated Git Worktree chats.**
+
+- **Branch and `+N −M` stats in the chat header.** Git project chats show the active branch and live added/removed line counts, updating automatically after each turn. Click the `+N −M` pill (or run **/diff**) to inspect the full working-tree diff including new untracked files.
+- **Isolated Git Worktree chats.** Tick **Start in an isolated git worktree** inside **New chat** (or run **/worktree [branch-name]** or pick it from the branch menu) to spin up a dedicated branch (`ss/<name>`) and `.claude/worktrees/<name>` folder without touching your main checkout. Worktree chats show a **WT** chip in the header and can be safely removed from the branch menu once clean (keeping the branch in git).
 
 **Triage Deck.** When several chats are waiting on your OK or have finished replies, you don't have to open them one by one. Click **Triage** at the top of Awaiting you, press **Ctrl+Shift+A**, pick **Triage what needs you** in Ctrl+K, or say **"open triage"**.
 

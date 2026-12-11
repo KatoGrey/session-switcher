@@ -338,7 +338,15 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
     if (p === '/api/image') { const f = artFor(q.get('path') || ''); return f && fs.existsSync(path.join(ART, f)) ? { type: 'image/png', body: fs.readFileSync(path.join(ART, f)) } : { status: 404, body: {} }; }
     if (p === '/api/events') return { type: 'text/event-stream', body: 'retry: 600000\n\n' };
     if (p === '/api/chat/open' && gemini && (body.provider === 'gemini' || body.sessionId === GEM_ID)) return { body: { ...info, key: 'k-gem', provider: 'gemini', accountId: 'gemini', accountName: 'Gemini', sessionId: body.sessionId || null, permissionMode: 'accept-edits', modes: [{ value: 'plan', label: 'Plan only' }, { value: 'accept-edits', label: 'Edit files' }, { value: 'full', label: 'Full access' }], model: 'gemini-4-argon-medium', resolvedModel: 'gemini-4-argon-medium', models: GEM_MODELS, effort: null, efforts: [], companionKey: null, companionThread: null, title: body.sessionId ? 'The tavern’s lore book' : 'New Gemini chat', context: null } };
-    if (p === '/api/chat/open') return { body: body && body.cwd && /worktrees/i.test(body.cwd) ? { ...info, key: `k-wt-${++aideNewId}`, sessionId: null, cwd: body.cwd, title: 'New chat', folder: body.cwd.split(/[\\/]/).pop() } : info };
+    if (p === '/api/chat/open') {
+      if (body && body.cwd && /worktrees/i.test(body.cwd)) {
+        const wtKey = `k-wt-${++aideNewId}`;
+        const wtInfo = { ...info, key: wtKey, sessionId: null, cwd: body.cwd, title: 'New chat', folder: body.cwd.split(/[\\/]/).pop(), companionKey: null, companionThread: null, crew: null, mate: null };
+        aideOpened.set(wtKey, wtInfo);
+        return { body: wtInfo };
+      }
+      return { body: info };
+    }
     if (p === '/api/chat/attach' && String(body.key).startsWith('k-aide')) return { body: { ...info, key: 'k-aide', sessionId: 'aide-1', title: 'A question', folder: 'companion', ...(aideOpened.get(body.key) || {}), attached: true, companionKey: null, companionThread: null, crew: null, mate: null } };
     if (p === '/api/chat/attach') return { body: compInfo };
     if (p === '/api/aide') return { body: aideData() };
