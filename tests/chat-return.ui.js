@@ -346,6 +346,51 @@ module.exports = [{
     t.check('a watch refresh cannot reveal an old transcript during a switch with motion off',
       watchPoll.hidden && watchPoll.key === 'k-brawl', watchPoll);
 
+    const shared = await b.eval(`
+      const [a, b] = testChats, choose = appChoice, before = S.activity;
+      const got = { text: 'Share only with brawl', images: [] };
+      try {
+        ChatUI.close(true);
+        S.activity = [b, a];
+        appChoice = async () => 'c0';
+        window.attachGate = holdRequest();
+        const sharing = deliverShare(got);
+        await attachGate.started;
+        await ChatUI.openKey(a.key);
+        attachGate.release(); await sharing;
+        await new Promise(r => setTimeout(r, 500));
+        const late = { key: C.key, kept: Share.pending === got, draft: $c('cText').value };
+        window.attachGate = holdRequest();
+        const opening = ChatUI.openKey(b.key);
+        await attachGate.started;
+        const incoming = { text: 'Arrived while switching', images: [] };
+        await deliverShare(incoming);
+        const during = { kept: Share.pending === incoming, draft: $c('cText').value };
+        attachGate.release(); await opening;
+        await retryShare(incoming);
+        return { late, during, retried: C.key === b.key && $c('cText').value.includes(incoming.text) && !Share.pending };
+      } finally { appChoice = choose; S.activity = before; }
+    `);
+    t.check('shared text stays available for retry when the chosen chat is overtaken',
+      shared.late.key === 'k-bard' && shared.late.kept && !shared.late.draft.includes('Share only with brawl'), shared);
+    t.check('a share arriving mid-switch leaves the old draft alone and can be retried in the new chat',
+      shared.during.kept && !shared.during.draft.includes('Arrived while switching') && shared.retried, shared);
+
+    const fresh = await b.eval(`
+      const choose = appChoice, before = S.activity, raw = api, account = roomierAccount;
+      try {
+        ChatUI.close(true); S.activity = [];
+        appChoice = async () => 'new';
+        roomierAccount = async () => null;
+        api = async (url, body) => url === '/api/chat/open'
+          ? { ...testChats[0], key: 'new-share', sessionId: null, title: 'New chat' } : raw(url, body);
+        await deliverShare({ text: 'Only for a brand new chat', images: [] });
+        return { key: C.key, draft: $c('cText').value, kept: !!Share.pending };
+      } finally { appChoice = choose; S.activity = before; api = raw; roomierAccount = account; }
+    `);
+    t.check('a share explicitly addressed to a new chat reaches that new composer',
+      fresh.key === 'new-share' && fresh.draft.includes('Only for a brand new chat') && !fresh.kept, fresh);
+
     const restart = await b.eval(`
       const [a, b] = testChats, raw = api;
       ChatUI.close(true);

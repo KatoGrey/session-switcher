@@ -855,7 +855,7 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
       if (openSeq !== seq + 1 || C.key !== here.key || C.switching) return undefined;
       setTarget('comp');
       if (initialText) placeText(initialText, true);
-      return undefined;
+      return here.key;
     }
   }
   // A new Claude chat about to open as an account that's out of usage: offer the one with room.
@@ -894,8 +894,10 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
   await begin(info, { mode, sessionId, cwd, parent: mode === 'new' ? parent : null });
   // Started from a prompt: it waits in the message box so you can adjust it before sending.
   // (Not into another chat's box: one switched to while this was opening.)
-  if (initialText && seq === openSeq && C.key === info.key) placeText(initialText, true);
-  return undefined;
+  // A caller placing shared content needs the key of the chat this request actually opened.
+  if (seq !== openSeq || C.switching || C.key !== info.key) return undefined;
+  if (initialText) placeText(initialText, true);
+  return info.key;
 }
 
 async function openKey(key, { initialText = '', again = false } = {}) {

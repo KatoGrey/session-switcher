@@ -5,7 +5,7 @@
    until it's in a message box, so if getting it there fails, it can be tried again (the toast's Try
    again, or Setup → Problems while the app stays open). */
 
-const Share = { pending: null, timer: 0 };
+const Share = { pending: null };
 
 async function takeAndroidShare() {
   if (!window.Android || !window.Android.takeShare) return;
@@ -18,6 +18,7 @@ async function takeAndroidShare() {
 async function deliverShare(got) {
   Share.pending = got;
   try {
+    if (C.switching) throw new Error('a chat is still opening');
     if (shareTarget()) return putShare(got);
     // Which chat: the ones at work or waiting first, then the newest; or a new chat.
     const chats = S.activity.filter(x => x.source === 'app' && x.key && x.phase !== 'ended').slice(0, 3);
@@ -29,9 +30,14 @@ async function deliverShare(got) {
       { v: '', label: 'Cancel', kind: 'quiet' },
     ]);
     if (!pick) { if (Share.pending === got) Share.pending = null; return undefined; }
-    if (pick === 'new') await ChatUI.open({ cwd: folder, mode: 'new' });
-    else await openActivity(chats[Number(pick.slice(1))]);
-    waitForComposer(got);
+    if (Share.pending !== got) return undefined;
+    const target = pick === 'new' ? null : chats[Number(pick.slice(1))];
+    const key = target ? target.parentKey || target.key : await ChatUI.open({ cwd: folder, mode: 'new' });
+    if (target) await openActivity(target);
+    // Never wait for the next available composer. It may belong to a different chat.
+    if (Share.pending !== got) return undefined;
+    if (!key || !shareTarget() || C.key !== key) throw new Error('the selected chat is no longer open');
+    putShare(got);
   } catch (err) { shareFailed(got, err); }
   return undefined;
 }
@@ -46,15 +52,7 @@ function retryShare(got) {
   return deliverShare(got);
 }
 // The open chat, if you can write to it.
-const shareTarget = () => window.ChatUI && ChatUI.isOpen() && C.key && !C.watch;
-function waitForComposer(got) {
-  clearInterval(Share.timer);
-  const t0 = Date.now();
-  Share.timer = setInterval(() => {
-    if (shareTarget()) { clearInterval(Share.timer); try { putShare(got); } catch (err) { shareFailed(got, err); } }
-    else if (Date.now() - t0 > 20000) { clearInterval(Share.timer); shareFailed(got, new Error('the chat didn’t open in time')); }
-  }, 300);
-}
+const shareTarget = () => window.ChatUI && ChatUI.isOpen() && C.key && !C.watch && !C.switching;
 function putShare(got) {
   for (const im of got.images || []) C.attachments.push({ mediaType: im.mediaType, data: im.data });
   if ((got.images || []).length) renderAttachments();
