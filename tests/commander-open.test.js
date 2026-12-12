@@ -29,4 +29,33 @@ test('commander: opens at the same moment start each conversation once', { skip:
   const [x, y] = await Promise.all([call('/api/commander/open', {}), call('/api/commander/open', {})]);
   assert.equal(x.status, 200, JSON.stringify(x.json)); assert.equal(y.status, 200, JSON.stringify(y.json));
   assert.equal(x.json.key, y.json.key, 'one Commander');
+
+  const sendTo = async (key, text) => {
+    const sent = await call('/api/chat/send', { key, text });
+    assert.equal(sent.status, 200, JSON.stringify(sent.json));
+    for (let i = 0; i < 100; i++) {
+      const current = (await call('/api/commander')).json;
+      if (current.live?.key === key && current.sessionId && current.live.state === 'ready') return current.sessionId;
+      await sleep(100);
+    }
+    assert.fail('The Commander did not save its new session');
+  };
+  const firstId = await sendTo(x.json.key, 'First Commander only');
+  const fresh = await call('/api/commander/open', { fresh: true });
+  assert.equal(fresh.status, 200);
+  assert.notEqual(fresh.json.key, x.json.key, 'fresh replaces the running Commander');
+  assert.equal(fresh.json.sessionId, null);
+  assert.equal((await call('/api/commander')).json.sessionId, null, 'the old id cannot resume before the first message');
+  assert.equal((await call('/api/commander/open', {})).json.key, fresh.json.key);
+  const another = await call('/api/commander/open', { fresh: true });
+  assert.notEqual(another.json.key, fresh.json.key, 'fresh also works before the first message');
+  const secondId = await sendTo(another.json.key, 'Second Commander only');
+  assert.notEqual(secondId, firstId);
+  assert.equal((await call('/api/commander/open', {})).json.key, another.json.key);
+  for (const [id, own, other] of [[firstId, 'First', 'Second'], [secondId, 'Second', 'First']]) {
+    const h = await call('/api/chat/history?id=' + id);
+    assert.equal(h.status, 200);
+    const text = JSON.stringify(h.json.items);
+    assert.ok(text.includes(own + ' Commander only') && !text.includes(other + ' Commander only'), text);
+  }
 });

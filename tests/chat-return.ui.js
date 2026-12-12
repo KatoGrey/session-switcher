@@ -44,6 +44,58 @@ const place = n => `const s = scroller(), el = document.querySelector('[data-mid
 const position = n => `const el = document.querySelector('[data-mid="read-${n}"] .md p'); return el ? el.getBoundingClientRect().top - scroller().getBoundingClientRect().top : null`;
 
 module.exports = [{
+  name: 'fresh Commander',
+  async run(t) {
+    const b = await t.open();
+    await waitFor(b, "S.accounts.length && document.querySelector('#nav [data-cmdr]')");
+    const menu = await b.eval(`
+      S.org.commander = { accountId: S.accounts[0].id, sessionId: null, cwd: 'commander-dir' };
+      renderNav();
+      const row = document.querySelector('#nav [data-cmdr]');
+      row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 50, clientY: 80 }));
+      const has = [...document.querySelectorAll('#menu [role=menuitem]')].some(el => el.textContent.includes('Start a fresh Commander chat'));
+      closeMenu();
+      commanderSetup();
+      const settings = !!document.querySelector('#cmdrForm [value="fresh"]');
+      $('cmdrDlg').close();
+      return { has, settings };
+    `);
+    t.check('right-click and settings offer a fresh Commander before its first message', menu.has && menu.settings, menu);
+    const visible = await b.eval(`
+      const raw = api;
+      try {
+        const commander = { key: 'live-commander', provider: 'claude', commander: true, state: 'ready', cwd: 'commander-dir', title: 'Commander' };
+        S.org.commander.key = commander.key;
+        api = async (p, body) => p === '/api/commander/open' ? commander : raw(p, body);
+        await openCommander();
+        const hasFresh = items => items.some(item => item.label === 'Start a fresh Commander chat');
+        return { header: hasFresh(contextItems($c('cTitle'))), row: hasFresh(activityItems({ ...commander, source: 'app', phase: 'idle' })) };
+      } finally { api = raw; }
+    `);
+    t.check('the open Commander header and chat list have the same fresh action', visible.header && visible.row, visible);
+    const result = await b.eval(`
+      const raw = api, requests = [];
+      let release;
+      api = async (p, body) => {
+        if (p === '/api/commander/open') {
+          requests.push(body.fresh);
+          await new Promise(r => { release = r; });
+          return { key: 'slow-commander', state: 'ready', cwd: 'commander-dir', title: 'Commander', provider: 'claude' };
+        }
+        if (p === '/api/chat/attach') return { key: body.key, title: body.key, state: 'ready', provider: 'claude' };
+        return raw(p, body);
+      };
+      try {
+        const opening = openCommander({ fresh: true });
+        await ChatUI.openKey('other-chat');
+        release(); await opening;
+        return { requests, key: C.key, draft: $c('cText').value };
+      } finally { api = raw; }
+    `);
+    t.check('a slow Commander launch cannot replace a later selection or put a prompt in it',
+      result.requests[0] && result.key === 'other-chat' && !result.draft.includes('Look over my chats'), result);
+  },
+}, {
   name: 'chat selection consistency',
   async run(t) {
     const b = await t.open({ respond: p => p === '/api/chat/events'

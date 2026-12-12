@@ -1,4 +1,14 @@
-# Voice that reaches the right chat, and shows you what it did
+# Fresh Commander chats and more reliable chat switching
+
+**Start a fresh Commander chat.** Right-click Commander in the sidebar or the open chat’s title and choose **Start a fresh Commander chat**. It works even before you’ve sent a message. Your earlier conversation stays in your history. A normal click reopens the current Commander.
+
+**Switch chats with confidence.** The last chat you select stays selected, even if an earlier request finishes late. While a chat opens, its message box waits for the conversation and draft to load. You won’t see the previous chat’s messages under the new title.
+
+- Clicking a chat immediately after dragging another one works again.
+- Switching between long chats takes less work, especially when you have a large history.
+- If you switch away while sharing text or a picture from Android, you can retry the share without putting it in the wrong chat.
+
+## Earlier in 6.23.0 — Voice that reaches the right chat, and shows you what it did
 
 **Talk to any chat, not just the open one.** Voice commands used to go into whatever chat you had open. Now "Hey Switcher" (or the mic) works out which chat you mean:
 

@@ -4041,7 +4041,7 @@ const MCP_SCRIPT = path.join(APP_DIR, 'lib', 'commander-mcp.js');
 const SAFE_ARG = /^[\w.:=\/-]+$/;
 const READ_TOOLS = ['mcp__switcher__list_sessions', 'mcp__switcher__read_session', 'mcp__switcher__search_chats'];
 // Sub-sessions you made here, plus the ones the Claude desktop app knows about (its own win).
-const orgView = () => { const v = organize.view(); v.parents = { ...desktop.parents(), ...v.parents }; v.commander.cwd = COMMANDER_DIR; return v; };
+const orgView = () => { const v = organize.view(); v.parents = { ...desktop.parents(), ...v.parents }; v.commander.cwd = COMMANDER_DIR; v.commander.key = commanderLive()?.key || null; return v; };
 const isCommanderId = id => !!id && String(organize.commander().sessionId || '').toLowerCase() === String(id).toLowerCase();
 function commanderLive() {
   for (const ch of chats.chats.values()) if (ch.isCommander && ch.state !== 'ended') return ch;
@@ -4116,15 +4116,20 @@ function nameCommander(id, tries = 8) {
 // the first and then finds it running.
 let commanderOpening = null;
 function openCommander(c, body = {}) {
-  if (commanderOpening) return commanderOpening.catch(() => null).then(() => openCommander(c, body));
-  const p = openCommanderNow(c, body);
-  commanderOpening = p;
-  const done = () => { if (commanderOpening === p) commanderOpening = null; };
-  p.then(done, done);
-  return p;
+  if (commanderOpening) {
+    // Two overlapping fresh requests should replace the old conversation just once.
+    if (body.fresh && commanderOpening.fresh) return commanderOpening.promise;
+    return commanderOpening.promise.catch(() => null).then(() => openCommander(c, body));
+  }
+  const promise = openCommanderNow(c, body);
+  commanderOpening = { promise, fresh: !!body.fresh };
+  const done = () => { if (commanderOpening?.promise === promise) commanderOpening = null; };
+  promise.then(done, done);
+  return promise;
 }
 async function openCommanderNow(c, body = {}) {
-  const live = commanderLive(); if (live) return attachedInfo(live);
+  const live = commanderLive();
+  if (live && !body.fresh) return { ...attachedInfo(live), commander: true };
   const set = organize.commander();
   const a = acc.findAccount(c, body.account || set.accountId || (mainAccount() && mainAccount().id));
   await guarded(a);
@@ -4135,7 +4140,15 @@ async function openCommanderNow(c, body = {}) {
   if (sessionId) { try { sessions.find(sessionId); } catch { sessionId = null; } }
   const pref = chatPrefs.get({ sessionId, cwd: COMMANDER_DIR, provider: 'claude' });
   const chat = chats.open({ cfg: c, account: a, cwd: COMMANDER_DIR, sessionId, permissionMode: chatLib.MODES.includes(pref.mode) ? pref.mode : null, model: pref.model, effort: pref.effort, title: 'Commander', folder: 'Commander', extraArgs: ['--mcp-config', mcp, '--allowedTools', ...READ_TOOLS] });
+  // Only retire the previous Commander after the new launch succeeds. A late session
+  // event from the previous chat must never reclaim the Commander's saved ID.
+  if (live) {
+    live.isCommander = false;
+    if (live.state === 'ready' || (live.state === 'starting' && !live.activity.lastPrompt)) live.stop();
+    else live.turnDone().then(() => { if (live.state === 'ready' && !live.isCommander) live.stop(); });
+  }
   chat.isCommander = true;
+  if (!sessionId && set.sessionId) organize.setCommander({ sessionId: null });
   if (sessionId) { sessions.recordLaunch(sessionId, a, 'app'); nameCommander(sessionId); }
   log(`Commander: ${sessionId ? `resume ${sessionId}` : 'new'} as ${a.name}`);
   broadcast('organize', orgView());

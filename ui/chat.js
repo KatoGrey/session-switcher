@@ -678,14 +678,14 @@ function pulseChatDir(dir) {
     feed.addEventListener('animationend', e => { if (e.target === feed) delete feed.dataset.chatDir; });
   }
 }
-function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 'resume', provider = 'claude', title = null, folder = null, accountId = null, accountName = '', seq = openSeq, again = false } = {}) {
+function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 'resume', provider = 'claude', title = null, folder = null, accountId = null, accountName = '', seq = openSeq, again = false, commander = false } = {}) {
   // Imperial and Rebel switch chats as in 6.20.0: the header changes when the chat does, with no ghost or fade.
   const chat = $c('chat');
   const closed = chat.hidden || chat.classList.contains('closing');
   // A switch made while another is still waiting keeps where the first one started from (the chat really open, or none).
   const wasClosed = pendingSwitch ? pendingSwitch.wasClosed : closed;
   if (!pendingSwitch) pendingSwitch = { wasClosed, snap: closed ? null : headerSnap(), focus: document.activeElement === $c('cText') };
-  Object.assign(pendingSwitch, { seq, again, key, sessionId }); switchSeq++;
+  Object.assign(pendingSwitch, { seq, again, key, sessionId, commander }); switchSeq++;
   lockSwitch(true);
   if (sagaLook() || (key && !title && !sessionId && !cwd)) return { wasClosed };
   // Capture the current conversation's exact reading place BEFORE mutating header/classes for the next chat.
@@ -910,9 +910,12 @@ async function openKey(key, { initialText = '', again = false } = {}) {
   const act = findActivity(key);
   if (!act) previewChatShell({ key, seq, again });
   else previewChatShell({ key, sessionId: act.sessionId, cwd: act.cwd, mode: act.sessionId ? 'resume' : 'new', provider: act.provider || 'claude', title: act.title, folder: act.folder, accountId: act.accountId, accountName: act.accountName, seq, again });
+  return completeChatOpen(seq, attachChat(key), initialText);
+}
+async function completeChatOpen(seq, request, initialText) {
   let info;
   try {
-    info = await attachChat(key);
+    info = await request;
   } catch (err) {
     const current = seq === openSeq;   // (settled first, as in openChatView)
     undoPreview(seq);   // (only if no newer switch has taken over)
@@ -1571,7 +1574,9 @@ function syncFav() {
 }
 function chatHeadItems() {
   const id = C.sessionId;
+  const commander = isCommander(id) || !!(C.key && C.key === cmdrSet().key);
   return [
+    ...(commander ? commanderItems() : []),
     ...(id || C.watch?.sessionId ? [focusItem(id || C.watch.sessionId), favItem(id || C.watch.sessionId)] : []),
     // How loudly this chat may alert, on this device.
     ...(id ? Object.entries(ALERT_LEVELS).map(([lv, label]) => ({ glyph: alertLevelOf(id) === lv ? '●' : '○', label: `Alerts: ${label}`, run: () => setAlertLevel(id, lv) })) : []),
@@ -1587,7 +1592,7 @@ function chatHeadItems() {
     ...(C.key && !C.watch ? [{ glyph: '❦', label: 'Ask a side question', hint: '/btw · doesn’t derail this chat', run: () => openAside() }] : []),
     // The same conversation on your other account, the one with more left, before it runs out.
     ...(C.key && !C.watch && id && C.provider === 'claude' && !isCommander(id) ? roomyAccounts(C.info && C.info.accountId).slice(0, 3).map(x => ({ glyph: '⇄', label: `Carry on as ${x.a.name}`, hint: x.left !== null ? `the same conversation · ${x.left}% left` : 'the same conversation', disabled: C.state !== 'ready', why: 'Wait for the reply to finish', run: () => continueAs(x.a.id, { outOfUsage: false }) })) : []),
-    ...(C.key && !C.watch && id && window.continueFresh ? [{ glyph: '⇢', label: 'Continue in a fresh chat…', hint: 'it writes a handoff; a new chat starts with it', disabled: C.state !== 'ready', why: C.state === 'ended' ? 'Start the chat again first' : 'Wait for the reply to finish', run: () => window.continueFresh() }] : []),
+    ...(C.key && !C.watch && id && !commander && window.continueFresh ? [{ glyph: '⇢', label: 'Continue in a fresh chat…', hint: 'it writes a handoff; a new chat starts with it', disabled: C.state !== 'ready', why: C.state === 'ended' ? 'Start the chat again first' : 'Wait for the reply to finish', run: () => window.continueFresh() }] : []),
     ...(C.key && !C.watch && id && !isCommander(id) && window.openKeepDialog ? [{ glyph: '⟳', label: keepOf(C.key) ? 'Keep working: change or turn off…' : 'Keep it working until…', hint: 'told to carry on when it goes quiet', disabled: C.state === 'ended', why: 'Start the chat again first', run: () => openKeepDialog() }] : []),
     ...(id && !C.watch ? [{ glyph: '✓', label: 'Mark done', hint: 'off the lists until it’s used again', run: () => { const sid = id; closeChatView(); return setChatDone(sid, true); } }] : []),
     { glyph: '◻', label: document.getElementById('chat').classList.contains('focus') ? 'Leave focus mode' : 'Focus mode', hint: 'just the conversation', keys: 'Ctrl \\', run: () => toggleFocus() },
@@ -1600,7 +1605,7 @@ function chatHeadItems() {
     ...(C.ctx.main && !C.watch && C.state !== 'ended' ? [{ glyph: '⇲', label: 'Summarize the conversation now', hint: ctxLine('main'), disabled: C.state !== 'ready', why: 'Wait for the reply to finish', run: () => compactNow('main') }] : []),
     ...(id && !C.watch ? [{ label: 'Rename chat', run: async () => { await renameChat(id); const [s] = findSession(id); if (s) { C.title = s.title; $c('cTitle').textContent = s.title; } } }] : []),
     ...(id ? [{ label: 'Copy chat ID', run: () => copyOut(id) }] : []),
-    ...(id && window.orgItems ? ['-', ...window.orgItems(id)] : []),
+    ...(id && !commander && window.orgItems ? ['-', ...window.orgItems(id)] : []),
     { label: 'Browse this chat’s folder', run: () => openFile('.') },
     ...(C.info && C.info.cwd ? [{ glyph: '§', label: 'Rules and tools…', hint: 'one set for all of them', run: () => openRules(C.info.cwd) }] : []),
     ...(!C.watch && C.provider === 'cursor' ? [{ glyph: '⚿', label: 'Cursor MCP tools…', run: () => openRules(C.info?.cwd || null, 'tools') }] : []),
@@ -1619,7 +1624,7 @@ function tidyChatMenu(anchor, all) {
   const id = C.sessionId || (C.watch && C.watch.sessionId);
   const find = take(/^Find in this chat/), name = take(/^Rename chat/), pin = take(/^(Pin to|Unpin from) the sidebar/i), alerts = take(/^Alerts: /);
   const inFocus = take(/^(Keep in focus|Remove from focus)$/);
-  const keep = take(/^Keep (it working|working:)/), carry = take(/^Carry on as /), fresh = take(/^Continue in a fresh/), aside = take(/^Ask a side/), reviews = take(/^Have .+ review/), run = take(/^Run the project/);
+  const keep = take(/^Keep (it working|working:)/), carry = take(/^Carry on as /), fresh = take(/^(Continue in a fresh|Start a fresh Commander chat)/), aside = take(/^Ask a side/), reviews = take(/^Have .+ review/), run = take(/^Run the project/);
   const copy = take(/^Open a copy here/), win = take(/^Open in a new window/), focus = take(/focus mode$/i);
   const org = take(/sub-session|group|the chat it came from|^Unlink|^Commander settings/i), save = take(/^(Export as Markdown|Copy the whole chat|Save as a web page)/);
   const done = take(/^(Mark done|Not done)/), stop = take(/^Stop this chat/);

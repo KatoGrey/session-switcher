@@ -609,6 +609,7 @@ function projectItems(cwd) {
 function activityItems(x) {
   const st = statusOf(x);
   return [
+    ...(!x.sessionId && x.key && x.key === cmdrSet().key ? commanderItems() : []),
     { glyph: '❝', label: x.source === 'app' ? 'Open the chat' : x.source === 'terminal' ? 'Watch it live' : 'Read it here', run: () => { markSeen(x); return openActivity(x); } },
     ...(st === 'reply' ? [{ glyph: '✓', label: 'Mark as read', run: () => { markSeen(x); renderLive(true); renderNav(); } }] : []),
     ...(x.sessionId && x.source === 'app' && sessionById(x.sessionId)[0] ? [doneItem(x.sessionId)] : []),
@@ -674,7 +675,7 @@ function contextItems(t) {
   if (t.closest('#nav .nav-scroll') && !t.closest('.nav-sec')) { const it = navSidebarItems(); if (it.length) return [...it, '-', ...appItems()]; if (t.closest('.nav-foot')) return null; }
   const gh = t.closest('[data-group], [data-gcard]'); if (gh && !t.closest('[data-gchat]')) return groupItems(gh.dataset.group || gh.dataset.gcard);
   const gc = t.closest('[data-gchat]'); if (gc) return [{ glyph: '❝', label: 'Open', run: () => openChatFromNav(gc.dataset.gchat) }, ...withFav(gc.dataset.gchat)];
-  if (t.closest('[data-cmdr]')) return [{ glyph: '✪', label: 'Open the Commander', run: () => openCommander() }, { label: 'Commander settings…', run: commanderSetup }, ...(cmdrSet().sessionId ? [{ label: 'Start a fresh Commander chat', run: () => openCommander({ fresh: true }) }] : []), ...(t.closest('#nav .nav-sec') ? ['-', ...navSecItems('tools')] : [])];
+  if (t.closest('[data-cmdr], [data-v6s="cmdr"]')) return [{ glyph: '✪', label: 'Open the Commander', run: () => openCommander() }, ...commanderItems(), ...(t.closest('#nav .nav-sec') ? ['-', ...navSecItems('tools')] : [])];
   const nc = t.closest('[data-navchat]'); if (nc) return [{ glyph: '❝', label: 'Open', run: () => openChatFromNav(nc.dataset.navchat) }, ...withFav(nc.dataset.navchat)];
   const row = t.closest('[data-row]'); if (row) return withFav(row.dataset.row);
   const pv = t.closest('[data-preview], [data-continue]'); if (pv) return withFav(pv.dataset.preview || pv.dataset.continue);
@@ -696,7 +697,7 @@ document.addEventListener('contextmenu', e => {
   if (!(t instanceof Element) || t.closest('input, textarea, select, [contenteditable="true"]')) return;
   const coarse = matchMedia('(pointer: coarse)').matches;
   // On a phone, a long press on text is for selecting it; only cards, pictures and controls get a menu.
-  if (coarse && !t.closest('[data-row], [data-k], [data-world], [data-gchat], [data-gcard], [data-group], .world, .gen, .thumb, .crew, .ri, .af-file, .umsg, .turn .who, .tool > summary, .nav-i, .nav-sec > .nav-h, .nav-sec > .nav-hrow, .nav-foot, .bd-t')) return;
+  if (coarse && !t.closest('[data-cmdr], [data-v6s="cmdr"], [data-row], [data-k], [data-world], [data-gchat], [data-gcard], [data-group], .world, .gen, .thumb, .crew, .ri, .af-file, .umsg, .turn .who, .tool > summary, .nav-i, .nav-sec > .nav-h, .nav-sec > .nav-hrow, .nav-foot, .bd-t')) return;
   if (e.button !== 2 && !e.clientX && !e.clientY) { const r = t.getBoundingClientRect(); Ctx.at = { x: r.left + Math.min(24, r.width / 2), y: r.top + Math.min(r.height, 28) }; }
   else Ctx.at = { x: e.clientX, y: e.clientY };
   const items = contextItems(t);

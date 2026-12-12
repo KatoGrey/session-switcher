@@ -160,7 +160,13 @@ function subItems(id) {
     ...(ps ? [{ glyph: '↑', label: 'Open the chat it came from', hint: ps.title, run: () => openChatFromNav(ps.id) }, { label: 'Unlink from that chat', hint: 'it stops being a sub-session', run: () => orgDo({ action: 'unlink', chat: id }) }] : []),
   ];
 }
-const orgItems = id => (isCommander(id) ? [{ glyph: '✪', label: 'Commander settings…', run: commanderSetup }] : [groupItem(id), ...subItems(id)]);
+function commanderItems() {
+  return [
+    ...(cmdrReady() ? [{ label: 'Start a fresh Commander chat', run: () => openCommander({ fresh: true }) }] : []),
+    { glyph: '✪', label: 'Commander settings…', run: commanderSetup },
+  ];
+}
+const orgItems = id => (isCommander(id) ? commanderItems() : [groupItem(id), ...subItems(id)]);
 window.orgItems = orgItems;
 // The chat window's breadcrumb: its group, then the chats it came from, then its sub-sessions.
 function crumbHtml(id, pendingParent) {
@@ -187,17 +193,20 @@ const cmdrMood = () => { const id = cmdrSet().sessionId; if (!id) return null; r
 function navCommanderHtml() {
   const set = cmdrSet(), m = cmdrMood();
   const live = set.sessionId && liveOf(set.sessionId);
-  const cur = !!(window.ChatUI && ChatUI.isOpen() && ChatUI.sessionId && set.sessionId && lowId(ChatUI.sessionId()) === lowId(set.sessionId));
+  const cur = !!(window.ChatUI && ChatUI.isOpen() && (pendingSwitch?.commander || ChatUI.isSelected(set)));
   return `<button class="nav-i nav-cmdr" data-cmdr="open" aria-current="${cur}" title="${cmdrReady() ? 'The Commander: a chat that watches your other chats and nudges them along' : 'Set up the Commander: a chat that watches your other chats and nudges them along'}"><span class="glyph" aria-hidden="true">✪</span><span class="ni-t">Commander</span>${m ? moodDot(set.sessionId) : live ? '<span class="ready-dot nav-dot" title="Running"></span>' : ''}${cmdrReady() ? '' : '<span class="tag ghost">Set up</span>'}</button>`;
 }
 async function openCommander({ fresh = false } = {}) {
   if (!cmdrReady()) return commanderSetup();
-  const set = cmdrSet();
-  if (!(set.sessionId && liveOf(set.sessionId))) toast('Starting the Commander…', 3000);
-  const info = await api('/api/commander/open', { fresh });
-  document.body.classList.remove('nav-open');
-  const isNew = fresh || !set.sessionId || !info.sessionId;
-  return ChatUI.openKey(info.key, isNew ? { initialText: 'Look over my chats. Tell me which ones need me, and nudge any that are stuck or waiting for a simple “carry on”.' } : {});
+  const set = cmdrSet(), seq = ++openSeq;
+  const sessionId = fresh ? null : set.sessionId;
+  if (!sessionId || !liveOf(sessionId)) toast('Starting the Commander…', 3000);
+  // Reserve the selection before the server starts the chat. Its response already
+  // contains the chat details, so we can skip a second attach request.
+  previewChatShell({ seq, sessionId, commander: true, title: 'Commander', folder: 'Commander', cwd: set.cwd, accountId: set.accountId });
+  setNavOpen(false);
+  const prompt = 'Look over my chats. Tell me which ones need me, and nudge any that are stuck or waiting for a simple “carry on”.';
+  return completeChatOpen(seq, api('/api/commander/open', { fresh }), sessionId ? '' : prompt);
 }
 function commanderSetup() {
   let d = $('cmdrDlg');
@@ -206,7 +215,7 @@ function commanderSetup() {
     d = $('cmdrDlg');
     d.addEventListener('click', e => { if (e.target === d) d.close(); });
     $('cmdrForm').addEventListener('submit', wrap(async e => {
-      const v = e.submitter && e.submitter.value;
+      const v = e.submitter && e.submitter.value, selection = openSeq;
       if (v !== 'start' && v !== 'save' && v !== 'fresh') return;
       const accountId = (d.querySelector('input[name="cmdrAcct"]:checked') || {}).value;
       const allowApprove = $('cmdrApprove').checked;
@@ -215,7 +224,7 @@ function commanderSetup() {
       S.org.commander = { ...S.org.commander, ...r };
       renderNav();
       if (v === 'save') return toast(allowApprove ? 'Saved. The Commander may answer permission requests.' : 'Saved.', 3000);
-      return openCommander({ fresh: v === 'fresh' });
+      if (selection === openSeq) return openCommander({ fresh: v === 'fresh' });
     }));
   }
   const set = cmdrSet();
@@ -228,7 +237,7 @@ function commanderSetup() {
     <p class="d-h">Runs as</p><div class="cmdr-accts">${choices}</div>
     <label class="cmdr-check"><input type="checkbox" id="cmdrApprove" ${set.allowApprove ? 'checked' : ''}><span><b>Let it answer permission requests</b><small>Allow or Deny a waiting command or edit in another chat. Off: it tells you what’s waiting instead.</small></span></label>
     ${running ? '<p class="cmdr-note">A new account takes effect the next time the Commander starts.</p>' : ''}
-    <div class="d-row">${set.sessionId ? '<button class="btn quiet" value="fresh" formnovalidate title="Starts a new Commander chat; the old one stays in your chats">Start a fresh one</button><span class="spacer"></span>' : ''}<button class="btn" value="cancel" formnovalidate>Cancel</button>${cmdrReady() ? '<button class="btn" value="save">Save</button>' : ''}<button class="btn prime" value="start">${running ? 'Open the Commander' : cmdrReady() ? 'Save and open' : 'Start the Commander'}</button></div>`;
+    <div class="d-row">${cmdrReady() ? '<button class="btn quiet" value="fresh" formnovalidate title="Starts a new Commander chat; the old one stays in your chats">Start a fresh one</button><span class="spacer"></span>' : ''}<button class="btn" value="cancel" formnovalidate>Cancel</button>${cmdrReady() ? '<button class="btn" value="save">Save</button>' : ''}<button class="btn prime" value="start">${running ? 'Open the Commander' : cmdrReady() ? 'Save and open' : 'Start the Commander'}</button></div>`;
   d.showModal();
 }
 document.addEventListener('click', wrap(async e => {

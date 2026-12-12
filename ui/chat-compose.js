@@ -635,7 +635,8 @@ function welcome(cwd) {
       ${chips ? `<p class="cw-h">Start from a prompt, or just write. Type <kbd class="kbd">/</kbd> to search them.</p><div class="chips">${chips}</div>` : ''}</div></div>`);
 }
 // What you were typing stays with each chat, even if you switch away or close the window.
-const draftKey = () => (C.sessionId ? `draft:${C.sessionId}` : C.info && C.info.cwd ? `draft:new:${C.provider}:${C.info.cwd}` : null);
+// A fresh Commander has its own draft even before the first message gives it a session ID.
+const draftKey = () => (C.sessionId ? `draft:${C.sessionId}` : C.info?.commander && C.key ? `draft:commander:${C.key}` : C.info && C.info.cwd ? `draft:new:${C.provider}:${C.info.cwd}` : null);
 let draftTimer = null;
 function syncDraft(id, text, at = Date.now()) {
   if (!id) return;
