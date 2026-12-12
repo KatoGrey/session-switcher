@@ -1,7 +1,7 @@
 {
   "name": "session-switcher",
   "productName": "Session Switcher",
-  "version": "6.23.0",
+  "version": "6.23.1",
   "description": "Develop with Claude Code, Codex, Gemini, and Cursor Agent in a shared project workspace.",
   "author": "KatoGrey",
   "license": "UNLICENSED",
