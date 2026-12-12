@@ -1,0 +1,39 @@
+dialog.bm-dialog {
+  box-sizing: border-box; padding: 0; width: min(580px, calc(100vw / var(--look-ui, 1) - 28px));
+  max-height: min(84dvh, 760px); overflow: hidden;
+}
+dialog.bm-dialog[open] { display: flex; flex-direction: column; }
+.bm-dialog .setup-head { flex: none; }
+.bm-list, .bm-edit { padding: 16px 20px 18px; min-height: 0; overflow: auto; }
+.bm-list { display: flex; flex-direction: column; }
+.bm-dialog input {
+  width: 100%; box-sizing: border-box; border: 1px solid var(--seam-2); border-radius: 8px;
+  padding: 10px 12px; color: var(--parch); background: var(--vellum); font: 400 16px/1.4 var(--f-body);
+}
+.bm-dialog input:focus-visible { outline: 2px solid var(--ember); outline-offset: 1px; }
+.bm-list > input, .bm-list > p { flex: none; }
+.bm-list ul { list-style: none; padding: 0; margin: 12px 0 0; overflow: auto; overscroll-behavior: contain; }
+.bm-list li { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--seam); }
+.bm-list [data-bm-jump] {
+  display: grid; flex: 1; min-width: 0; text-align: left; gap: 4px; padding: 10px 8px;
+  background: transparent; color: var(--parch); border: 0; border-radius: 7px; cursor: pointer;
+  overflow-wrap: anywhere; font: 600 15px/1.3 var(--f-body);
+}
+.bm-list [data-bm-jump]:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--gilt) 9%, transparent); outline-offset: -2px; }
+.bm-list [data-bm-jump]:disabled { cursor: default; }
+.bm-list small, .bm-dialog p { font: 400 13px/1.5 var(--f-body); color: var(--ash); }
+.bm-edit label { display: grid; gap: 8px; font: 500 14px var(--f-body); }
+.bm-dialog p { margin: 12px 0 0; }
+.bm-dialog p[role="alert"] { color: var(--ember); }
+.bm-dialog p:empty { display: none; }
+.bm-edit .d-row { margin: 20px 0 0; }
+.bm-footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.bm-footer .bm-status { margin: 0; }
+.bm-footer button { flex: none; }
+#cFeed .bookmark-target { outline: none; background: color-mix(in srgb, var(--gilt) 12%, transparent); border-radius: 6px; }
+#cFeed .bookmark-target.umsg .ububble { box-shadow: 0 0 0 2px var(--gilt); }
+@media (max-width: 600px) {
+  .bm-list, .bm-edit { padding: 14px 12px; }
+  .bm-dialog button { min-height: 42px; min-width: 38px; }
+  .bm-list li { gap: 0; }
+}

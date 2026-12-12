@@ -70,7 +70,10 @@ async function main() {
     // On GitHub the failures are also written as annotations (from a TAP copy of the results), each
     // with its error and where it happened, readable on the run's page without signing in.
     const tap = process.env.GITHUB_ACTIONS ? path.join(RUN_TMP, `ss-tap-${process.pid}.txt`) : null;
-    const runLogic = () => spawnSync(process.execPath, [...(process.versions.electron ? ['--require', path.join(__dirname, '..', 'lib', 'electron-node.js')] : []), '--test', '--test-timeout=180000', '--test-reporter=spec', '--test-reporter-destination=stdout', ...(tap ? ['--test-reporter=tap', `--test-reporter-destination=${tap}`] : []), ...files], { stdio: 'inherit', cwd: APP, env: { ...process.env, ...TMP_ENV }, timeout: 15 * 60000 });   // a stuck run ends (and fails) rather than holding everything
+    // Windows server fixtures start several helpers each. Too many simultaneously
+    // starve even a tiny project's snapshot past the real two-second deadline.
+    const workers = process.platform === 'win32' && os.availableParallelism() > 5 ? ['--test-concurrency=4'] : [];
+    const runLogic = () => spawnSync(process.execPath, [...(process.versions.electron ? ['--require', path.join(__dirname, '..', 'lib', 'electron-node.js')] : []), '--test', ...workers, '--test-timeout=180000', '--test-reporter=spec', '--test-reporter-destination=stdout', ...(tap ? ['--test-reporter=tap', `--test-reporter-destination=${tap}`] : []), ...files], { stdio: 'inherit', cwd: APP, env: { ...process.env, ...TMP_ENV }, timeout: 15 * 60000 });   // a stuck run ends (and fails) rather than holding everything
     const failures = () => {
       let text = ''; try { text = fs.readFileSync(tap, 'utf8'); } catch { return []; }
       const out = [];
@@ -155,7 +158,12 @@ async function main() {
           if (over) { b.close(); throw ended(); }
           browsers.push(b); running.add(b);
           if (useDemo) await demo.install(b, demoOpts);
+          // Seed the first visit before the app can update the same keys on focus or pagehide.
+          const seed = demoOpts.initialStorage && await b.send('Page.addScriptToEvaluateOnNewDocument', {
+            source: `if (window === top) for (const [key, value] of ${JSON.stringify(Object.entries(demoOpts.initialStorage))}) localStorage.setItem(key, value);`,
+          });
           await b.nav(base + at, 3000);
+          if (seed) await b.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: seed.result.identifier });
           // A busy PC can take longer than that: wait (up to 30 s more) for the page to finish loading,
           // so a check never runs before the page's own scripts have.
           for (let i = 0; i < 60; i++) { try { if (await b.eval(`return document.readyState === 'complete'`)) break; } catch { /* not yet */ } await sleep(500); }

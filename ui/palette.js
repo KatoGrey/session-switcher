@@ -150,12 +150,25 @@ const PalFrec = (() => {
 })();
 const palId = x => x.id || x.t;
 // Ranked best first; ties keep the order they came in. Each comes back with its marks (hl).
-function palRank(list, q) {
+function palRank(list, q, limit = Infinity) {
   const ql = String(q || '').toLowerCase().replace(/\s+/g, ' ').trim();
-  if (!ql) return list.slice();
+  if (!ql) return list.slice(0, limit);
   const out = [];
-  list.forEach((x, i) => { const m = PalMatch.item(x, ql); if (m) out.push({ x: { ...x, hl: m.hl }, s: m.s + (x.frec === false ? 0 : PalFrec.boost(palId(x))), i }); });
-  return out.sort((a, b) => b.s - a.s || a.i - b.i).map(r => Object.assign(r.x, { score: r.s }));
+  for (const x of list) {
+    const m = PalMatch.item(x, ql);
+    if (!m) continue;
+    const score = m.s + (x.frec === false ? 0 : PalFrec.boost(palId(x)));
+    if (limit === Infinity) { out.push({ x, hl: m.hl, score }); continue; }
+    // Chat and document groups show only a handful. Keep the best few in input order
+    // for ties and never construct a formatted subtitle for a result we won't show.
+    if (out.length >= limit && score <= out[limit - 1].score) continue;
+    let at = out.length;
+    while (at && out[at - 1].score < score) at--;
+    out.splice(at, 0, { x, hl: m.hl, score });
+    if (out.length > limit) out.pop();
+  }
+  if (limit === Infinity) out.sort((a, b) => b.score - a.score);
+  return out.map(({ x, hl, score }) => ({ ...x, hl, score }));
 }
 // The project an action is about: the open chat's, else the project page you're on.
 const paletteHere = () => (window.ChatUI && ChatUI.isOpen() && C.info && C.info.cwd) || (S.view === 'folder' ? S.folder : null);
@@ -206,9 +219,11 @@ function sayItems(q) {
 }
 function buildPalCorpus() {
   const workActs = typeof Work !== 'undefined' ? Work.commands() : [];
+  const previous = ChatVisits.previous();
   const run = S.activity.filter(x => !x.parentKey && onLists(x)).map(x => ({ glyph: NEEDS.has(statusOf(x)) || statusOf(x) === 'reply' ? '✦' : '◉', t: x.title || 'New chat', s: `${{ approve: 'needs your OK', question: 'has a question', 'terminal-wait': 'waiting in its terminal', reply: 'your turn', working: 'at work', quiet: 'open', ended: 'stopped' }[statusOf(x)]}${x.folder ? ` · ${x.folder}` : ''}`, run: () => openActivity(x), text: `${x.title} ${x.folder}` }));
   const acts = [
     { glyph: '+', t: 'New chat', s: 'in any project, with any of them', run: () => openNewChat(), alias: 'start chat new claude codex gemini' },
+    ...(previous ? [{ glyph: '↶', t: 'Switch back', s: `Alt+0 · ${previous.title || previous.folder || 'Previous chat'}`, alias: 'previous chat last conversation return toggle', frec: false, run: () => ChatVisits.back(previous) }] : []),
     { glyph: '◈', t: 'Phone access', s: 'pair a phone, notifications', run: () => openSetupAt('st-phone'), alias: 'phone android iphone pair mobile notifications push tailscale', setup: true },
     { glyph: '◈', t: 'Alerts and quiet hours', s: 'chimes, notifications, when to keep quiet', run: () => openSetupAt('st-alerts'), alias: 'alerts quiet hours notifications chime sound mute' },
     { glyph: '◐', t: 'Text and interface size', run: () => openSetup('look'), alias: 'text size zoom bigger smaller interface scale' },
@@ -216,6 +231,9 @@ function buildPalCorpus() {
     { glyph: '❡', t: 'Edit prompts', run: () => openPromptEditor(), alias: 'prompts saved slash templates' },
     { glyph: '✦', t: 'Go to the hub', run: () => go('hub') },
     { glyph: '✧', t: 'Recent chats', run: () => go('recent') },
+    ChatSearch.savedAction(),
+    { glyph: '⚑', t: 'Message bookmarks', s: 'jump to a saved reply or question', alias: 'bookmarks saved messages pinned replies', run: () => ChatBookmarks.show() },
+    { glyph: '↥', t: 'Outbox', s: 'review offline messages on this device', alias: 'outbox waiting offline unsent retry failed', run: () => showOutbox() },
     ...(headlessApart() ? [{ glyph: '⚙', t: 'Headless runs', s: 'chats scripts and other agents started', run: () => go('headless'), alias: 'headless scripts claude -p sdk codex exec automation runs reviews bots' }] : []),
     { glyph: '✎', t: 'Chats with drafts', s: 'pick up an unsent message', alias: 'drafts unsent unfinished messages', pageTitle: 'Chats with drafts', placeholder: 'Find a draft by chat or project…', page: async () => {
       await window.ChatDrafts?.refresh(true);
@@ -292,16 +310,29 @@ function buildPalCorpus() {
   ].map(x => ({ ...x, text: `${x.t} ${x.alias || ''}` }));
   const claudeNew = canLaunch(current()) ? S.projects.filter(p => p.exists).map(p => ({ glyph: '✦', t: `New Claude chat in ${p.name}`, s: `as ${current().name}`, run: () => ChatUI.open({ cwd: p.cwd, mode: 'new' }), text: `new chat claude ${p.name}` })) : [];
   const pinItems = S.projects.map(p => ({ glyph: '★', t: `${S.pins.has(p.cwd) ? 'Unpin' : 'Pin'} ${p.name}`, s: 'in the sidebar', run: () => togglePin(p.cwd), text: `pin unpin favorite ${p.name}` }));
-  const folders = S.projects.map(p => ({ id: `project:${p.cwd}`, glyph: glyphFor(p.name), t: p.name, s: `${plural(p.sessions.length, 'chat')}${S.projects.filter(x => x.name === p.name).length > 1 && parentName(p.cwd) ? ` · in ${parentName(p.cwd)}` : ''}`, run: () => go('folder', p.cwd), text: `${p.name} ${p.cwd}` }));
+  const byFolder = new Map(), names = new Map();
+  for (const p of S.projects) { byFolder.set(p.cwd, p); names.set(p.name, (names.get(p.name) || 0) + 1); }
+  const folders = S.projects.map(p => ({ id: `project:${p.cwd}`, glyph: glyphFor(p.name), t: p.name, s: `${plural(p.sessions.length, 'chat')}${names.get(p.name) > 1 && parentName(p.cwd) ? ` · in ${parentName(p.cwd)}` : ''}`, run: () => go('folder', p.cwd), text: `${p.name} ${p.cwd}` }));
   const boards = S.projects.filter(p => p.exists).map(p => ({ glyph: '▦', t: `Review pictures in ${p.name}`, s: 'keep or redo, folder by folder', run: () => openBoard(p.cwd), text: `review pictures images gallery board keep redo ${p.name}` }));
   // (Headless runs, ui/headless.js, after your own chats: found when you type, not in the way when you don't.)
-  const chats = [...allSessions().sort((x, y) => y[0].updated - x[0].updated), ...allHeadless()].map(([s, p]) => ({ id: `chat:${s.id}`, glyph: s.headless && headlessApart() ? '⚙' : '❝', t: s.title, s: `${s.headless && headlessApart() ? 'Headless run · ' : ''}${p.name} · ${agoL(s.updated)}`, run: () => (liveOf(s.id) ? ChatUI.open({ sessionId: s.id }) : isRunning(s.id) ? ChatUI.watch({ sessionId: s.id, source: 'terminal' }) : inApp() ? ChatUI.open({ sessionId: s.id }) : openDrawer(s.id)), text: `${s.title} ${p.name} ${s.firstPrompt || ''}${s.headless ? ' headless' : ''}` }));
+  const chats = [...allSessions().sort((x, y) => y[0].updated - x[0].updated), ...allHeadless()].map(([s, p]) => ({
+    id: `chat:${s.id}`, glyph: s.headless && headlessApart() ? '⚙' : '❝', t: s.title,
+    subtitle: () => `${s.headless && headlessApart() ? 'Headless run · ' : ''}${p.name} · ${agoL(s.updated)}`,
+    run: () => (liveOf(s.id) ? ChatUI.open({ sessionId: s.id }) : isRunning(s.id) ? ChatUI.watch({ sessionId: s.id, source: 'terminal' }) : inApp() ? ChatUI.open({ sessionId: s.id }) : openDrawer(s.id)),
+    text: `${s.title} ${p.name} ${s.firstPrompt || ''}${s.headless ? ' headless' : ''}`,
+  }));
   const cxNew = codexReady() ? S.projects.filter(p => p.exists).map(p => ({ glyph: '✥', t: `New Codex chat in ${p.name}`, s: 'Codex', run: () => ChatUI.open({ cwd: p.cwd, mode: 'new', provider: 'codex' }), text: `codex new ${p.name}` })) : [];
   // Prompts, in the project you're looking at first, then in every project.
   const here = S.view === 'folder' ? S.projects.find(p => p.cwd === S.folder) : null;
   const worldsFor = here ? [here, ...S.projects.filter(p => p !== here)] : S.projects;
   const prompts = worldsFor.filter(p => p.exists).flatMap(p => S.prompts.map(pr => ({ glyph: '❡', t: `${pr.title} in ${p.name}`, s: PROV_NAME[pr.provider] && pr.provider !== 'claude' ? PROV_NAME[pr.provider] : 'prompt', run: () => startWithPrompt(p.cwd, pr), text: `${pr.title} ${p.name} prompt start` })));
-  const docs = Object.values(S.worlds).flatMap(w => { const p = S.projects.find(x => x.cwd === w.cwd); return p ? w.docs.slice(0, 60).map(d => ({ id: `doc:${d.path}`, glyph: '❧', t: d.name, s: `${p.name} · ${agoL(d.mtime)}`, run: () => Viewer.open({ path: d.path, cwd: p.cwd }), text: `${d.rel} ${p.name}` })) : []; });
+  const docs = Object.values(S.worlds).flatMap(w => {
+    const p = byFolder.get(w.cwd);
+    return p ? w.docs.slice(0, 60).map(d => ({
+      id: `doc:${d.path}`, glyph: '❧', t: d.name, subtitle: () => `${p.name} · ${agoL(d.mtime)}`,
+      run: () => Viewer.open({ path: d.path, cwd: p.cwd }), text: `${d.rel} ${p.name}`,
+    })) : [];
+  });
   const models = window.ChatUI && ChatUI.modelItems ? ChatUI.modelItems() : [];
   // The chat's models and efforts, also as a list of their own.
   const modelPicks = models.filter(x => /^(model switch|effort) /.test(x.text || ''));
@@ -321,7 +352,7 @@ function palItems(q) {
   const add = (g, list) => { if (list.length) out.push({ g }, ...list); };
   const { workActs, run, acts, claudeNew, pinItems, folders, boards, chats, cxNew, here, prompts, docs, models, modelPage, inChat, chatActs } = Pal.corpus || buildPalCorpus();
   if (!q) {
-    const destinations = new Set(['New chat', 'Go to the hub', 'Your work', 'Recent chats', 'Chats with drafts', 'Connections', 'Routines', 'Setup and health']);
+    const destinations = new Set(['New chat', 'Switch back', 'Go to the hub', 'Your work', 'Recent chats', 'Chats with drafts', 'Connections', 'Routines', 'Setup and health']);
     if (inChat) add('This chat', [
       { glyph: '←', t: `Back to ${Shell.location()}`, s: 'leave the conversation running', run: () => document.querySelector('#chat [data-c="back"]').click() },
       { glyph: '▤', t: 'Files and output', s: 'artifacts, files, commands and tasks', run: () => document.querySelector('#chat [data-c="ledger"]').click() },
@@ -348,11 +379,11 @@ function palItems(q) {
     ['Actions', rank(acts.filter(x => !x.setup)).slice(0, 5)],
     ['Setup', rank(acts.filter(x => x.setup)).slice(0, 5)],
     ['Active now', rank(run).slice(0, 5)],
-    ['Chats', rank(chats).slice(0, 8)],
+    ['Chats', palRank(chats, q, 8)],
     ['Projects', rank(folders).slice(0, 5)],
     ['Review pictures', rank(boards).slice(0, 3)],
     // Projects' documents load in the background; while they do, the group says so.
-    ['Documents', [...rank(docs).slice(0, 5), ...(palDocsLoading() ? [{ note: 'Still finding documents…', loading: true }] : [])]],
+    ['Documents', [...palRank(docs, q, 5), ...(palDocsLoading() ? [{ note: 'Still finding documents…', loading: true }] : [])]],
     ['Start with a prompt', rank(prompts).slice(0, 4)],
     ['Switch model in this chat', rank(models).slice(0, 6)],
     ['Start a chat', rank([...claudeNew, ...cxNew]).slice(0, 4)],
@@ -395,6 +426,14 @@ function palChrome(page) {
     chip.addEventListener('click', () => palBack());
   }
   chip.hidden = !page;
+  let searchHint = $('palSearchKey');
+  if (!searchHint) {
+    searchHint = document.createElement('span');
+    searchHint.id = 'palSearchKey';
+    searchHint.textContent = (S.platform === 'darwin' ? '⌘' : 'Ctrl+') + 'Enter search messages';
+    $('palette').querySelector('.pal-foot').append(searchHint);
+  }
+  searchHint.hidden = !!page || !$('palQ').value.trim();
   if ($('palEscKey')) $('palEscKey').textContent = page ? 'Esc or ⌫ back' : 'Esc close';
   const box = $('palQ');
   if (page) {
@@ -427,7 +466,9 @@ function renderPal() {
     if (x.g) { html += `<li class="pal-g" role="presentation">${esc(x.g)}</li>`; continue; }
     if (x.note) { html += `<li class="pal-note${x.loading ? ' loading' : ''}" role="presentation">${esc(x.note)}</li>`; continue; }
     n++;
-    html += `<li class="pal-i${x.page ? ' has-page' : ''}" role="option" id="pal-${n}" data-n="${n}" aria-selected="${n === Pal.sel}"><span class="glyph" aria-hidden="true">${esc(x.glyph || '·')}</span><span class="pi-t">${PalMatch.mark(x.t, x.hl)}</span>${x.s ? `<span class="pi-s">${esc(x.s)}</span>` : ''}${x.page ? '<span class="pi-more" aria-hidden="true">›</span><span class="sr">, opens a list</span>' : ''}</li>`;
+    // Keep expensive dates lazy when ranking copies a result into a new object.
+    const subtitle = x.subtitle ? x.subtitle() : x.s;
+    html += `<li class="pal-i${x.page ? ' has-page' : ''}" role="option" id="pal-${n}" data-n="${n}" aria-selected="${n === Pal.sel}"><span class="glyph" aria-hidden="true">${esc(x.glyph || '·')}</span><span class="pi-t">${PalMatch.mark(x.t, x.hl)}</span>${subtitle ? `<span class="pi-s">${esc(subtitle)}</span>` : ''}${x.page ? '<span class="pi-more" aria-hidden="true">›</span><span class="sr">, opens a list</span>' : ''}</li>`;
   }
   if (empty && !shown) html += empty;
   const list = $('palList');
@@ -535,6 +576,13 @@ function pickPal(n) {
 $('palQ').addEventListener('input', () => { Pal.sel = 0; pulsePalDir(null); renderPal(); });
 $('palList').addEventListener('animationend', e => { if (e.target === $('palList')) delete e.target.dataset.palDir; });
 $('palQ').addEventListener('keydown', e => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !palPage()) {
+    e.preventDefault();
+    const q = e.target.value.trim();
+    if (q) { closePalette(); wrap(runSearch)(q); }
+    return;
+  }
   // The input owns selection through aria-activedescendant; listbox options are not tab stops.
   if (e.key === 'Tab') { e.preventDefault(); return; }
   const count = palPicks().length, plain = !e.altKey && !e.metaKey && !e.shiftKey;
@@ -553,16 +601,6 @@ document.addEventListener('focusin', e => {
 $('palList').addEventListener('mousemove', e => { const i = e.target.closest('.pal-i'); if (i && +i.dataset.n !== Pal.sel) selectPal(+i.dataset.n); });
 $('palList').addEventListener('click', e => { const i = e.target.closest('.pal-i'); if (i) pickPal(+i.dataset.n); });
 $('palette').addEventListener('mousedown', e => { if (e.target === $('palette')) closePalette(); });
-
-let searchSeq = 0;
-async function runSearch(q) {
-  S.q = q; S.hits = null; go('search');
-  const seq = ++searchSeq;
-  const r = await api(`/api/search?q=${encodeURIComponent(q)}`);
-  if (seq !== searchSeq || S.view !== 'search') return;
-  S.hits = r; renderSearch();
-  if (!r.progress.ready) setTimeout(() => { if (S.view === 'search' && S.q === q) wrap(runSearch)(q); }, 1500);
-}
 
 /* ---------- the file viewer: open what a chat links to ---------- */
 // Files that are only ever words: opening one can't run anything, whatever this computer does with it.

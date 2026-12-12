@@ -18,6 +18,98 @@ function fixture(t, options = {}) {
 }
 const git = (resolved, args) => execFileSync('git', ['-c','core.longpaths=true',`--git-dir=${resolved.gitDir}`, ...args], { windowsHide: true, encoding: 'utf8' });
 
+test('bulk snapshots overlap small reads within a fixed limit and close all the inputs', async t => {
+  const { root, store, write } = fixture(t);
+  for (let i = 0; i < 132; i++) write(i + '.md', 'sample ' + i);
+  let active = 0, peak = 0;
+  const open = fs.promises.open;
+  fs.promises.open = async function (file, ...args) {
+    const handle = await open.call(this, file, ...args);
+    if (path.dirname(file) === root) {
+      peak = Math.max(++active, peak);
+      const close = handle.close.bind(handle);
+      handle.close = async () => { await close(); active--; };
+      if (peak === 1) await new Promise(r => setTimeout(r, 5));
+    }
+    return handle;
+  };
+  try { await store.capture(root); }
+  finally { fs.promises.open = open; }
+  assert.equal(active, 0);
+  assert.ok(peak > 1 && peak <= 8, `peak open files: ${peak}`);
+});
+
+test('a batch of entirely non-text files produces an empty tree and no pending capture', async t => {
+  const { root, store, write } = fixture(t);
+  for (let i = 0; i < 145; i++) write(i + '.md', Buffer.from([0, 1]));
+  const first = await store.resolve(root, await store.capture(root));
+  assert.equal(git(first, ['ls-tree', '-r', first.tree]), '');
+  write('one.md', 'one');
+  const second = await store.resolve(root, await store.capture(root));
+  assert.equal(git(second, ['ls-tree', '-r', '--name-only', second.tree]).trim(), 'one.md');
+});
+
+test('bulk snapshots keep exact bytes in a batch and reclaim old content without disturbing pinned turns', async t => {
+  const { root, store, write } = fixture(t, { limits: { manifests: 1, pinGraceMs: 0 } });
+  const filename = n => `docs/part ${n}.md`;
+  for (let i = 0; i < 250; i++) write(filename(i), `The beginning ${i}.\r\n`);
+  const sample = 'A tree 🌲\r\ncafé\n\nblob\nmark :55\ndata 3\nHere\ndone\nLast line';
+  write('notes/中文.txt', sample);
+  write('empty.txt', '');
+  write('binary.txt', Buffer.from([1, 0, 2]));
+  const ref = await store.capture(root), first = await store.resolve(root, ref);
+  assert.equal(git(first, ['show', `${first.tree}:notes/中文.txt`]), sample);
+  assert.equal(git(first, ['show', `${first.tree}:empty.txt`]), '');
+  assert.equal(git(first, ['ls-tree', first.tree, 'binary.txt']), '');
+  assert.equal(git(first, ['show', `${first.tree}:${filename(74)}`]), 'The beginning 74.\r\n');
+  const counts = () => git(first, ['count-objects', '-v']);
+  assert.ok(Number(counts().match(/^count: (\d+)/m)[1]) < 30, 'the first scan should not leave hundreds of loose files');
+  store.pin(ref);
+  const oldBlob = git(first, ['rev-parse', `${first.tree}:${filename(74)}`]).trim();
+  write(filename(74), 'Changed.\n');
+  const ref2 = await store.capture(root);
+  await store.capture(root);
+  assert.equal(git(first, ['show', oldBlob]), 'The beginning 74.\r\n');
+  store.release(ref);
+  assert.equal(await store.capture(root), ref2);
+  await assert.rejects(store.resolve(root, ref), /expired/);
+  assert.throws(() => execFileSync('git', [`--git-dir=${first.gitDir}`, 'cat-file', '-e', oldBlob], { windowsHide: true, stdio: 'ignore' }));
+  const after = await store.resolve(root, ref2);
+  assert.equal(git(after, ['show', `${after.tree}:${filename(74)}`]), 'Changed.\n');
+  assert.equal(git(after, ['show', `${after.tree}:notes/中文.txt`]), sample);
+});
+
+test('the last expiring bulk snapshot releases its pack even when the project empties', async t => {
+  const { root, store, write } = fixture(t, { limits: { retainMs: 0, pinGraceMs: 0 } });
+  for (let i = 0; i < 160; i++) write(`docs/${i}.md`, `Unique content ${i}`);
+  const ref = await store.capture(root), first = await store.resolve(root, ref);
+  const blob = git(first, ['rev-parse', `${first.tree}:docs/133.md`]).trim();
+  fs.rmSync(path.join(root, 'docs'), { recursive: true });
+  const next = await store.resolve(root, await store.capture(root));
+  assert.equal(git(next, ['ls-tree', '-r', next.tree]), '');
+  await assert.rejects(store.resolve(root, ref), /expired/);
+  assert.throws(() => execFileSync('git', [`--git-dir=${next.gitDir}`, 'cat-file', '-e', blob], { windowsHide: true, stdio: 'ignore' }));
+});
+
+test('bulk snapshots support Undo across one edited file and a second large batch', async t => {
+  const snapshots = require('../lib/snapshots');
+  const { root, data, write } = fixture(t);
+  snapshots.configure({ dataDir: data, attributes: async paths => paths.map(() => 0) });
+  t.after(async () => { await snapshots.configure({}); });
+  for (let i = 0; i < 160; i++) write(`part-${i}.md`, `First revision ${i}\r\n`);
+  const before = await snapshots.snapshot(root, { shadow: true });
+  write('part-5.md', 'Second revision\n');
+  const middle = await snapshots.snapshot(root, { shadow: true });
+  assert.deepEqual((await snapshots.changes(root, before, middle)).map(f => f.path), ['part-5.md']);
+  for (let i = 0; i < 160; i++) write(`part-${i}.md`, `Final ${i}\n`);
+  const after = await snapshots.snapshot(root, { shadow: true });
+  assert.equal((await snapshots.changes(root, middle, after)).length, 160);
+  const res = await snapshots.restore(root, before, after, ['part-5.md']);
+  assert.deepEqual(res.restored, ['part-5.md']);
+  assert.equal(fs.readFileSync(path.join(root, 'part-5.md'), 'utf8'), 'First revision 5\r\n');
+  assert.equal(fs.readFileSync(path.join(root, 'part-6.md'), 'utf8'), 'Final 6\n');
+});
+
 test('shadow snapshots keep text bytes outside the project and persist across restart', async t => {
   const { root, data, store, write } = fixture(t);
   write('notes/world.md', 'First\r\nSecond\r\n'); write('save.lua', 'return "world"\n');

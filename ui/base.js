@@ -100,19 +100,22 @@ async function setChatFocus(id, on, undo = true) {
   refreshChatFocus(chatFocus);
   if (undo) offerUndo(on ? 'Chat added to In focus.' : 'Chat removed from In focus.', () => setChatFocus(savedId, !on, false));
 }
-function openChatFromNav(id) {
+function openChatFromNav(id, { inWindow = false } = {}) {
   const [s] = sessionById(id), live = liveOf(id);
   if (!s) return live?.key && live.state !== 'ended' ? ChatUI.openKey(live.key) : toast('That chat isn’t in the list any more.');
   if (live) return ChatUI.open({ sessionId: s.id });
   if (isRunning(s.id)) return ChatUI.watch({ sessionId: s.id, source: 'terminal' });
-  return opensHere(s) ? ChatUI.open({ sessionId: s.id }) : openDrawer(s.id);
+  // A bookmark or draft explicitly asks for a place in the in-app chat.
+  // Already running terminal sessions still use the watch view above.
+  return inWindow || opensHere(s) ? ChatUI.open({ sessionId: s.id }) : openDrawer(s.id);
 }
 
-async function api(p, body) {
+async function api(p, body, { signal } = {}) {
   let r;
   try {
-    r = await fetch(p, { method: body ? 'POST' : 'GET', headers: { 'X-Switcher-Token': TOKEN, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    r = await fetch(p, { method: body ? 'POST' : 'GET', headers: { 'X-Switcher-Token': TOKEN, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal });
   } catch {
+    signal?.throwIfAborted();
     throw Object.assign(new Error(window.REMOTE ? 'Can’t reach your PC. Check it’s on with Session Switcher running, and that you’re on your home Wi-Fi (or Tailscale, when you’re away).' : 'Session Switcher isn’t running. Start it again from its shortcut or “Start Claude Switcher.bat”.'), { offline: true });
   }
   const j = await r.json().catch(() => ({ error: 'Unexpected answer from the app.' }));
@@ -329,10 +332,12 @@ const PROV_TITLE = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', cu
 const canLaunch = a => !!a && a.signedIn && a.lock.ok;
 const isRunning = id => !!S.running[String(id).toLowerCase()];
 function highlight(text, q) {
-  const out = esc(text);
-  const terms = String(q || '').trim().split(/\s+/).filter(t => t.length > 1).map(t => esc(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  if (!terms.length) return out;
-  return out.replace(new RegExp(`(${terms.join('|')})`, 'gi'), '<mark>$1</mark>');
+  // Match the original words. Even "amp" or "lt" must never match part of an HTML entity.
+  const terms = String(q || '').trim().split(/\s+/).slice(0, 8).filter(t => t.length > 1)
+    .sort((a, b) => b.length - a.length).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!terms.length) return esc(text);
+  return String(text ?? '').split(new RegExp(`(${terms.join('|')})`, 'gi'))
+    .map((s, i) => i % 2 ? `<mark>${esc(s)}</mark>` : esc(s)).join('');
 }
 // Done chats: ones you marked done (until they're used again), and, with tidy-up on, ones with
 // nothing new for a while. They leave every list; each project keeps them under Done.

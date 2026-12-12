@@ -228,6 +228,43 @@ const DICTATION = [
 const COMMANDS = [{ say: 'Open my work.', hud: /Opened work/ }, { say: 'Go home.', hud: /Opened hub/ }];
 
 const scenarios = {
+  async 'pause inside one task'(app, speakers) {
+    await app.api('/api/voice/config', { enabled: true, wakeEnabled: false, sendMode: 'instant', talkBack: 'off', chimes: false });
+    for (const sp of speakers) {
+      const clip = compose([0.4, await sp.say('Start a new chat to summarize the changes.'), 1.5, await sp.say('And list the open questions.'), 4]);
+      const b = await openPage(app);
+      try {
+        // Intercept at the command boundary. Nothing in this test should actually launch a task.
+        await b.eval(`window.routed = []; VoiceRouter.route = async text => { window.routed.push(text); return { handled: true }; };
+          await VoiceUI.beginListening('toggle'); return 1`);
+        const ready = await until(b, 'window.__micLive() > 0', 3000);
+        await play(b, clip);
+        await until(b, 'window.routed.length && !window.__micLive()', (clip.seconds + 8) * 1000);
+        const got = await b.eval('return { calls: window.routed, off: !window.__micLive(), heard: window.__said }');
+        report(`${sp.name}: one task across a thinking pause`, ready && got.off && got.calls.length === 1 && /changes.*questions/i.test(got.calls[0]), JSON.stringify(got));
+      } finally { b.close(); }
+    }
+  },
+  async 'manual finish after a long pause'(app, speakers) {
+    await app.api('/api/voice/config', { enabled: true, wakeEnabled: false, sendMode: 'instant', pauseSec: 0, talkBack: 'off', chimes: false });
+    const b = await openPage(app);
+    try {
+      const sp = speakers[0];
+      const clip = compose([0.4, await sp.say('Review the changes.'), 5, await sp.say('List the questions.'), 0.5]);
+      await b.eval(`window.routed = []; VoiceRouter.route = async text => { window.routed.push(text); return { handled: true }; };
+        await VoiceUI.beginListening('toggle'); return 1`);
+      await play(b, clip);
+      await sleep(clip.seconds * 1000);
+      const waiting = await b.eval(`return window.__micLive() > 0 && !window.routed.length`);
+      await b.eval(`await VoiceUI.finishListening(); return 1`);
+      const got = await b.eval(`return { calls: window.routed, off: !window.__micLive() }`);
+      report('Done keeps both halves after five quiet seconds', waiting && got.off && got.calls.length === 1 && /changes.*questions/i.test(got.calls[0]), JSON.stringify(got));
+    } finally {
+      b.close();
+      await app.api('/api/voice/config', { pauseSec: 3 });
+    }
+  },
+
   async 'tap and talk: the words land in the box'(app, speakers) {
     await app.api('/api/voice/config', { enabled: true, wakeEnabled: false, sendMode: 'draft', talkBack: 'off', chimes: true });
     for (const sp of speakers) for (const line of DICTATION) {

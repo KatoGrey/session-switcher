@@ -844,8 +844,11 @@ function syncJump() {
   if (!away) unseen = 0;
   b.hidden = !away || $c('chat').hidden;
   if (!away && C.watchPending) refreshWatch();
-  b.innerHTML = `<span aria-hidden="true">↓</span>${unseen ? `${unseen} new` : 'Latest'}`;
-  b.classList.toggle('has-new', unseen > 0);
+  if (b._unseen !== unseen) {
+    b._unseen = unseen;
+    b.innerHTML = `<span aria-hidden="true">↓</span>${unseen ? `${unseen} new` : 'Latest'}`;
+    b.classList.toggle('has-new', unseen > 0);
+  }
 }
 function jumpLatest() {
   window.ChatReading?.cancel(); const s = scroller();

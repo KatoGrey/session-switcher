@@ -311,18 +311,20 @@ function openNewChat({ cwd = null, text = '' } = {}) {
       const cw = e.target.closest('input[data-nc-with]');
       if (cw) { NC.with = NC.with.filter(k => k !== cw.dataset.ncWith); if (cw.checked) NC.with.push(cw.dataset.ncWith); return ncRenderCrew(); }
       const hw = e.target.closest('[data-nc-how]'); if (hw) { NC.how = hw.dataset.ncHow; return ncRenderCrew(); }
-      const pr = e.target.closest('[data-nc-p]'); if (pr) { if (NC.cwd !== pr.dataset.ncP) { NC.cwd = pr.dataset.ncP; ncRecall(); ncRenderWho(); ncCheckWorktree(); } ncRenderList(); return $('ncQ').focus(); }
+      const pr = e.target.closest('[data-nc-p]'); if (pr) { ncSelectProject(Number(pr.getAttribute('aria-posinset')) - 1); return $('ncQ').focus(); }
       return undefined;
     }));
     d.addEventListener('dblclick', e => { if (e.target.closest('[data-nc-p]')) wrap(ncStart)(); });
     $('ncForm').addEventListener('submit', e => { e.preventDefault(); wrap(ncStart)(); });
     $('ncQ').addEventListener('input', () => { NC.q = $('ncQ').value; const was = NC.cwd; ncRenderList(); if (NC.cwd !== was) { ncRecall(); ncRenderWho(); ncCheckWorktree(); } });
     $('ncQ').addEventListener('keydown', e => {
-      if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+      if (e.isComposing || !['ArrowDown', 'ArrowUp'].includes(e.key)) return;
       e.preventDefault();
-      const list = ncShown(), i = list.findIndex(p => p.cwd === NC.cwd);
-      const next = list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
-      if (next) { NC.cwd = next.cwd; ncRecall(); ncRenderWho(); ncRenderList(); ncCheckWorktree(); }
+      ncSelectProject(NC.selected + (e.key === 'ArrowDown' ? 1 : -1));
+    });
+    $('ncList').addEventListener('scroll', () => ncLoadMore());
+    d.addEventListener('close', () => {
+      if (!d.open) { NC.rows = null; NC.names = null; $('ncList').replaceChildren(); }
     });
     $('ncAs').addEventListener('change', () => { NC.as = $('ncAs').value; ncRenderModel(); });
     $('ncModel').addEventListener('change', () => { NC.model = $('ncModel').value; ncRenderModel(); });
@@ -335,22 +337,66 @@ function openNewChat({ cwd = null, text = '' } = {}) {
   NC.q = ''; $('ncQ').value = ''; $('ncText').value = text;
   if ($('ncWtOn')) { $('ncWtOn').checked = false; $('ncWtSlug').value = ''; $('ncWtSlug').hidden = true; }
   ncRecall();
-  ncRenderList(); ncRenderWho(); ncCheckWorktree();
+  ncRenderList(list); ncRenderWho(); ncCheckWorktree();
   Who.loadModels().then(() => { if ($('ncDlg').open) ncRenderModel(); });
   $('ncDlg').showModal();
   $('ncQ').focus();
+  ncHighlight();
 }
 function ncShown() {
   const q = NC.q.trim().toLowerCase();
   return ncProjects().filter(p => !q || `${p.name} ${p.cwd}`.toLowerCase().includes(q));
 }
-function ncRenderList() {
-  const list = ncShown();
-  if (!list.some(p => p.cwd === NC.cwd)) NC.cwd = list[0] ? list[0].cwd : null;
-  $('ncList').innerHTML = list.length ? list.map((p, i) => `<li class="nc-p" id="ncp-${i}" role="option" data-nc-p="${esc(p.cwd)}" aria-selected="${p.cwd === NC.cwd}" title="${esc(p.cwd)}">${crestHtml(p, 22)}<b>${esc(p.name)}</b>${S.projects.filter(x => x.name === p.name).length > 1 && parentName(p.cwd) ? `<span class="nc-in">in ${esc(parentName(p.cwd))}</span>` : ''}<small>${esc(agoL(projLast(p)))}</small></li>`).join('') : `<li class="nc-none">${NC.q.trim() ? 'No project has that in its name.' : 'No projects yet: make one with New project.'}</li>`;
-  const sel = $('ncList').querySelector('[aria-selected="true"]');
-  if (sel) { $('ncQ').setAttribute('aria-activedescendant', sel.id); sel.scrollIntoView({ block: 'nearest' }); } else $('ncQ').removeAttribute('aria-activedescendant');
+// Keep the full list searchable. Build rows around the selected project,
+// then extend either end as it comes into view. Arrows move only the selection.
+const NC_PAGE = 50;
+function ncRenderList(list = ncShown()) {
+  NC.rows = list;
+  NC.names = new Map();
+  for (const p of S.projects) NC.names.set(p.name, (NC.names.get(p.name) || 0) + 1);
+  NC.selected = list.length ? Math.max(0, list.findIndex(p => p.cwd === NC.cwd)) : -1;
+  NC.cwd = list[NC.selected]?.cwd || null;
+  NC.from = Math.max(0, Math.min(NC.selected - 15, list.length - NC_PAGE));
+  NC.end = Math.min(list.length, NC.from + NC_PAGE);
+  $('ncList').innerHTML = list.length ? ncRows(NC.from, NC.end) : `<li class="nc-none">${NC.q.trim() ? 'No project has that in its name.' : 'No projects yet: make one with New project.'}</li>`;
+  if ($('ncDlg').open) ncHighlight();
   ncSync();
+}
+function ncRows(from, end) {
+  return NC.rows.slice(from, end).map((p, offset) => {
+    const i = from + offset, parent = NC.names.get(p.name) > 1 && parentName(p.cwd);
+    return `<li class="nc-p" id="ncp-${i}" role="option" data-nc-p="${esc(p.cwd)}" aria-selected="${i === NC.selected}" aria-posinset="${i + 1}" aria-setsize="${NC.rows.length}" title="${esc(p.cwd)}">${crestHtml(p, 22)}<b>${esc(p.name)}</b>${parent ? `<span class="nc-in">in ${esc(parent)}</span>` : ''}<small>${esc(agoL(projLast(p)))}</small></li>`;
+  }).join('');
+}
+function ncLoadMore(index = NC.selected) {
+  if (!NC.rows?.length || !$('ncDlg').open) return;
+  const box = $('ncList');
+  if (NC.from && (index < NC.from || box.scrollTop < 90)) {
+    const height = box.scrollHeight, first = Math.max(0, NC.from - NC_PAGE);
+    box.insertAdjacentHTML('afterbegin', ncRows(first, NC.from));
+    NC.from = first;
+    box.scrollTop += box.scrollHeight - height;
+  }
+  if (NC.end < NC.rows.length && (index >= NC.end || box.scrollHeight - box.clientHeight - box.scrollTop < 90)) {
+    const end = Math.min(NC.rows.length, NC.end + NC_PAGE);
+    box.insertAdjacentHTML('beforeend', ncRows(NC.end, end));
+    NC.end = end;
+  }
+}
+function ncSelectProject(i) {
+  if (!NC.rows?.[i] || i === NC.selected) return;
+  // Key repeat may cross a page boundary before the browser fires scroll.
+  if (i < NC.from || i >= NC.end) ncLoadMore(i);
+  NC.selected = i; NC.cwd = NC.rows[i].cwd;
+  ncRecall(); ncRenderWho(); ncCheckWorktree(); ncHighlight();
+}
+function ncHighlight() {
+  const row = $(`ncp-${NC.selected}`), q = $('ncQ');
+  if (!row) return q.removeAttribute('aria-activedescendant');
+  const old = $('ncList').querySelector('[aria-selected=true]');
+  if (old !== row) { old?.setAttribute('aria-selected', 'false'); row.setAttribute('aria-selected', 'true'); }
+  q.setAttribute('aria-activedescendant', row.id);
+  row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 function ncRenderWho() {
   const who = ncWho();

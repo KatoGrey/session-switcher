@@ -108,6 +108,9 @@ const Skills = (() => {
       <div class="sk-body">${st.tab === 'installed' ? installedHtml() : st.tab === 'discover' ? discoverHtml() : updatesHtml()}</div>
     </div>`;
     placeSegInd(false);
+    // Compact tabs change width with the page, even without a window resize.
+    const tabs = page.querySelector('.sk-seg');
+    new ResizeObserver(() => { if (tabs.isConnected) placeSegInd(false); }).observe(tabs);
   }
   function placeSegInd(anim = true) {
     const seg = document.querySelector('.sk-seg'), on = seg && seg.querySelector('[aria-selected="true"]'), ind = seg && seg.querySelector('.sk-seg-ind');

@@ -106,6 +106,10 @@ module.exports = [{
     const places = [
       ['hub', `await go('hub')`],
       ['recent', `await go('recent')`],
+      ['search', `S.q = 'tavern'; S.hits = { total: 61, pageSize: 60, hits: [{ id: ${id} }], projects: [{ cwd: S.projects[0].cwd, name: S.projects[0].name, count: 1 }], providers: { claude: 1 } }; await go('search')`],
+      ['saved searches', `openPalette(); openPage(ChatSearch.savedAction())`, `closePalette()`],
+      ['message bookmarks', `ChatBookmarks.show()`, `document.getElementById('bookmarks').close()`],
+      ['outbox', `store('outbox', JSON.stringify([{ key: 'test-only', text: 'Review my changes before publishing.', at: Date.now(), title: 'Finishing the release', paused: true }])); showOutbox()`, `document.getElementById('chatOutbox').close(); store('outbox', '[]')`],
       ['routines', `await go('routines')`],
       ['your work', `await go('work')`],
       ['a project', `await go('folder', S.projects[0].cwd)`],

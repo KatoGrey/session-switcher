@@ -1,0 +1,63 @@
+/* Search shares chat rows, navigation and type with the rest of the workspace. */
+.search-page{max-width:1080px;margin-inline:auto;container-type:inline-size}
+.search-page .f-head{align-items:center;gap:8px}
+.search-page .f-head h1{margin:0;font-size:clamp(23px,3vw,30px)}
+.search-line,.search-tools,.search-status,.search-error,#searchPages{display:flex;align-items:center;gap:10px}
+.search-line{margin:18px 0 10px}
+.search-line label{position:relative;flex:1;min-width:0}
+.search-line svg{position:absolute;inset:50% auto auto 14px;transform:translateY(-50%);color:var(--ash);pointer-events:none}
+.search-page :is(input,select){box-sizing:border-box;background:var(--vellum);color:var(--parch);border:1px solid var(--seam-2);border-radius:8px;min-width:0}
+.search-line input{width:100%;padding:0 14px 0 42px;font:500 16px/1.4 var(--f-body)}
+.search-line input,.search-line .btn{height:44px}
+.search-line input:focus,.search-page select:focus-visible{outline:2px solid var(--ember);outline-offset:1px}
+.search-page select{padding:5px 10px;min-height:35px;max-width:35%;text-overflow:ellipsis;font:500 14px/1.4 var(--f-body);cursor:pointer}
+.search-tools{flex-wrap:wrap}
+#searchSave{display:inline-flex;gap:5px;align-items:center;min-height:35px}
+#searchSave[aria-pressed="true"]{color:var(--gilt)}
+#searchSave[aria-pressed="true"] svg{fill:currentColor}
+#searchSort{margin-inline-start:auto}
+.search-status,#searchPages,.search-error{flex-wrap:wrap;justify-content:space-between;font:400 14px/1.45 var(--f-body);font-variant-numeric:tabular-nums;color:var(--ash)}
+.search-status{padding:18px 0 10px;border-bottom:1px solid var(--seam)}
+#searchCount{color:var(--parch-2);font-weight:600;scroll-margin-top:calc(var(--bar-h) + 16px)}
+.search-error{padding:16px 0;color:var(--parch);overflow-wrap:anywhere}
+#searchResults .rows{border-top:none}
+#searchResults .row{padding-block:15px}
+#searchResults .r-snip{margin-top:4px;line-height:1.55;overflow-wrap:anywhere}
+#searchResults mark{background:color-mix(in srgb,var(--gilt) 23%,transparent);color:var(--parch);border-radius:2px}
+#searchPages{padding:18px 0}
+@container (max-width:620px){
+  .search-page .f-head{gap:5px}
+  .search-line,.search-tools{gap:8px}
+  .search-page select{min-height:40px;max-width:none;flex:1 1 40%;font-size:15px}
+  #searchSort{flex:0 1 calc(50% - 4px);margin-inline-start:0}
+  #searchSave{order:1;min-height:40px}
+  #searchClear{order:2}
+  #searchResults .r-snip{font-size:14px}
+  #searchPages{gap:5px}
+  #searchPages .btn{padding-inline:10px}
+}
+
+/* Recent chats and the search inside messages use the same column. */
+.recent-page .f-head,.recent-links,.recent-assistants,#recentPages,#recentFoot{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.recent-page .f-head,#recentFoot{justify-content:space-between}
+.recent-page .search-line{margin-bottom:14px}
+.recent-assistants{gap:4px}
+.recent-assistants button{border:1px solid transparent;background:none;display:inline-flex;gap:7px;align-items:baseline;border-radius:6px;padding:7px 10px;color:var(--ash);font:600 13px/1.3 var(--f-body)}
+.recent-assistants button span{font-weight:400;font-variant-numeric:tabular-nums}
+.recent-assistants button:hover{color:var(--parch);background:var(--vellum)}
+.recent-assistants button[aria-pressed="true"]{background:var(--vellum);color:var(--parch);border-color:var(--seam-2)}
+.recent-page .search-status{padding-top:12px}
+#recentCount{scroll-margin-top:calc(var(--bar-h) + 14px);font-weight:600}
+#recentRows .rows{border-top:0}
+#recentFoot{padding:18px 0;font:500 14px/1.4 var(--f-body);color:var(--ash)}
+@container (max-width:620px){
+  .recent-links{gap:4px}
+  .recent-page .f-head{align-items:flex-start;flex-direction:column}
+  .recent-page .btn.sm,.recent-assistants button{min-height:38px;padding-inline:8px}
+  .recent-page .search-line{gap:8px;margin-top:8px}
+  #recentFull{max-width:100px;padding-inline:8px;white-space:normal;font-size:13px;line-height:1.15}
+  .recent-page .search-line input{padding-inline:34px 7px}
+  .recent-page .search-line svg{left:10px}
+  .recent-assistants button{padding-inline:5px;gap:4px}
+  #recentFoot{font-size:12px}
+}

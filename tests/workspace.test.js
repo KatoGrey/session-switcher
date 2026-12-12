@@ -34,6 +34,72 @@ async function startServer(dataDir = tmp('ss-ws-data-')) {
 }
 const put = (root, rel, data = PNG) => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); return f; };
 
+test('drafts: clearing survives a delayed save and a quick restart without keeping sent text', async t => {
+  const dir = tmp('ss-saved-drafts-'), id = 'recent-draft', other = 'offline-draft';
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  let s = await startServer(dir);
+  try {
+    await s.call('/api/draft', { id, text: 'Private words', at: 100 });
+    await s.call('/api/draft', { id, text: '', at: 200 });
+    const late = await s.call('/api/draft', { id, text: 'Private words', at: 150 });
+    assert.equal(late.json.saved, false);
+    assert.deepEqual((await s.call('/api/drafts')).json.drafts, []);
+    await s.call('/api/draft', { id: other, text: 'Keep this one', at: 250 });
+  } finally { await s.stop(); }
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'drafts.json'), 'utf8'), /Private words/);
+  s = await startServer(dir);
+  try {
+    await s.call('/api/draft', { id, text: 'Private words', at: 200 });
+    assert.deepEqual((await s.call('/api/drafts')).json.drafts, [{ id: other, at: 250 }]);
+    await s.call('/api/draft', { id, text: 'New words', at: 201 });
+    assert.equal((await s.call(`/api/draft?id=${id}`)).json.text, 'New words');
+  } finally { await s.stop(); }
+});
+
+test('workspace: full-text search reaches past the first 60 results and filters before paging', async t => {
+  const dir = tmp('ss-search-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  const mainConfigDir = path.join(dir, 'config');
+  put(dir, 'accounts.json', JSON.stringify({ mainConfigDir }));
+  const ids = [];
+  for (let i = 0; i < 65; i++) {
+    const id = require('node:crypto').randomUUID();
+    const folder = i < 60 ? 'A' : 'B';
+    const cwd = path.join(dir, folder);
+    if (i >= 60) ids.push(id);
+    fs.mkdirSync(cwd, { recursive: true });
+    const timestamp = new Date(1700000000000 - i * 1000).toISOString();
+    const file = put(mainConfigDir, `projects/${folder}/${id}.jsonl`, JSON.stringify({
+      type: 'user', cwd, timestamp, message: { content: `trailmarker ${i}` },
+    }) + '\n');
+    fs.utimesSync(file, new Date(timestamp), new Date(timestamp));
+  }
+  const w = await startServer(dir);
+  try {
+    const get = async params => (await w.call('/api/search?' + new URLSearchParams({ q: 'trailmarker', ...params }))).json;
+    const first = await get({ sort: 'recent' });
+    assert.equal(first.hits.length, 60);
+    assert.equal(first.total, 65);
+    let ready = first;
+    for (let n = 0; n < 50 && !ready.progress.ready; n++) {
+      await new Promise(r => setTimeout(r, 100));
+      ready = await get({ sort: 'recent' });
+    }
+    assert.ok(ready.searchId, JSON.stringify(ready.progress));
+    const next = await get({ sort: 'recent', offset: 60, searchId: ready.searchId });
+    assert.equal(next.searchId, ready.searchId);
+    assert.deepEqual(next.hits.map(h => h.id), ids);
+    const fresh = await get({ sort: 'recent' });
+    assert.notEqual(fresh.searchId, ready.searchId);
+    const other = await get({ q: 'different words', searchId: ready.searchId });
+    assert.equal(other.total, 0);
+    const filtered = await get({ sort: 'recent', cwd: path.join(dir, 'B'), provider: 'claude' });
+    assert.equal(filtered.total, 5);
+    assert.deepEqual(filtered.hits.map(h => h.id), ids);
+    assert.equal((await get({ provider: 'codex' })).total, 0);
+  } finally { await w.stop(); }
+});
+
 test('workspace: bundled review assets and new routes reach the real server', async () => {
   const w = await startServer();
   try {

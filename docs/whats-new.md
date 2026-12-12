@@ -1,4 +1,22 @@
-# Fresh Commander chats and more reliable chat switching
+# Take a breath mid-command, bookmark a reply and pick up where you left off
+
+**Voice gives you more time to finish.** With Tap-to-Toggle or a wake word, you can pause for up to three seconds by default. Keep talking and Switcher treats both parts as one command. In **Setup → Voice → Pause before finishing**, choose 1.5, 3, 5 or 8 seconds, or pick **Done only** to finish by hand. Push-to-talk still ends when you release the key.
+
+- During the dictation countdown, tap the mic to keep talking or edit the text to stop the send. To review every dictation first, choose **Put in message box** under **Dictation send mode**.
+- If you reach the 110-second recording limit, Switcher keeps the transcript for review without running a command.
+
+**Get back to a specific message.** Choose **Bookmark** from a reply’s menu or right-click a message. Give it a name, then open **Message bookmarks** from the chat menu or Ctrl+K. Switcher can load earlier messages and unfold the right chapter for you. Press **Alt+0** to jump back and forth between your last two open chats.
+
+**Search across chats.** Type a phrase in Ctrl+K and press Ctrl+Enter (⌘+Enter on Mac). Filter by project or assistant, change the sort order, and page through the matches. **Save search** keeps those choices on this device. **Recent chats** now goes past the first 60 conversations.
+
+**Keep track of unfinished work.**
+
+- Find unsent drafts with **Chats with drafts** in Ctrl+K. Open **Outbox** to pause, resume, copy or remove plain text messages waiting for a connection. Retrying a delivery after a lost reply avoids sending the same message twice.
+- Edit a queued task’s prompt or time, pause it across restarts, or choose **Start now** when an account has room. If a start fails, **Review & retry** lets you check the prompt first.
+
+**Faster navigation and fewer layout glitches.** The project picker draws the rows you need, even with thousands of projects. Long chats do less work as replies arrive, and change tracking groups file reads to speed up the first snapshot. We also fixed controls that slipped off screen on phones and at high zoom, and a Triage Deck that could stop responding after a quick reopen.
+
+## Earlier in 6.23.1 — Fresh Commander chats and more reliable chat switching
 
 **Start a fresh Commander chat.** Right-click Commander in the sidebar or the open chat’s title and choose **Start a fresh Commander chat**. It works even before you’ve sent a message. Your earlier conversation stays in your history. A normal click reopens the current Commander.
 

@@ -30,9 +30,13 @@ function renderBar() {
     const emptyH = inChat ? '<span class="ac-who"><small>This chat runs</small><b>Outside the app</b></span>' : '';
     if (chip._h !== emptyH) { chip.innerHTML = emptyH; chip._h = emptyH; }
     chip.style.removeProperty('--ring');
+    chip._ring = null;
+    chip.removeAttribute('aria-label');
+    chip.removeAttribute('title');
     return;
   }
-  const u = usageOf(a.id), d = u && u.data && u.data.available ? u.data : null;
+  const signedIn = a.gemini ? geminiReady() : a.signedIn;
+  const u = usageOf(a.id), d = signedIn && u && u.data && u.data.available ? u.data : null;
   // The numbers roll when usage changes (ui/numbers.js), keyed by account and window.
   const left = (k, w) => `${Roll.num(`${a.id}:${k}`, leftOf(w))}% left`;
   const cell = (label, w, k) => {
@@ -55,7 +59,10 @@ function renderBar() {
       : a.gemini ? `<span class="ac-sep" aria-hidden="true"></span>${geminiQuotaCell()}`
       : a.signedIn ? `<span class="ac-sep" aria-hidden="true"></span><span class="ac-win"><small>Usage</small><b>${u && (u.error || (u.data && !u.checking)) ? 'Unavailable' : 'Checking…'}</b></span>` : '<span class="ac-sep" aria-hidden="true"></span><span class="ac-win"><small>Account</small><b>Not signed in</b></span>'}<span class="ac-caret" aria-hidden="true">▾</span><span class="ac-summary${unavailable || modelLimits.length || (limiting && hot(leftOf(limiting[1]))) ? ' hot' : ''}"${limiting ? ` title="${esc(limiting[0])}${limiting[1].resetsAt ? ` · resets ${esc(when(limiting[1].resetsAt))}` : ''}"` : ''}>${rolls ? left(limiting[2], limiting[1]) : esc(summary)}</span>`;
   if (chip._h !== chipHtml) { chip.innerHTML = chipHtml; chip._h = chipHtml; }
-  const chipTitle = `${inChat ? 'This chat runs as' : 'New chats open as'} ${a.name}${a.email ? ` (${a.email})` : ''}. ${usageLine(a.id) || ''} Click to see all your accounts.`;
+  const status = rolls ? usageLine(a.id) || summary : summary;
+  const label = `${inChat ? 'This chat runs as' : 'New chats open as'} ${a.name}. ${status}. View accounts`;
+  if (chip.getAttribute('aria-label') !== label) chip.setAttribute('aria-label', label);
+  const chipTitle = `${inChat ? 'This chat runs as' : 'New chats open as'} ${a.name}${a.email ? ` (${a.email})` : ''}. ${status}. Click to see all your accounts.`;
   if (chip.title !== chipTitle) chip.title = chipTitle;
 }
 function updateTitle() {

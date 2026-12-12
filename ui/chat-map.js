@@ -76,7 +76,9 @@ function viewMap() {
   const sc = $c('cScroll'); if (!sc) return;
   syncHeadScroll(sc);
   const map = $c('cMap'), v = ChatMap.view || (map && !map.hidden && map.querySelector('.cm-view')); if (!v || map.hidden) return;
-  const len = sc.clientHeight - 24, H = sc.scrollHeight, max = Math.max(0, H - sc.clientHeight);
+  // Latest can show or hide before the next map redraw. Keep the thumb
+  // inside the track that's on screen until its marks resize with it.
+  const len = parseFloat(map.style.height) || sc.clientHeight - 24, H = sc.scrollHeight, max = Math.max(0, H - sc.clientHeight);
   const thumb = Math.min(len, Math.max(16, (sc.clientHeight / H) * len));
   const fraction = max ? Math.max(0, Math.min(1, sc.scrollTop / max)) : 0;
   const ty = (fraction * (len - thumb)).toFixed(1), th = thumb.toFixed(1), val = Math.round(sc.scrollTop), pct = Math.round(fraction * 100);

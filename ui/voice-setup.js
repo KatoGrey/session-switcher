@@ -176,16 +176,23 @@ function renderVoiceBox() {
         ${capBtn('pttKey', 'Global Push-to-Talk hotkey')}
       </div>
       <div class="vc-row">
-        <span><b>Global Tap-to-Toggle</b><small>Press once to start listening; auto-stops when you finish speaking (uses Silero VAD).${VoiceSetup.keysInfo && c.enabled && VoiceSetup.keysInfo.voiceToggleOk === false ? ' <b class="vc-err">Another app holds this key.</b>' : ''}</small></span>
+        <span><b>Global Tap-to-Toggle</b><small>Press once to listen and again to finish early.${VoiceSetup.keysInfo && c.enabled && VoiceSetup.keysInfo.voiceToggleOk === false ? ' <b class="vc-err">Another app holds this key.</b>' : ''}</small></span>
         ${capBtn('toggleKey', 'Global Tap-to-Toggle hotkey')}
       </div>
       <label class="toggle"><input type="checkbox" data-vc-cfg="floatingHud" ${c.floatingHud !== false ? 'checked' : ''}><span><b>Show floating Voice HUD over other apps</b><span>A tiny click-through waveform pill appears when you trigger voice while Session Switcher is in the background.</span></span></label>` : ''}
 
       <div class="vc-row">
-        <span><b>Dictation send mode</b><small>When you dictate a message into a chat, how should it send?</small></span>
+        <span><b>Pause before finishing</b><small>For Tap-to-Toggle and wake words. Keep talking to extend the same command. Choose “Done only” to finish by hand.</small></span>
+        <select data-vc-cfg="pauseSec" aria-label="Pause before finishing">
+          ${[[1.5, '1.5 seconds'], [3, '3 seconds'], [5, '5 seconds'], [8, '8 seconds'], [0, 'Done only']].map(([sec, label]) =>
+            `<option value="${sec}"${(c.pauseSec ?? 3) === sec ? ' selected' : ''}>${label}</option>`).join('')}
+        </select>
+      </div>
+      <div class="vc-row">
+        <span><b>Dictation send mode</b><small>Choose how dictated messages send. Edit the text or tap the mic to stop a countdown. Spoken commands run when you finish.</small></span>
         <select data-vc-cfg="sendMode" aria-label="Dictation send mode">
-          <option value="countdown"${c.sendMode === 'countdown' ? ' selected' : ''}>Brief countdown (${c.countdownSec || 2.5}s, cancelable)</option>
-          <option value="draft"${c.sendMode === 'draft' ? ' selected' : ''}>Put in message box (press Enter or say “Send”)</option>
+          <option value="countdown"${c.sendMode === 'countdown' ? ' selected' : ''}>Countdown (${c.countdownSec || 2.5}s)</option>
+          <option value="draft"${c.sendMode === 'draft' ? ' selected' : ''}>Put in message box</option>
           <option value="instant"${c.sendMode === 'instant' ? ' selected' : ''}>Send immediately</option>
         </select>
       </div>
@@ -274,7 +281,7 @@ document.addEventListener('change', wrap(async e => {
   if (!el) return;
   const k = el.dataset.vcCfg;
   let val = el.type === 'checkbox' ? el.checked : el.value;
-  if (['wakeSensitivity', 'ttsSpeed', 'idleUnloadMin', 'ttsVoice', 'countdownSec'].includes(k)) val = Number(val);
+  if (['wakeSensitivity', 'ttsSpeed', 'idleUnloadMin', 'ttsVoice', 'countdownSec', 'pauseSec'].includes(k)) val = Number(val);
   await voiceSaveConfig({ [k]: val });
   toast(k === 'enabled' ? (val ? 'Voice control is on.' : 'Voice control is off.') : 'Saved.', 1800);
 }));

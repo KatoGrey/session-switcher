@@ -7,6 +7,8 @@ const STATE = `const opts = [...document.querySelectorAll('#palList .pal-i')]; c
   return { opts: opts.map(o => o.querySelector('.pi-t').textContent), marks: opts.map(o => [...o.querySelectorAll('.pal-hit')].map(m => m.textContent).join('|')), active: q.getAttribute('aria-activedescendant'), sel: (document.querySelector('#palList [aria-selected="true"]') || {}).id || null, crumb: document.getElementById('palCrumb') && !document.getElementById('palCrumb').hidden ? document.getElementById('palCrumb').textContent : '', empty: (document.querySelector('#palList .pal-empty') || {}).textContent || '', label: q.getAttribute('aria-label'), focus: document.activeElement.id, open: !document.getElementById('palette').hidden }`;
 
 module.exports = [
+  ...require('./search.ui'),
+  ...require('./palette-history.ui'),
   {
     name: 'command menu',
     async run(t) {

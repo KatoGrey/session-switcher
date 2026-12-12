@@ -1,5 +1,22 @@
 /* A shared frame: location, commands, then account and activity. Theme colors stay authoritative. */
 .shell-context,.ac-summary,.rail-destinations,.c-return,.c-return-sep,.c-output>span,.sidebar-ico{display:none}
+/* On a phone the classic bar has room for one figure. Show the window with
+   least room, just like the account menu, including a sign-in warning. */
+@media (max-width:760px){
+  .bar .usechip{gap:6px;padding-inline:7px;justify-content:center}
+  .usechip .ac-win{display:none}
+  .usechip .ac-who:only-child{display:flex;min-width:0}
+  .usechip .ac-summary{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;font:600 13px/1.2 var(--f-body);font-variant-numeric:tabular-nums;color:var(--parch)}
+  .usechip .ac-summary.hot{color:var(--ember-soft)}
+}
+@media (max-width:425px){
+  .usechip .ac-ring{display:none}
+  .bar .pulse{padding-inline:7px;gap:5px}
+}
+@media (max-width:355px){
+  .bar .pulse .sep{display:none}
+  .bar .pulse{padding-inline:4px}
+}
 .hub2:not([data-family]){--nav-w:252px}
 .hub2:not([data-family]) .bar{gap:10px;padding:0 16px 0 12px}
 .hub2:not([data-family]) .navtoggle{display:inline-grid;flex:none;order:0;border-radius:var(--st-r,3px)}
@@ -179,7 +196,7 @@ body.aide-pane .c-focus{display:none!important}
   .hub2:not([data-family]) .bar{gap:6px;padding:0 8px}
   .hub2:not([data-family]) .brand,.hub2:not([data-family]) .bar>.newchat{display:none}
   .hub2:not([data-family]) .shell-context{flex:1;max-width:none;min-width:0}
-  .hub2:not([data-family]) .shell-context span{font-size:11px}
+  .hub2:not([data-family]) .shell-context span{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .hub2:not([data-family]) .shell-context b{font-size:13px}
   .hub2:not([data-family]) .bar>.spacer{display:none}
   .hub2:not([data-family]) .seek{min-width:40px;height:40px;padding:0 11px;gap:0}

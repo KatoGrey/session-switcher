@@ -9,6 +9,9 @@ const CHAPTER_GAP = 45 * 60 * 1000;   // a break this long starts a new chapter
 const CHAPTER_MAX = 40;               // your messages in one chapter at most
 const FOLD_AFTER = 300;               // turns on the page before old chapters fold
 const FOLD_TO = 200;                  // ...and they fold, oldest first, until about this many are left
+// A tool-heavy reply can have ten times the elements of a short answer. Keep a separate
+// budget for those chats, with room for several more replies before the next fold.
+const FOLD_ELEMENTS = 18000, KEEP_ELEMENTS = 10000;
 const KEEP_OPEN = 2;                  // the newest chapters never fold
 const Chap = { timer: 0 };
 
@@ -19,15 +22,22 @@ const chapterWhen = t => new Date(t).toLocaleString([], { month: 'short', day: '
 // The chapters as the feed has them now: folded cards stand for theirs.
 function chapterList() {
   const list = [];
-  let cur = null, lastAt = 0;
+  let cur = null, lastAt = 0, previous = null;
   for (const el of $c('cFeed').children) {
-    if (el.classList.contains('chapter-fold')) { cur = null; list.push({ fold: el, title: el._title, at: el._at }); lastAt = el._end || lastAt; continue; }
+    if (el.classList.contains('chapter-fold')) {
+      cur = null;
+      previous = { topic: el._topic, part: el._part };
+      list.push({ fold: el, title: el._title, at: el._at });
+      lastAt = el._end || lastAt;
+      continue;
+    }
     if (el.classList.contains('chapter')) continue;
     if (el.classList.contains('umsg') && el._at) {
-      const brk = !cur || el._at - lastAt > CHAPTER_GAP;
-      if (brk || cur.msgs >= CHAPTER_MAX) {
+      const prior = cur || previous;
+      const brk = !prior?.topic || el._at - lastAt > CHAPTER_GAP;
+      if (!cur || brk || cur.msgs >= CHAPTER_MAX) {
         // A chapter that only reached the length limit carries on the same subject: same name, next part.
-        const topic = brk ? chapterTitle(el) : cur.topic, part = brk ? 1 : cur.part + 1;
+        const topic = brk ? chapterTitle(el) : prior.topic, part = brk ? 1 : prior.part + 1;
         cur = { start: el, at: el._at, topic, part, title: part > 1 ? `${topic} (part ${part})` : topic, msgs: 0, nodes: [], end: el._at };
         list.push(cur);
       }
@@ -46,7 +56,12 @@ function chapters() {
   // Headings: one before each chapter's first message (when there's more than one chapter).
   const want = new Set();
   list.forEach((c, i) => {
-    if (c.fold || !many) return;
+    if (c.fold) {
+      const number = c.fold.querySelector('.ch-n');
+      if (number && number.textContent !== `Chapter ${i + 1}`) number.textContent = `Chapter ${i + 1}`;
+      return;
+    }
+    if (!many) return;
     let h = c.start._chapHead;
     if (!h || !h.isConnected || h.nextElementSibling !== c.start) {
       h = document.createElement('div');
@@ -59,18 +74,27 @@ function chapters() {
   });
   for (const h of [...feed.querySelectorAll(':scope > .chapter')]) if (!want.has(h)) h.remove();
   // Folding: in a long chat, older chapters out of sight become a card.
-  const turns = feed.querySelectorAll(':scope > .turn').length;
-  if (turns <= FOLD_AFTER) return;
+  if (list.length <= KEEP_OPEN) return;
+  let left = feed.querySelectorAll(':scope > .turn').length;
+  let elements = feed.getElementsByTagName('*').length;
+  if (left <= FOLD_AFTER && elements <= FOLD_ELEMENTS) return;
   const sc = $c('cScroll'), top = sc ? sc.getBoundingClientRect().top : 0;
-  let left = turns;
+  // Measure the whole batch before detaching anything. Interleaving geometry reads and
+  // folds used to force a fresh layout of the conversation for every chapter.
+  const folds = [], selection = window.getSelection(), focused = document.activeElement;
   list.slice(0, -KEEP_OPEN).forEach((c, i) => {
-    if (left <= FOLD_TO || c.fold || c.start.dataset.open) return;
+    if ((left <= FOLD_TO && elements <= KEEP_ELEMENTS) || c.fold || c.start.dataset.open) return;
     const lastNode = c.nodes[c.nodes.length - 1];
     if (!lastNode || lastNode.getBoundingClientRect().bottom > top - 200) return;   // in sight, or nearly
-    if (c.nodes.some(n => n.querySelector('.perm, .review .gen-spin, .gen-wait'))) return;   // something still live
-    foldChapter(c, i + 1);
-    left -= c.nodes.filter(x => x.classList.contains('turn')).length;
+    if (c.nodes.some(n => n.contains(focused) || (selection && !selection.isCollapsed && selection.containsNode(n, true))
+      || n.querySelector('.perm, .review .gen-spin, .gen-wait'))) return;
+    folds.push([c, i + 1]);
+    for (const node of c.nodes) {
+      if (node.classList.contains('turn')) left--;
+      elements -= 1 + node.getElementsByTagName('*').length;
+    }
   });
+  for (const [c, number] of folds) foldChapter(c, number);
 }
 
 // The feed as it reads, with folded chapters' messages in their places (saving and copying the chat).
@@ -87,7 +111,7 @@ function foldChapter(c, n) {
   card.innerHTML = `<span class="ch-n">Chapter ${n}</span><span class="ch-t">${esc(c.title)}</span>
     <span class="ch-at">${esc(chapterWhen(c.at))}${c.end && c.end - c.at > 60000 ? ` – ${esc(new Date(c.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}` : ''} · ${c.msgs} message${c.msgs === 1 ? '' : 's'}${turns ? `, ${turns} repl${turns === 1 ? 'y' : 'ies'}` : ''}</span>
     <button type="button" class="ta" data-chapopen>Show</button>`;
-  Object.assign(card, { _title: c.title, _at: c.at, _end: c.end, _nodes: document.createDocumentFragment() });
+  Object.assign(card, { _title: c.title, _topic: c.topic, _part: c.part, _at: c.at, _end: c.end, _nodes: document.createDocumentFragment() });
   const head = c.start._chapHead;
   (head && head.isConnected ? head : c.start).before(card);
   if (head && head.isConnected) head.remove();

@@ -47,6 +47,39 @@ const TEXT_AUDIT = `
 
 module.exports = [
   ...require('./companion.ui'),
+  ...require('./reading.ui'),
+  ...require('./scale.ui'),
+  ...require('./queue.ui'),
+  {
+    name: 'phone usage',
+    async run(t) {
+      const b = await t.open({ width: 390, height: 844, mobile: true, scale: 1, state: 'busy' });
+      await b.eval(`Look.set({ theme: 'imperial' }); Shell.setNext(false); await document.fonts.ready; return 1`);
+      await sleep(500);
+      t.check('refresh leaves unchanged dials and counters in place', await b.eval(`
+        renderBar(); const dial = document.querySelector('#usechip svg'), count = document.querySelector('#pulse b');
+        renderBar(); return !!dial && !!count && dial.isConnected && count.isConnected`));
+      for (const width of [390, 320, 430, 640]) {
+        await b.send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true });
+        await sleep(100);
+        if (width === 390) await t.shot(b, 'imperial');
+        const states = await b.eval(`
+          const chip = document.getElementById('usechip'), a = current(), was = a.signedIn;
+          function measure() {
+            const r = chip.getBoundingClientRect();
+            return { w: chip.clientWidth, content: chip.scrollWidth, right: Math.round(r.right), text: chip.innerText, label: chip.getAttribute('aria-label'), tip: chip.title };
+          }
+          const normal = measure();
+          a.signedIn = false; renderBar();
+          const out = measure();
+          a.signedIn = was; renderBar();
+          return [normal, out]`);
+        t.check(`${width}px account control fits`, states.every(s => s.w >= 36 && s.content <= s.w + 1 && s.right <= width), states);
+        t.check(`${width}px shows the limiting window`, /54% left/.test(states[0].text), states[0]);
+        t.check(`${width}px account control announces sign-in issues`, [states[1].label, states[1].tip, states[1].text].every(s => /Not signed in/i.test(s) && !/% left/.test(s)), states[1]);
+      }
+    },
+  },
   {
     name: 'find looks further back',
     // A long chat shows its latest part. What you're looking for may be older than that.
@@ -1079,18 +1112,17 @@ module.exports = [
       const board = createBoard({ dataDir });
       const p = demo.projects.find(x => x.name === 'Starfall Tavern'), cwd = p.cwd;
       const calls = [];
-      const b = await t.open({ demo: false });
-      await b.intercept('*/api/*', async (url, method, data) => {
-        const u = new URL(url);
-        if (u.pathname === '/api/board') return { body: await board.list(root, u.searchParams.get('dir'), { fresh: !!u.searchParams.get('fresh'), q: u.searchParams.get('q') || '' }) };
-        if (u.pathname === '/api/board/mark') { const q = JSON.parse(data); calls.push(q); return { body: board.mark(root, q.rels, q.mark, q.note) }; }
-        if (u.pathname === '/api/board/export') { const q = JSON.parse(data); return { body: await board.exportTo(root, q.rels) }; }
-        if (u.pathname === '/api/image' && u.searchParams.get('v')) { calls.push({ image: u.searchParams.get('path') }); return { type: 'image/png', body: fs.readFileSync(u.searchParams.get('path')) }; }
-        if (u.pathname === '/api/image' && /made-/.test(u.searchParams.get('path'))) return { type: 'image/png', body: PNG };
-        if (u.pathname === '/api/project/banner') { const banner = JSON.parse(data).path; calls.push({ banner }); return { body: { cwd, banner, bannerPicked: true, docs: [], images: [], today: { docs: 0, images: 0 } } }; }
+      // Install the fixture before the first navigation. Reconfiguring request
+      // interception during startup and then reloading can strand that navigation.
+      const b = await t.open({ respond: async (route, params, body) => {
+        if (route === '/api/board') return { body: await board.list(root, params.get('dir'), { fresh: !!params.get('fresh'), q: params.get('q') || '' }) };
+        if (route === '/api/board/mark') { calls.push(body); return { body: board.mark(root, body.rels, body.mark, body.note) }; }
+        if (route === '/api/board/export') return { body: await board.exportTo(root, body.rels) };
+        if (route === '/api/image' && params.get('v')) { calls.push({ image: params.get('path') }); return { type: 'image/png', body: fs.readFileSync(params.get('path')) }; }
+        if (route === '/api/image' && /made-/.test(params.get('path'))) return { type: 'image/png', body: PNG };
+        if (route === '/api/project/banner') { const banner = body.path; calls.push({ banner }); return { body: { cwd, banner, bannerPicked: true, docs: [], images: [], today: { docs: 0, images: 0 } } }; }
         return null;
-      });
-      await demo.install(b); await b.eval('location.reload(); return 1'); await b.settled(3000);
+      } });
       await b.eval(`await go('folder', ${JSON.stringify(cwd)}); return 1`); await sleep(600);
       await b.eval(`document.querySelector('[data-wtab="gallery"]').click(); return 1`); await sleep(900);
       const tiles = () => b.eval(`return [...document.querySelectorAll('#bdGrid .bd-t')].map(x => x.dataset.rel)`);

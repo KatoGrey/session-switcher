@@ -186,7 +186,6 @@ const pageClicks = wrap(async e => {
   if (act === 'acct-more') return b.getAttribute('aria-expanded') === 'true' ? closeMenu() : accountMenu(b, b.dataset.acct);
   if (act === 'add') return addAccount();
   if (act === 'usage-all') return refreshUsage();
-  if (act === 'search-again') return openPalette(S.q);
   if (b.dataset.acct || ['signin', 'signin-direct', 'lock', 'unlock'].includes(act)) return accountAction(act, b.dataset.acct);
   const a = current();
   if (act === 'new') return reportLaunch(await api('/api/new', { account: a.id, cwd: S.folder }), `Starting a new chat as ${a.name}`);
@@ -209,7 +208,7 @@ const pageClicks = wrap(async e => {
   if (act === 'gemini-check') { const g = await api('/api/gemini/check', {}); S.gemini = g.gemini; renderBar(); renderLive(); return toast(S.gemini.signedIn ? 'Gemini is signed in.' : 'Gemini isn’t signed in any more: Setup → Gemini → Sign in.', 3500); }
   if (act === 'world-more') return b.getAttribute('aria-expanded') === 'true' ? closeMenu() : worldMenu(b);
   if (act === 'reopen' || act === 'reopen-no') return reopenChats(act === 'reopen');
-  if (/^task-(new|start|remove|open)$/.test(act)) return taskAction(act, b);
+  if (/^task-(new|start|remove|open|pause|resume|edit|retry)$/.test(act)) return taskAction(act, b);
   if (act === 'prs') return openPrs();
   if (act === 'pr-open') return openPrs({ show: { repo: b.dataset.repo, n: Number(b.dataset.n) } });
   if (/^race-(new|open|diff|keep|both|discard|judge|files)$|^split-new$/.test(act)) return raceAction(act, b);
@@ -291,6 +290,12 @@ document.addEventListener('keydown', e => {
   if (e.key === '/' && !typing && !overlay && !document.body.classList.contains('chat-open')) { e.preventDefault(); return openPalette(); }
   // N: a new chat, in any project. Alt+1 to 9: the open chats, in the order they're listed.
   if (e.key.toLowerCase() === 'n' && !typing && !overlay && !document.body.classList.contains('chat-open') && !e.ctrlKey && !e.metaKey && !e.altKey && !SOLO) { e.preventDefault(); return openNewChat(); }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'Digit0' && !SOLO && !PANE && !e.isComposing) {
+    if (document.querySelector('#menu:not([hidden]), #acctPop:not([hidden]), #tour:not([hidden]), #cLight:not([hidden])')) return;
+    e.preventDefault();
+    if (!e.repeat) return ChatVisits.back();
+    return;
+  }
   if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code) && !SOLO) {
     const x = navLists().active.filter(y => !isCommander(y.sessionId))[Number(e.code.slice(5)) - 1];
     if (x) { e.preventDefault(); return openActivity(x); }
@@ -339,7 +344,7 @@ function connectLive() {
       renderNav();
       if (window.ChatUI && ChatUI.sessionsChanged) ChatUI.sessionsChanged();
       if (aideOn()) loadAide().then(aideRefresh).catch(() => {});   // a chat there may have just been named
-      if (S.view === 'search') return;
+      if (S.view === 'search') return ChatSearch.render();
       // (Behind an open chat, the hub's lists are drawn as it closes: ui/motion.js hubCatchUp.)
       if (S.view === 'hub' && hubCovered() && $('awaitList')) HubBehind.lists = HubBehind.live = true;
       else if (S.view === 'hub') { if ($('awaitList') || !S.projects.length) renderHubLists(); else renderHub(); renderLive(); } else renderPage();
@@ -364,7 +369,7 @@ function connectLive() {
   es.addEventListener('run', e => { try { runChanged(JSON.parse(e.data).cwd); } catch { /* ignore */ } });
   es.addEventListener('themes', () => { if (window.ThemeStudio) ThemeStudio.refresh().catch(() => {}); });
   es.addEventListener('project-art', e => { try { const { cwd } = JSON.parse(e.data); if (window.ProjectArt) ProjectArt.refresh(cwd).catch(() => {}); } catch { /* invalid event */ } });
-  es.addEventListener('tasks', e => { try { S.tasks = JSON.parse(e.data).tasks || []; } catch { return; } renderQueue(); });
+  es.addEventListener('tasks', e => { try { receiveQueue(JSON.parse(e.data)); } catch { /* malformed update */ } });
   es.addEventListener('activity', e => { try { applyActivity(JSON.parse(e.data).list); } catch { return; } watchActivity(); renderLiveSoon(); if (typeof restCheck === 'function' && document.documentElement.classList.contains('at-rest')) restCheck(); });
   es.addEventListener('routines', () => { if (window.Routines) Routines.changed(); });
   es.addEventListener('skills', e => { let d = {}; try { d = JSON.parse(e.data); } catch { return; } if (typeof Skills !== 'undefined' && Skills.changed) Skills.changed(d); });
@@ -712,7 +717,7 @@ function openShortcuts() {
   if (!d) {
     document.body.insertAdjacentHTML('beforeend', `<dialog id="keysDlg" class="keys-dlg" aria-labelledby="keysTitle"><div class="setup-head"><h3 id="keysTitle">Keyboard shortcuts</h3><button class="icon" data-keys-close aria-label="Close">✕</button></div>
       <div class="keys-body">${[
-        ['Anywhere', [['Ctrl K', 'Search chats, projects, documents, prompts and actions'], ['N', 'Start a new chat, in any project'], ['Alt 1 … 9', 'Open one of your open chats, in the order they’re listed'], ['?', 'This list'], ['Right-click', 'Options for whatever you clicked (Shift for the browser’s menu)'], ['Esc', 'Close what’s open'], ['F6', 'Reach the notifications at the bottom (F6 or Esc again to go back)']]],
+        ['Anywhere', [['Ctrl K', 'Search chats, projects, documents, prompts and actions'], ['Ctrl Enter', 'In the command menu, search inside every message'], ['N', 'Start a new chat, in any project'], ['Alt 0', 'Switch back to the previous open chat in this window'], ['Alt 1 … 9', 'Open one of your open chats, in the order they’re listed'], ['?', 'This list'], ['Right-click', 'Options for whatever you clicked (Shift for the browser’s menu)'], ['Esc', 'Close what’s open'], ['F6', 'Reach the notifications at the bottom (F6 or Esc again to go back)']]],
         ['In a chat', [['Enter', 'Send'], ['Shift Enter', 'New line'], ['↑', 'In an empty box: what you last sent here'], ['Ctrl F', 'Find in this chat'], ['Ctrl \\', 'Focus mode: just the conversation'], ['Ctrl .', 'Write to Claude or Codex'], ['@codex', 'Send one message to Codex'], ['/model sonnet', 'Switch model'], ['/effort high', 'Switch effort'], ['/', 'Pick a saved prompt'], ['Esc twice', 'Stop the one you’re writing to'], ['Alt ↑ Alt ↓', 'Switch between open chats'], ['Alt Shift ↑ ↓', 'Move the chat you’re in up or down the list'], ['End', 'Jump to the latest message']]],
         ['Search and commands', [['↑ ↓', 'Move through the results (Ctrl N and Ctrl P too; Home and End for its ends)'], ['Enter', 'Open it, or go into its list (the ones with ›)'], ['Backspace', 'In an empty box: back out of a list'], ['Esc', 'Back out of a list, then close']]],
         ['Your work', [['/', 'Search issues and pull requests'], ['↑ ↓', 'Move through the list (Home and End for its ends)'], ['Enter', 'Open the focused item'], ['Esc', 'Close details and return to the item']]],

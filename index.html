@@ -23,6 +23,9 @@
 <link rel="stylesheet" href="/ui/toasts.css">
 <link rel="stylesheet" href="/ui/dialogs.css">
 <link rel="stylesheet" href="/ui/palette.css">
+<link rel="stylesheet" href="/ui/search.css">
+<link rel="stylesheet" href="/ui/tasks.css">
+<link rel="stylesheet" href="/ui/chat-bookmarks.css">
 <link rel="stylesheet" href="/ui/numbers.css">
 <link rel="stylesheet" href="/ui/sheets.css">
 <link rel="stylesheet" href="/ui/activity.css">
@@ -78,6 +81,7 @@
   <button class="icon setupbtn" id="setupBtn" aria-label="Setup and health"><svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6l1.4 2.1 2.5-.5.5 2.5 2.1 1.4-1.2 2.2 1.2 2.2-2.1 1.4-.5 2.5-2.5-.5L10 17.4l-1.4-2.1-2.5.5-.5-2.5-2.1-1.4L4.7 9.7 3.5 7.5l2.1-1.4.5-2.5 2.5.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span class="hdot" id="hdot"></span></button>
 </header>
 
+<button class="livepill" id="livepill" aria-haspopup="menu" aria-expanded="false" title="Live updates and alerts"><span class="lp-seal" aria-hidden="true">✦</span><span class="lp-text" id="lpText">Connecting</span><span class="lp-bell" id="lpBell"></span></button>
 <div class="shell">
   <!-- Inside .shell on purpose: .shell is its own layer (z-index:1), so a backdrop outside it would cover the sidebar too. -->
   <div id="navBack" class="nav-back" aria-hidden="true"></div>
@@ -212,7 +216,6 @@
 </dialog>
 
 <button class="vc-wake-pill" id="vcWakePill" hidden aria-pressed="true" title="Always-on wake word (click to mute or unmute)"><i class="vc-wd" aria-hidden="true"></i><span>“hey switcher”</span></button>
-<button class="livepill" id="livepill" aria-haspopup="menu" aria-expanded="false" title="Live updates and alerts"><span class="lp-seal" aria-hidden="true">✦</span><span class="lp-text" id="lpText">Connecting</span><span class="lp-bell" id="lpBell"></span></button>
 <section id="toaster" popover="manual" aria-label="Notifications (F6)"><ol><li id="toast" class="toast" hidden></li></ol></section>
 <div id="toastSay" class="sr" role="status" aria-live="polite" aria-atomic="true"></div><div id="toastAlarm" class="sr" role="alert" aria-live="assertive" aria-atomic="true"></div>
 <div id="hubLive" class="sr" role="status" aria-live="polite"></div>
@@ -264,6 +267,8 @@
 <script src="/ui/race.js"></script>
 <script src="/ui/tour.js"></script>
 <script src="/ui/palette.js"></script>
+<script src="/ui/search.js"></script>
+<script src="/ui/recent.js"></script>
 <script src="/ui/organize.js"></script>
 <script src="/ui/mini.js"></script>
 <script src="/ui/push.js"></script>
@@ -281,7 +286,9 @@
 <script src="/ui/chat-steps.js"></script>
 <script src="/ui/chat-live.js"></script>
 <script src="/ui/chat-compose.js"></script>
+<script src="/ui/chat-outbox.js"></script>
 <script src="/ui/chat-reading.js"></script>
+<script src="/ui/chat-bookmarks.js"></script>
 <script src="/ui/chat-review.js"></script>
 <script src="/ui/chat-shared.js"></script>
 <script src="/ui/chat-limits.js"></script>

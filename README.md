@@ -401,6 +401,9 @@ Talk to your agents, on your own computer: **Setup → Voice**. Speech recogniti
 - Download **Voice Essentials** (about 480 MB) or the **Complete Voice Pack** (about 800 MB, with the wake word and talk-back) from Setup → Voice. Nothing downloads until you choose; off, it uses nothing.
 - Hold **Alt+`** (Control+` on a Mac) to talk from any app, or press **Alt+Shift+`** to start listening without holding. Both keys can be changed.
 - Say a command ("new Gemini chat in my project to …", "switch to …", "allow", "deny", "what needs me", "stop"), or just talk to the open chat.
+- **Setup → Voice → Pause before finishing** lets you take a breath in the middle of a command. Tap-to-Toggle and wake-word commands wait for about three seconds of silence by default. Choose 1.5, 3, 5 or 8 seconds, or **Done only** to finish by hand. **Done** or a second tap finishes early. Esc discards the recording. Push-to-talk still finishes when you release the key.
+- During a dictation countdown, tap the mic to keep talking or edit the words to stop the send. **Send** submits right away. For longer notes, choose **Put in message box** under **Dictation send mode** to review the text before sending. This setting only applies to dictation. Spoken commands can start work when you finish.
+- A recording stops after 110 seconds. At that limit, Switcher skips command execution and leaves the transcript for review in the original message box. If you moved away or there’s no box, you can copy the full note from a dialog. If speech detection loses audio, choose **Done** to transcribe the whole recording.
 - Optional: a wake word of your own ("Hey Switcher, open my work" in one go, or the wake word, a pause, then the command), conversation mode (the mic opens again after each reply), and spoken confirmations, alerts or reply summaries.
 
 ## Gemini (Google)
@@ -499,11 +502,13 @@ One set of rules for all of them. In a project, Claude Code reads `CLAUDE.md`, a
 
 ## Queued tasks
 
-**Queue a task** (on the hub's **At work** heading, a project's right-click menu, or `Ctrl+K`) saves a prompt for a project, for Claude or Codex, to start as a new chat later:
+Choose **Queue a task** from the hub, a project's right-click menu or `Ctrl+K`. Pick a project and assistant, then write the prompt for a new chat.
 
-- **When an account has room:** for example when every account is out of usage. It starts as soon as one is back, as whichever account has room.
-- **At a time** you pick, once or as a **routine**: every day, every weekday or every week at that time. Each time a routine starts, the next one is queued.
-- **Start now** and **Cancel** are on its card under **Queued**. A started task goes to **At work** like any chat.
+- **As soon as there’s room** waits for an eligible account. When the usage windows have known reset times, the queue shows an estimate. It checks availability again before starting.
+- **Not before** sets the earliest start time. A daily, weekday or weekly repeat becomes a routine on the **Routines** page.
+- Under **Queued**, **Edit** changes the prompt or time. The project, account, model and source chat stay the same. **Pause** keeps the task on hold through edits and restarts until you choose **Resume**.
+- **Start now** skips the scheduled time and still checks the account. You can cancel while the chat is starting. Once the prompt goes out, the chat appears under **At work**.
+- If a start fails, **Review & retry** opens the prompt before you queue it again. If Session Switcher closed during delivery, check the chat first. It may already have received the prompt.
 
 Queued tasks start only while Session Switcher is running.
 
@@ -606,7 +611,7 @@ Each phone follows its own alert levels and quiet hours, and can gather replies 
 
 **Home-screen widget (Android):** add **Session Switcher** from the widgets list to see the chats that need you, and tap one to open it.
 
-**Written offline:** a message you send while the phone can't reach the PC waits on the phone, shown as waiting, and sends by itself when you're back.
+**Written offline** — If the phone loses contact with the PC, a plain text message waits on the phone and sends when you reconnect. Choose **Outbox** on a waiting message, in Recent chats or from `Ctrl+K`. Pause messages individually, resume, copy the text, or remove a message before it sends. If a chat closed, its message stays in the Outbox for review. The outbox holds 30 messages on this device. When it fills up, the next message stays in the composer. Messages with attachments, linked chats or special delivery options also stay in the composer if you lose the connection.
 
 **Share to Session Switcher:** in any Android app, Share → Session Switcher sends text, a link or pictures to the app. They wait in the open chat's message box (or the one you pick, or a new chat) for a word from you; nothing is sent until you press Send.
 
@@ -754,8 +759,10 @@ It stays light on the PC: working in another app with Session Switcher beside it
 | Keys | What it does |
 |---|---|
 | `Ctrl+K` (or `/` outside a chat) | Jump to any chat, project, document, prompt or action (in a chat, its own actions too), or search inside every message |
+| `Ctrl+Enter` in the command menu | Search chat names and messages for the words you typed, even when a command is selected. On a Mac use `⌘+Enter` |
 | `N` | New chat, in any project |
 | `Alt+1` … `Alt+9` | Open one of your open chats |
+| `Alt+0` | Switch back to the previous open chat in this window. Press again to return, or type **Switch back** in the command menu to see which chat will open |
 | `/` in the message box | Pick a saved prompt, or in a Claude chat one of Claude Code's own commands: your skills and commands (`~/.claude/skills`, `~/.claude/commands`) and the project's (`.claude/` in its folder). `Tab` types `/name `; add what it takes and send |
 | `←` / `→` | Step through a project's pictures in the full-size view |
 | `K` · `R` · `U` · `N` · `C` | On a picture: keep it, redo it, take the mark back, add a note, compare it with the same name in another folder |
@@ -861,13 +868,16 @@ A second, calmer way into the same app, at `http://127.0.0.1:4777/lite` (on a pa
 
 ## In a chat
 
-- **Find (Ctrl+F):** highlights every match. Enter steps to older matches, Shift+Enter to newer ones, and steps inside folded tool output open by themselves.
+- **Find** (`Ctrl+F`) highlights phrases even across bold text and inline code. `Enter` steps to older matches, `Shift+Enter` to newer ones. Matches inside folded tool output open automatically.
+- **Message bookmarks** take you back to a particular reply or question. Open a reply’s ⋯ menu or right-click a message and choose **Bookmark**. Edit the proposed name before saving. The name and message location stay on this device. Use **Message bookmarks** in the chat menu or `Ctrl+K` to find, rename or remove them.
 - **Jump to latest:** when you scroll up, a button counts new messages as they arrive. Click it, or press End.
-- **Drafts:** whatever you're typing stays with that chat, even if you switch chats or close the app.
+- **Chats with drafts** in `Ctrl+K` finds unsent messages, including those in Done and headless runs. A draft for a new chat stays on this device until you send it.
 - **Code** is colored by language, in your theme's colors.
 - **Times:** hover a reply to see when it came.
 - **Export:** right-click the chat, or use `Ctrl+K`, to save it as a Markdown file.
-- **From a search:** opening a chat from **Search every chat** opens Find on the words you searched for, and goes further back through a long chat until it finds them. (In **Find**, `Enter` does the same: past the oldest match, earlier messages come in.) Search looks inside Codex's and Gemini's chats too: the first search starts reading them in the background (it says how far it's got), and from then on only what's new. The Commander can search the same way.
+- **Search chats** with `Ctrl+K`, your words and `Ctrl+Enter`. Filter by project and assistant, sort by relevance or recency, and page through all the matching chats. The first search reads chats in the background. Very long chats may only have their earliest and latest messages indexed. Open a result to look for the words in that chat.
+- **Recent chats** lists all your recent conversations, 60 at a time. Type words from a title or project name to filter the list. Choose an assistant to narrow it down. Press Enter to look inside messages using the same assistant filter. **Back to recent chats** restores your list.
+- **Save search** keeps the query, filters and sort order on this device. Open **Saved searches** in Recent chats or `Ctrl+K` to run it again. Click **Saved** to remove it.
 
 Press `?` anywhere (outside a text box) for the full list of keyboard shortcuts.
 

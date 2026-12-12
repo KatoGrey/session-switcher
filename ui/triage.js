@@ -35,6 +35,8 @@ const Triage = (() => {
     `);
     d = $('triageDlg');
     d.addEventListener('close', () => {
+      // The browser queues close, so the deck may already be open again.
+      if (d.open) return;
       st.open = false;
       st.anim = '';
       st.busy = false;

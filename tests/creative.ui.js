@@ -99,6 +99,14 @@ module.exports = [
       await b.eval(`await VoiceRouter.route('open triage', {});`);
       await waitFor(b, 'Triage.isOpen()');
       t.check('Voice command "open triage" opens the Triage Deck', await b.eval(`return Triage.isOpen();`));
+      const reopened = await b.eval(`
+        const dialog = document.getElementById('triageDlg');
+        const closed = new Promise(resolve => dialog.addEventListener('close', () => resolve(true), { once: true }));
+        Triage.close();
+        Triage.open();
+        const delivered = await Promise.race([closed, new Promise(resolve => setTimeout(() => resolve(false), 2000))]);
+        return { delivered, visible: dialog.open, active: Triage.isOpen() };`);
+      t.check('a late close event leaves a reopened Triage Deck active', reopened.delivered && reopened.visible && reopened.active, reopened);
       await b.eval(`Triage.close();`);
 
       // 7. Reduced motion cleanly disables Triage card animations.

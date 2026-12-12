@@ -20,6 +20,147 @@ async function homeCards(b) {
 
 module.exports = [
   {
+    name: 'voice pauses',
+    async run(t) {
+      const b = await t.open({ desktopStub: {} });
+      await waitFor(b, 'window.VoiceUI && window.VoiceRouter && S.voice');
+      await b.eval(`await openSetupAt('st-voice')`);
+      await waitFor(b, 'document.querySelector("#voiceBox .vc-banner")');
+      await sleep(550);
+      await b.eval(`document.querySelector('[data-vc-cfg="pauseSec"]')?.scrollIntoView({ block: 'center', behavior: 'instant' });`);
+      await sleep(150);
+      await t.shot(b, 'setup');
+      const pref = await b.eval(`
+        const sel = document.querySelector('[data-vc-cfg="pauseSec"]');
+        if (!sel) return false;
+        const def = sel.value;
+        sel.value = '0'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+        for (let i = 0; i < 30 && S.voice.config.pauseSec !== 0; i++) await new Promise(r => setTimeout(r, 50));
+        return def === '3' && S.voice.config.pauseSec === 0;`);
+      t.check('Voice defaults to a three-second pause and can wait for Done', pref);
+      await b.eval(`document.getElementById('setup').close(); V6.set(true); renderHub()`);
+      await waitFor(b, 'document.getElementById("v6LText")');
+      await sleep(250);
+      // A fake mic and recognizer. Silence is measured in captured samples so a
+      // slow response cannot advance a deadline while speech is waiting in the queue.
+      await b.eval(`
+        const v = window.testVoice = { calls: [], reply: {}, full: '', sent: 0 };
+        v.mode = () => VoiceUI.state().mode;
+        v.begin = async (pauseSec = 3, src = 'toggle') => {
+          await VoiceUI.cancelAll();
+          v.calls.length = 0;
+          Object.assign(S.voice.config, { enabled: true, pauseSec, chimes: false, sendMode: 'instant' });
+          S.voice.install.canTranscribe = S.voice.install.canVad = true;
+          VoiceUI.onStatus(S.voice);
+          return VoiceUI.beginListening(src);
+        };
+        VoiceAudio.start = async o => { v.chunk = o.onChunk; };
+        VoiceAudio.stop = async () => new Uint8Array(8000);
+        VoiceRouter.route = async text => { v.calls.push(text); return { handled: true }; };
+        const real = window.fetch;
+        window.fetch = async (url, opt) => {
+          if (!String(url).startsWith('/api/voice/')) return real(url, opt);
+          if (url.includes('/chunk')) return v.reply === 'lost' ? Response.error() : Response.json(await v.reply);
+          if (url.includes('/transcribe')) return Response.json({ text: v.full });
+          return Response.json({ ok: true });
+        };
+        v.feed = async (response, ms = 128) => {
+          v.reply = response;
+          v.chunk?.(new Uint8Array(ms * 32));
+          await new Promise(r => setTimeout(r, 8));
+        };
+        v.end = text => v.feed({ ended: true, text });
+        v.silent = ms => v.feed({ ended: false, speech: false }, ms);
+      `);
+      const inspect = code => b.eval(`const v = testVoice; ${code}`);
+      const resumed = await inspect(`
+        await v.begin(); await v.end('new chat to fix');
+        await v.silent(1800);
+        const held = v.mode() === 'listening' && !v.calls.length;
+        await v.feed({ speech: true }); await v.end('the project list');
+        await v.silent(700);
+        const reset = v.mode() === 'listening' && !v.calls.length;
+        await v.silent(1750);
+        return { held, reset, calls: v.calls };`);
+      t.check('a pause in a command waits for the rest and routes once after fresh silence', resumed.held && resumed.reset && resumed.calls.join('|') === 'new chat to fix the project list', resumed);
+      const delayed = await inspect(`
+        await v.begin(5, 'wake'); await v.end('Hey Switcher, start a task');
+        await v.silent(3000);
+        let release;
+        await v.feed(new Promise(r => { release = r; }), 1800);
+        await v.feed({speech: true});
+        release({ speech: false });
+        await new Promise(r => setTimeout(r, 40));
+        const held = !v.calls.length && v.mode() === 'listening';
+        await v.end('after lunch'); await v.silent(4500);
+        return { held, calls: v.calls };`);
+      t.check('a delayed response cannot submit over queued speech after the wake word', delayed.held && delayed.calls.join('|') === 'start a task after lunch', delayed);
+      t.check('a separate wake phrase does not become part of the command', await inspect(`
+        await v.begin(3, 'wake'); await v.end('hey switcher'); await v.silent(4000);
+        if (v.calls.length || v.mode() !== 'listening') return false;
+        await v.end('show my work'); await v.silent(2400);
+        return v.calls.join('|') === 'show my work';`));
+      t.check('Done uses the whole recording once, even during a pause', await inspect(`
+        await v.begin(); await v.end('partial'); v.full = 'whole command';
+        await VoiceUI.finishListening(); return v.calls.join('|') === v.full;`));
+      t.check('manual mode never routes a fragment on silence', await inspect(`
+        await v.begin(0); await v.end('partial'); await v.silent(10000);
+        if (v.mode() !== 'listening' || v.calls.length) return false;
+        v.full = 'manual command'; await VoiceUI.toggleListening(); return v.calls.join('|') === v.full;`));
+      t.check('cancel discards an unfinished command before the next recording', await inspect(`
+        await v.begin(); await v.end('old command'); await VoiceUI.cancelAll();
+        if (v.calls.length) return false;
+        await v.begin(); await v.end('new command'); await v.silent(2400);
+        return v.calls.join('|') === 'new command';`));
+      t.check('a failed chunk requires Done and re-transcribes the entire recording', await inspect(`
+        await v.begin(); await v.end('send'); await v.feed('lost');
+        await v.silent(5000);
+        if (v.calls.length || v.mode() !== 'listening') return false;
+        v.full = 'send it tomorrow'; await VoiceUI.finishListening();
+        return v.calls.join('|') === v.full;`));
+      t.check('a stale decoder reply cannot run a command after Escape', await inspect(`
+        await v.begin(); let reply;
+        await v.feed(new Promise(r => { reply = r; })); await VoiceUI.cancelAll();
+        reply({ ended: true, text: 'discard me' }); await new Promise(r => setTimeout(r, 40));
+        return v.mode() === 'idle' && !v.calls.length;`));
+      t.check('a recording time limit keeps the text for review without running a task', await inspect(`
+        const timer = window.setTimeout;
+        let stop;
+        window.setTimeout = (fn, ms, ...args) => ms === 110000 ? (stop = fn, 0) : timer(fn, ms, ...args);
+        try { await v.begin(0); } finally { window.setTimeout = timer; }
+        v.full = 'new chat to do this later';
+        stop(); await new Promise(r => setTimeout(r, 60));
+        return !v.calls.length && document.getElementById('v6LText')?.value.includes(v.full);`));
+      t.check('pressing the mic during a countdown continues dictation instead of sending', await inspect(`
+        await v.begin(); await VoiceUI.cancelAll();
+        S.voice.config.sendMode = 'countdown';
+        VoiceRouter.route = async () => ({ handled: false });
+        V6Home.launch = async () => { v.sent++; };
+        await VoiceUI.handleTranscript('need to add another detail', 10, 'toggle');
+        const before = v.mode(); await VoiceUI.toggleListening('toggle');
+        const after = v.mode(); await VoiceUI.cancelAll();
+        return before === 'countdown' && after === 'listening' && !v.sent;`));
+      t.check('correcting dictated text stops the send countdown and leaves the edit in place', await inspect(`
+        await VoiceUI.handleTranscript('send this tomorrow', 10, 'toggle');
+        const box = document.getElementById('v6LText');
+        box.value += ' afternoon'; box.dispatchEvent(new Event('input', {bubbles: true}));
+        const mode = v.mode(); await VoiceUI.cancelAll();
+        return mode !== 'countdown' && !v.sent && box.value.endsWith('tomorrow afternoon');`));
+      t.check('with no composer at the time limit, the entire note remains available for copying', await inspect(`
+        V6.set(false); renderHub();
+        const timer = window.setTimeout;
+        let stop;
+        window.setTimeout = (fn, ms, ...args) => ms === 110000 ? (stop = fn, 0) : timer(fn, ms, ...args);
+        try { await v.begin(0); } finally { window.setTimeout = timer; }
+        v.full = 'Keep this entire voice note. '.repeat(12);
+        stop(); await new Promise(r => setTimeout(r, 100));
+        const note = document.querySelector('dialog[open] textarea[readonly]');
+        const ok = !v.sent && note?.value === v.full.trim();
+        note?.closest('dialog').close();
+        return !!ok;`));
+    },
+  },
+  {
     name: 'voice',
     async run(t) {
       const calls = [];

@@ -37,12 +37,13 @@ function refreshFind() {
   $c('cFindN').textContent = `${Find.i + 1} of ${n}`;
 }
 function closeFind() {
-  $c('cFind').hidden = true; Find.hits = []; Find.i = -1; Find.auto = false;
+  $c('cFind').hidden = true; Find.hits = []; Find.i = -1; Find.auto = Find.looking = false;
   clearTimeout(Find.soon);
   if (Find.watch) { Find.watch.disconnect(); Find.watch = null; }
   if (canMark) { CSS.highlights.delete('find'); CSS.highlights.delete('find-cur'); }
 }
 function runFind() {
+  Find.auto = Find.looking = false;
   collectFind();
   stepFind(1, true);
 }
@@ -50,32 +51,70 @@ function runFind() {
 async function findFurtherBack() {
   if (Find.looking) return;
   const input = $c('cFindQ'), q = input.value, gen = C.gen, had = Find.hits.length;
-  Find.looking = true;
+  const job = Find.looking = {};
+  const current = () => Find.looking === job && gen === C.gen && input.value === q && !$c('cFind').hidden;
   try {
     for (let pages = 0; pages < 80 && !$c('cEarlier').hidden; pages++) {
       $c('cFindN').textContent = 'Looking further back…';
       await loadEarlier();
-      if (gen !== C.gen || input.value !== q || $c('cFind').hidden) return;
+      if (!current()) return;
       collectFind();
       // Older ones come first: the nearest of them, going back from where it was.
-      if (Find.hits.length > had) { Find.i = Find.hits.length - had; stepFind(-1); return; }
+      if (Find.hits.length > had) { Find.auto = false; Find.i = Find.hits.length - had; stepFind(-1); return; }
     }
     if (had) { Find.i = 0; stepFind(0); } else stepFind(1, true);
-  } catch (err) { $c('cFindN').textContent = `Couldn’t look further back: ${err.message}`; } finally { Find.looking = false; }
+  } catch (err) {
+    if (current()) $c('cFindN').textContent = `Couldn’t look further back: ${err.message}`;
+  } finally {
+    if (Find.looking === job) Find.looking = false;
+  }
+}
+// Match a paragraph's inline text as one string. Offsets refer to the original
+// characters, since lowercasing a character such as İ can change its length.
+function findRanges(feed, pattern, hits) {
+  const inline = /^(?:STRONG|EM|A|B|I|CODE|DEL|S|SPAN|MARK|U|KBD|SMALL|SUB|SUP)$/;
+  const walk = document.createTreeWalker(feed, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const nodes = [];
+  let block, text = '';
+  function flush() {
+    pattern.lastIndex = 0;
+    let m, i = 0, at = 0;
+    while (hits.length < 2000 && (m = pattern.exec(text))) {
+      const end = m.index + m[0].length, r = document.createRange();
+      while (at + nodes[i].length <= m.index) at += nodes[i++].length;
+      r.setStart(nodes[i], m.index - at);
+      while (at + nodes[i].length < end) at += nodes[i++].length;
+      r.setEnd(nodes[i], end - at);
+      hits.push(r);
+    }
+    text = ''; nodes.length = 0;
+  }
+  let n;
+  while (hits.length < 2000 && (n = walk.nextNode())) {
+    if (n.nodeType === Node.ELEMENT_NODE) {
+      if (text && !inline.test(n.tagName)) flush();
+      continue;
+    }
+    let p = n.parentElement;
+    if (p.closest('.turn-act, .turn-foot, .code-h, button.c-earlier, .c-welcome')) { if (text) flush(); continue; }
+    while (p !== feed && inline.test(p.tagName)) p = p.parentElement;
+    if (p !== block && text) flush();
+    block = p;
+    nodes.push(n); text += n.data;
+  }
+  if (text) flush();
 }
 function collectFind() {
-  const q = $c('cFindQ').value.trim().toLowerCase();
+  const q = $c('cFindQ').value.trim();
   Find.hits = []; Find.i = -1;
-  // A folded chapter's messages aren't on the page: a chapter with what you're looking for opens.
-  // (Four letters or more: a shorter search, on its way to a longer one, would open nearly all of them.)
-  if (q.length >= 4) for (const card of [...$c('cFeed').querySelectorAll(':scope > .chapter-fold')]) if (card._nodes.textContent.toLowerCase().includes(q)) openChapter(card);
   if (q.length >= 2) {
-    const walk = document.createTreeWalker($c('cFeed'), NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement.closest('.turn-act, .turn-foot, .code-h, button.c-earlier, .c-welcome') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
-    let n;
-    while ((n = walk.nextNode()) && Find.hits.length < 2000) {
-      const t = n.nodeValue.toLowerCase();
-      for (let at = t.indexOf(q); at >= 0; at = t.indexOf(q, at + q.length)) { const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + q.length); Find.hits.push(r); }
+    const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
+    // A shorter query would open nearly every folded chapter while typing.
+    if (q.length >= 4) for (const card of $c('cFeed').querySelectorAll(':scope > .chapter-fold')) {
+      pattern.lastIndex = 0;
+      if (pattern.test(card._nodes.textContent)) openChapter(card);
     }
+    findRanges($c('cFeed'), pattern, Find.hits);
   }
   if (canMark) { CSS.highlights.delete('find-cur'); if (Find.hits.length) CSS.highlights.set('find', new Highlight(...Find.hits)); else CSS.highlights.delete('find'); }
 }
@@ -93,7 +132,8 @@ function stepFind(d, fromStart) {
   }
   if (canMark) CSS.highlights.set('find-cur', new Highlight(r));
   const box = r.getBoundingClientRect(), s = scroller(), sb = s.getBoundingClientRect();
-  if (box.top < sb.top + 60 || box.bottom > sb.bottom - 60) s.scrollTop += box.top - sb.top - s.clientHeight / 2;
+  // Client rectangles include interface zoom. Scroll offsets and clientHeight do not.
+  if (box.top < sb.top + 60 || box.bottom > sb.bottom - 60) s.scrollTop += (box.top - sb.top) / uiScale() - s.clientHeight / 2;
   $c('cFindN').textContent = `${Find.i + 1} of ${n}`;
 }
 
@@ -183,6 +223,7 @@ function setState(s) {
 }
 // Stop, the typing dots and Send/Queue follow whichever one your next message goes to.
 function syncSend() {
+  syncSending();
   const ts = targetsNow();
   const busy = ts.some(x => x.state === 'busy' || x.state === 'waiting');
   const name = ts.map(x => x.name).join(' and ');

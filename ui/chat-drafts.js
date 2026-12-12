@@ -46,6 +46,16 @@ window.ChatDrafts = (() => {
     const keep = Object.entries(synced).filter(([, n]) => Number.isFinite(n)).sort((a, b) => b[1] - a[1]).slice(0, 300);
     synced = Object.fromEntries(keep); store('drafts-synced', JSON.stringify(synced));
   }
+  async function rejected(id, rev) {
+    // The server already has a later edit. Drop only the matching optimistic
+    // change, then read the index after any older request has finished.
+    const k = idOf(id);
+    if (changes.get(k)?.rev !== rev) return;
+    changes.delete(k);
+    readLocal(); paint();
+    if (busy) await busy;
+    return refresh(true);
+  }
   function refresh(force = false) {
     if (busy) return busy;
     if (!force && Date.now() - checked < 15000) return Promise.resolve();
@@ -64,6 +74,8 @@ window.ChatDrafts = (() => {
       // Unconfirmed/offline edits stay: absence in the index is not permission to discard them.
       for (const [id, d] of local) {
         if (changes.has(id) || next.has(id) || !(Number(synced[id]) >= d.at)) continue;
+        // Another window may have written between this request and its storage event.
+        try { if (Number(localStorage.getItem(`${d.key}:at`)) > d.at) continue; } catch { /* unavailable */ }
         local.delete(id);
         try { localStorage.removeItem(d.key); localStorage.removeItem(`${d.key}:at`); } catch { /* unavailable */ }
       }
@@ -72,16 +84,43 @@ window.ChatDrafts = (() => {
     return busy;
   }
   function items() {
-    const seen = new Set();
-    return allSessions().filter(([s]) => {
-      const id = idOf(s.id); if (seen.has(id) || !has(id)) return false;
-      seen.add(id); return true;
-    }).map(([s, p]) => ({
-      id: `draft:${idOf(s.id)}`, glyph: '✎', t: s.title || 'New chat',
-      s: `${p.name} · Draft`, text: `${s.title || ''} ${p.name} draft unsent`,
-      at: changes.get(idOf(s.id))?.at || local.get(idOf(s.id))?.at || remote.get(idOf(s.id)) || 0,
-      run: () => openChatFromNav(s.id),
-    })).sort((a, b) => b.at - a.at);
+    const seen = new Set(), list = [];
+    for (const p of S.projects) {
+      for (const [group, chats] of [['', p.sessions], ['Done', p.done], ['Headless', p.headless]]) {
+        for (const s of chats || []) {
+          const id = idOf(s.id);
+          if (seen.has(id) || !has(id)) continue;
+          seen.add(id);
+          const at = changes.get(id)?.at ?? Math.max(local.get(id)?.at || 0, remote.get(id) || 0);
+          const assistant = PROV_NAME[provOf(s)];
+          list.push({
+            id: `draft:${id}`, glyph: '✎', t: s.title || 'New chat',
+            s: [p.name, assistant, group, at ? ago(at) : 'Draft'].filter(Boolean).join(' · '),
+            text: `${s.title || ''} ${p.name} ${assistant} ${group} draft unsent`, at,
+            run: () => openChatFromNav(s.id, { inWindow: true }),
+          });
+        }
+      }
+    }
+    // Before a first message there's no session ID. These drafts live on
+    // this device and belong to one exact project and assistant.
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key?.startsWith('draft:new:') || key.endsWith(':at')) continue;
+        const [, provider, cwd] = /^draft:new:([a-z]+):(.+)$/.exec(key) || [];
+        const p = S.projects.find(item => item.cwd === cwd);
+        if (!p || !PROV_NAME[provider] || !localStorage.getItem(key)?.trim()) continue;
+        const at = Number(localStorage.getItem(`${key}:at`)) || 0;
+        list.push({
+          id: key, glyph: '✎', t: `New ${PROV_NAME[provider]} chat`,
+          s: [p.name, 'On this device', at && ago(at)].filter(Boolean).join(' · '),
+          text: `new ${PROV_NAME[provider]} ${p.name} draft unsent`, at,
+          run: () => ChatUI.open({ cwd, mode: 'new', provider, separate: true }),
+        });
+      }
+    } catch { /* storage can be unavailable */ }
+    return list.sort((a, b) => b.at - a.at);
   }
   readLocal();
   window.addEventListener('storage', e => {
@@ -93,5 +132,5 @@ window.ChatDrafts = (() => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
   setTimeout(() => refresh(), 0);
   setInterval(() => { if (!document.hidden) refresh(); }, 30000);
-  return { has, badge, changed, acknowledged, refresh, items };
+  return { has, badge, changed, acknowledged, rejected, refresh, items };
 })();

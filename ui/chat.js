@@ -110,6 +110,35 @@ function renderRail() {
     patch($c('cRailList'), others, railKey, railItem, focused.length ? '' : '<li class="ri-empty">Nothing is open right now.</li>');
   });
 }
+// Only keep identities in this window. Resolve against live rows when the user
+// switches, so a stale menu can't reopen a closed chat or follow an old title.
+const ChatVisits = (() => {
+  let recent = [];
+  const matches = (a, b) => !!(a.key && a.key === b.key) ||
+    !!(a.sessionId && b.sessionId && lowId(a.sessionId) === lowId(b.sessionId));
+  function remember() {
+    if (SOLO || PANE || (!C.key && !C.sessionId) || isCommander(C.sessionId)) return;
+    const here = { key: C.key, sessionId: C.sessionId };
+    recent = [here, ...recent.filter(item => !matches(item, here)).slice(0, 19)];
+  }
+  function previous() {
+    if (SOLO || PANE || !recent.length || pendingSwitch || C.opening) return null;
+    const open = S.activity.filter(x => !x.parentKey && x.state !== 'ended' && !S.closed.has(x.key) &&
+      !isCommander(x.sessionId) && onLists(x) && !isViewing(x) && !window.Split?.shows(x));
+    for (const item of recent) {
+      const x = open.find(row => matches(item, row));
+      if (x) return x;
+    }
+    return null;
+  }
+  function back(expected) {
+    const x = previous();
+    if (x && (!expected || matches(expected, x))) return openActivity(x);
+    if (!pendingSwitch && !C.opening) toast(expected ? 'That chat is no longer available.' : 'No previous chat is open in this window.', 3000);
+  }
+  return { remember, previous, back };
+})();
+
 function switchRail(step) {
   const list = railOpen(); if (!list.length) return;
   const i = list.findIndex(isSelected);
@@ -349,10 +378,11 @@ async function loadHistory(before) {
 }
 // "Show earlier messages": one page at a time, however many times it's clicked while it loads.
 async function loadEarlier() {
-  if (C.loadingEarlier) return;
+  if (C.loadingEarlier) return C.loadingEarlier;
   const gen = C.gen, b = $c('cEarlier');
-  C.loadingEarlier = true; b.textContent = 'Loading…';
-  try { await loadHistory(C.historyStart); } finally {
+  b.textContent = 'Loading…';
+  C.loadingEarlier = loadHistory(C.historyStart);
+  try { return await C.loadingEarlier; } finally {
     if (gen === C.gen) { C.loadingEarlier = false; b.textContent = 'Show earlier messages'; }
   }
 }
@@ -454,7 +484,7 @@ function reset() {
   clearTimeout(C.liveTimer);
   for (const c of Object.values(C.comps)) if (c && c.es) c.es.close();
   // Each chat has its own message box: what you typed stays with the chat it was for (as a draft).
-  if (draftTimer) { clearTimeout(draftTimer); writeDraft(); }   // what you typed in the last moment too
+  flushDraft();
   clearInterval(C.watchTimer);
   parkAttachments();
   $c('cText').value = ''; C.attachments = []; C.files = []; C.converting = 0; renderAttachments(); grow();
@@ -756,6 +786,7 @@ async function begin(info, { mode = 'resume', sessionId = null, cwd = null, pare
   C.related = null; setTimeout(loadRelated, 0);
   C.background = info.background || [];
   C.provider = info.provider || 'claude';
+  ChatVisits.remember();
   window.ChatReading?.start();
   C.mate = info.mate && info.mate !== C.provider ? info.mate : null;
   if (C.provider === 'claude' && !cmdsFresh()) loadCommands();   // so the first "/" already lists them
@@ -936,6 +967,7 @@ async function watch({ sessionId, source = 'terminal' }) {
   C.watch = { sessionId, source }; C.sessionId = sessionId;
   const [s, p] = findSession(sessionId);
   C.provider = s && ['codex', 'gemini', 'cursor', 'openclaw'].includes(s.provider) ? s.provider : 'claude';
+  ChatVisits.remember();
   window.ChatReading?.start();
   const oc = C.provider === 'openclaw';
   if (oc) PROV_NAME.openclaw = String(s.agentName || 'OpenClaw').replace(/[<>&"']/g, '');   // it's shown as HTML
@@ -1025,6 +1057,7 @@ function patchCurrentAfterChat() {
 }
 function closeChatView(silent) {
   window.ChatReading?.leave();
+  flushDraft();
   ++openSeq; C.gen = (C.gen || 0) + 1;   // anything still opening or loading is for a chat you've left
   const gen = C.gen;
   if (C.es) { C.es.close(); C.es = null; }
@@ -1110,8 +1143,10 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === '\\' && !$c('chat').hidden) { e.preventDefault(); toggleFocus(); }
 });
 // The side panel is a pull-out drawer when the window, at its interface size, is 1320px or narrower.
-const ledgerDrawer = () => PANE || window.innerWidth / uiScale() <= 1320 || $c('chat').classList.contains('split');
-function syncNarrow() { document.documentElement.classList.toggle('ui-narrow', uiScale() > 1 && ledgerDrawer()); }
+const ledgerDrawer = () => PANE || window.innerWidth <= 1320 || window.innerWidth / uiScale() <= 1320 || $c('chat').classList.contains('split');
+// The media query already supplies the drawer on a narrow screen. Adding the
+// desktop grid there as well leaves a phantom column beside the phone chat.
+function syncNarrow() { document.documentElement.classList.toggle('ui-narrow', window.innerWidth > 1320 && uiScale() > 1 && ledgerDrawer()); }
 window.addEventListener('resize', syncNarrow);
 document.addEventListener('lookchange', syncNarrow);
 syncNarrow();
@@ -1325,6 +1360,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const turn = c.closest('.turn'), claudeReply = (turn.dataset.prov || C.provider) === 'claude' && C.provider === 'claude';
         return showMenu(c, [
           { glyph: '⏳', label: 'Do this later', hint: 'its next steps, each its own chat later', run: () => openLaterDialog(turn) },
+          ...ChatBookmarks.items(turn),
           ...(claudeReply ? [{ glyph: '⑂', label: 'Branch from here', hint: 'a new chat up to this reply; this one stays', run: () => branchFrom(turn) }] : []),
           '-',
           { glyph: '⧉', label: 'Copy as Markdown', run: () => { const text = turnMarkdown(turn); if (text) copyText(text); } },
@@ -1415,6 +1451,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $c('cJump').addEventListener('click', jumpLatest);
   $c('cFindQ').addEventListener('input', runFind);
   $c('cFindQ').addEventListener('keydown', e => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') { e.preventDefault(); stepFind(e.shiftKey ? 1 : -1); }   // Enter goes up, to older matches
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(); $c('cText').focus(); }
   });
@@ -1597,6 +1634,7 @@ function chatHeadItems() {
     ...(id && !C.watch ? [{ glyph: '✓', label: 'Mark done', hint: 'off the lists until it’s used again', run: () => { const sid = id; closeChatView(); return setChatDone(sid, true); } }] : []),
     { glyph: '◻', label: document.getElementById('chat').classList.contains('focus') ? 'Leave focus mode' : 'Focus mode', hint: 'just the conversation', keys: 'Ctrl \\', run: () => toggleFocus() },
     { glyph: '⌕', label: 'Find in this chat', keys: 'Ctrl F', run: () => openFind() },
+    { glyph: '⚑', label: 'Message bookmarks', hint: 'on this device', run: () => ChatBookmarks.show() },
     { glyph: '↓', label: 'Jump to the latest message', keys: 'End', run: jumpLatest },
     '-',
     { glyph: '❧', label: 'Export as Markdown', hint: window.Android ? 'copies it' : 'saves a .md file', run: exportChat },
@@ -1711,6 +1749,7 @@ function chatContextItems(t, at) {
     const text = RAW.get(um) || um.innerText;
     return [
       { glyph: '⧉', label: 'Copy message', run: () => copyOut(text) },
+      ...ChatBookmarks.items(um),
       ...(!C.watch ? [{ glyph: '↺', label: 'Edit and send again', hint: 'puts it back in the message box', run: () => { if (um.classList.contains('to-partner')) setTarget('comp', false); placeText(text, true); } },
         { glyph: '❝', label: 'Quote it', run: () => placeText(`${quote(text)}\n\n`, false) }] : []),
     ];
@@ -1722,6 +1761,7 @@ function chatContextItems(t, at) {
       ...(text ? [{ glyph: '⧉', label: 'Copy reply', run: () => copyOut(turn.querySelector('.final > .md') ? [...turn.querySelectorAll('.final > .md')].map(x => x.innerText.trim()).join('\n\n') : text) },
         { label: 'Copy as Markdown', run: () => copyOut(text) }] : []),
       ...(text && !C.watch ? [{ glyph: '❝', label: 'Quote in my message', run: () => placeText(`${quote(text)}\n\n`, false) }] : []),
+      ...ChatBookmarks.items(t.closest('.part[data-mid]') || turn),
       ...(text && duo() ? [{ glyph: prov === 'codex' ? '✦' : '◆', label: prov === C.provider ? `Ask ${PROV_NAME[partnerProv()]} about this` : `Send to ${PROV_NAME[C.provider]}`, run: () => relay(turn) }] : []),
       '-',
       ...chatHeadItems().filter(x => x !== '-' && /^(Find|Jump)/.test(x.label)),

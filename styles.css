@@ -478,7 +478,16 @@ dialog.wide{width:min(780px,calc(calc(100vw / var(--look-ui, 1)) - 32px));paddin
    keeps to it, instead of reaching out to the dialog and giving it a second scroll bar that slides the head away;
    and the dialog never scrolls itself: the head stays put and the body has the room that's left. */
 #setup[open]{display:flex;flex-direction:column;overflow:hidden}
+:is(#setup,#rulesDlg)[open]{container:setup / inline-size}
 #setup > .setup-head{flex:none}
+/* Zoom can reduce the dialog to less than 280 CSS pixels on a phone. */
+@container setup (max-width:365px){
+  :is(#setup,#rulesDlg) > .setup-head{padding:10px 14px 12px;flex-wrap:wrap;gap:8px}
+  :is(#setup,#rulesDlg) .stabs{order:3;flex:1 0 100%;margin:0}
+  :is(#setup,#rulesDlg) .stabs button{flex:1 1 auto;padding:7px 6px;min-height:32px}
+  #setup .setup-body,#rulesDlg .rd-body{padding-inline:14px}
+  #setup .setup-body :is(select,input[type="text"]){min-width:0;max-width:100%}
+}
 #setupBody{position:relative;flex:1 1 auto;min-height:0;overscroll-behavior:contain}
 .checks{list-style:none;margin:10px 0 6px;padding:0}
 .check{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--seam)}
@@ -1993,7 +2002,7 @@ dialog.fonts-dlg[open]{display:flex;flex-direction:column}
 ::highlight(find-cur){background-color:rgb(var(--c-d9bf74));color:rgb(var(--c-1a1405))}
 
 /* Jump to the latest message */
-.c-jump{position:relative;z-index:5;align-self:center;display:inline-flex;align-items:center;gap:8px;height:36px;margin:-50px 0 14px;padding:0 16px 0 13px;border:1px solid var(--seam-2);border-radius:999px;
+.c-jump{position:relative;z-index:5;align-self:center;display:inline-flex;align-items:center;gap:8px;flex:none;height:34px;margin:3px 0;padding:0 16px 0 13px;border:1px solid var(--seam-2);border-radius:999px;
   background:linear-gradient(180deg,var(--vellum-3),var(--vellum-2));color:var(--parch-2);font:500 12.5px var(--f-label);letter-spacing:.04em;box-shadow:0 14px 34px -14px rgb(var(--c-000000) / .9);cursor:pointer}
 .c-jump:hover{border-color:var(--ash-2);color:var(--parch)}
 :where(:root:not([data-family="saga"])) .c-jump:hover{transform:translate3d(0,-1px,0)}
@@ -2135,7 +2144,7 @@ dialog:focus-visible,dialog:focus{outline:none}
 /* Narrow windows and phones: only when the connection drops, as a slim banner at the top */
 @media (max-width:980px){
   .livepill:not(.off){display:none}
-  .livepill.off{left:50%;right:auto;bottom:auto;top:calc(var(--bar-h) + 8px);transform:translateX(-50%);padding:7px 14px 7px 10px}
+  .livepill.off{position:static;display:flex;width:fit-content;max-width:95%;margin:8px auto 0;padding:7px 14px 7px 10px}
   .livepill.off .lp-text{display:inline}
   .livepill.off .lp-bell{display:none}
   body.nav-open .livepill.off{display:none}
@@ -4240,12 +4249,12 @@ body.from-cache .pulse::after{content:'';position:absolute;inset:-2px;border-rad
 .pb-check.ok{color:var(--parch-2)}
 .pb-check.bad{color:var(--ember)}
 .pb-act{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
-.pb-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
+.pb-list{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .pb-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 12px;border:1px solid var(--seam);border-radius:10px}
 .pb-t{flex:1 1 320px;min-width:0;display:grid;gap:2px}
 .pb-t b{color:var(--parch);font-weight:500;overflow-wrap:anywhere}
 .pb-where,.pb-when{color:var(--ash);font-size:12.5px}
-.pb-b{display:flex;gap:6px}
+.pb-b{display:flex;flex-wrap:wrap;gap:6px}
 .pb-none{color:var(--ash);font-size:13px;margin:6px 0}
 .d-h.sub{margin-top:18px}
 /* What went wrong lately, first in Setup → Problems when there's something. */
@@ -4262,7 +4271,20 @@ body.from-cache .pulse::after{content:'';position:absolute;inset:-2px;border-rad
 /* Written while offline: waits, then sends. */
 .outbox-msg{align-self:flex-end;max-width:min(680px,88%);margin:8px 0 8px auto;padding:10px 14px;border:1px dashed var(--seam-2);border-radius:14px;opacity:.8}
 .outbox-msg .ob-text{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--parch)}
-.outbox-msg .ob-note{display:block;margin-top:6px;color:var(--ash);font-size:12px}
+.ob-foot,.ob-actions,.ob-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ob-foot,.ob-line{justify-content:space-between}
+.ob-foot{margin-top:6px}
+.ob-foot .ob-note,.ob-line span,.ob-body p,.ob-state{color:var(--ash);font-size:13px}
+.ob-body{overflow:auto;overscroll-behavior:contain;min-height:0;padding:14px 20px 18px}
+.ob-body p,.ob-body ul{margin:0;padding:0}
+.ob-body li{list-style:none;border-top:1px solid var(--seam);margin:14px 0 0;padding:14px 0 0;overflow-wrap:anywhere}
+.ob-body .ob-text{margin:8px 0;white-space:pre-wrap;line-height:1.45;max-height:20dvh;overflow:auto}
+.ob-state.ob-error{color:var(--ember)}
+.ob-actions{margin-top:10px}
+.ob-actions .btn:last-child{margin-left:auto}
+@media (pointer:coarse),(max-width:620px){
+  #chatOutbox .ob-actions .btn,#cFeed .ob-foot .btn{min-height:44px}
+}
 /* The desktop app: its update card and Setup section. */
 .whats-new .wn-sub{margin:6px 0 0;color:var(--parch-2)}
 .desk-up{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin:0 0 10px}

@@ -109,8 +109,7 @@ async function openLaterDialog(turn) {
   d.close();
   let r = null;
   for (const text of items) r = await api('/api/tasks', { action: 'add', task: { cwd: proj.cwd, ...run, prompt: text, when: at ? 'at' : 'now', at, from } });
-  if (r) { S.tasks = r.tasks; renderQueue(); }
-  laterMarks();
+  if (r) receiveQueue(r);
   const startText = at ? whenText(at) : 'as soon as an account has room';
   toast(`${items.length === 1 ? 'Queued' : `Queued ${items.length} tasks`}: starting ${startText}. They’re under Queued on the hub.`, 5000);
 }

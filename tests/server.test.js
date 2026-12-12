@@ -530,6 +530,238 @@ test('tools: listed (each side may be missing), and copying checks the name firs
   } finally { await s.stop(); }
 });
 
+test('tasks: a replacement loads the queue only after the previous owner finishes', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-queue-owner-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  const file = path.join(dir, 'tasks.json'), before = path.join(dir, 'before'), preload = path.join(dir, 'owner.cjs');
+  const task = { id: 'waiting', provider: 'claude', prompt: 'A later task', cwd: dir, state: 'queued',
+    createdAt: new Date().toISOString(), when: 'at', at: new Date(Date.now() + 3600000).toISOString() };
+  fs.writeFileSync(file, JSON.stringify({ tasks: [task, { ...task, id: 'in-flight', state: 'dispatching' }] }));
+  // Model the old process finishing while the new one is starting. Calling
+  // listen is the earliest the replacement can possibly own this queue.
+  fs.writeFileSync(preload, `
+    const fs = require('fs'), net = require('net'), original = net.Server.prototype.listen, port = process.env.SWITCHER_PORT;
+    net.Server.prototype.listen = function (...args) {
+      if (String(args[0]) === port) {
+        const file = ${JSON.stringify(file)}, before = JSON.parse(fs.readFileSync(file));
+        fs.writeFileSync(${JSON.stringify(before)}, JSON.stringify(before));
+        const tasks = before.tasks.map(t => ({ ...t, state: 'started', key: 'old-' + t.id, doneAt: new Date().toISOString() }));
+        fs.writeFileSync(file, JSON.stringify({ tasks }));
+      }
+      return original.apply(this, args);
+    };`);
+  const server = await startServer(dir, { home: dir, preload });
+  try {
+    const rows = (await server.call('/api/tasks')).json.tasks;
+    assert.ok(fs.existsSync(before), 'the previous owner wrote its final state');
+    assert.deepEqual(rows.map(t => t.key).sort(), ['old-in-flight', 'old-waiting'], 'the replacement reads the final queue');
+    assert.equal(JSON.parse(fs.readFileSync(before)).tasks[1].state, 'dispatching', 'no premature recovery by a second launch');
+  } finally { await server.stop(); }
+});
+
+test('tasks: competing starts are serialized, cancellation stops delivery, and failures are reported', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-queue-race-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  const home = path.join(dir, 'home'), cwd = path.join(dir, 'work');
+  fs.mkdirSync(home); fs.mkdirSync(cwd);
+  const at = new Date(Date.now() + 864e5).toISOString(), createdAt = new Date().toISOString();
+  const ids = ['one', 'two', 'three', 'four', 'failed'];
+  const file = path.join(dir, 'tasks.json');
+  fs.writeFileSync(file, JSON.stringify({ tasks: ids.map(id => ({ id, provider: 'codex', accountId: 'codex',
+    prompt: id, when: 'at', at, cwd, folder: 'Work', model: null, state: 'queued', createdAt })) }));
+  const calls = path.join(dir, 'calls.jsonl'), preload = path.join(dir, 'fake-codex.cjs'), hold = path.join(dir, 'hold');
+  fs.writeFileSync(hold, 'hold');
+  fs.writeFileSync(preload, `
+const fs = require('fs'), cx = require(${JSON.stringify(path.join(APP, 'lib/codex.js'))});
+const { LiveChat } = require(${JSON.stringify(path.join(APP, 'lib/chat.js'))});
+require(${JSON.stringify(path.join(APP, 'lib/snapshots.js'))}).warm = () => {};
+const note = o => fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(o) + '\\n');
+class TestChat extends LiveChat {
+  start() { this.provider = 'codex'; this.sessionId = require('crypto').randomUUID(); this.setState('ready'); }
+  async beforeTurn() {
+    note({ preparing: true });
+    for (let i=0; i < 200 && fs.existsSync(${JSON.stringify(hold)}); i++) await new Promise(r => setTimeout(r, 50));
+    await new Promise(r => setTimeout(r, 80));
+  }
+  send(text) {
+    if (text === 'failed') throw Error('Pretend failure');
+    const disk = JSON.parse(fs.readFileSync(${JSON.stringify(file)}, 'utf8'));
+    const row = disk.tasks.find(t => t.id === text);
+    note({ sent: text, state: row?.state, recoverable: row?.sessionId === this.sessionId });
+    this.emit({kind:'result', ok:true});
+  }
+  stop() { note({ stopped: true }); this.end(0); return this.exited; }
+}
+cx.createCodex = ({account, chats, getConfig}) => {
+  const state = () => ({ id:account.id, name:account.name, provider:'codex', enabled:true, checked:true, installed:true, signedIn:true });
+  return { ACCOUNT: account, publicState: state, refreshAccount: async()=>state(), refreshUsage:async()=>{},
+    list:async()=>[], cached:()=>[], known:()=>null, models:async()=>[], stop:()=>{}, config:getConfig,
+    open: opts => chats.open({ ...opts, account, Chat: TestChat }) };
+};`);
+  const s = await startServer(dir, { home, preload });
+  const noted = () => fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
+  const post = (id, action = 'start') => s.call('/api/tasks', { id, action, revision: 0 });
+  try {
+    assert.equal((await s.call('/api/project/create', { existing: cwd, useExisting: true })).status, 200);
+    const first = post('one');
+    for (let i = 0; i < 80 && !noted().length; i++) await new Promise(r => setTimeout(r, 50));
+    if (!noted()[0]?.preparing) assert.fail('Did not reach the fake assistant. ' + JSON.stringify((await first).json));
+    const others = ['two', 'three', 'four'].map(id => post(id));
+    await new Promise(r => setTimeout(r, 150));
+    const cancel = await post('one', 'remove');
+    fs.unlinkSync(hold);
+    const [removed, ...rest] = await Promise.all([first, ...others]);
+    assert.equal(cancel.status, 200);
+    assert.deepEqual(rest.map(x => x.status), [200, 200, 200], JSON.stringify(rest.map(x => x.json.error)));
+    assert.equal(removed.status, 409);
+    assert.ok(noted().some(x => x.stopped));
+    assert.deepEqual(noted().filter(x => x.sent).map(x => x.sent).sort(), ['four', 'three', 'two']);
+    assert.ok(noted().filter(x => x.sent).every(x => x.state === 'dispatching'), 'a restart during delivery cannot silently send twice');
+    const failed = await post('failed');
+    assert.equal(failed.json.task.state, 'failed');
+    assert.match(failed.json.task.error, /Pretend failure/);
+
+    // A disconnect can happen after accepting the message, before the
+    // browser receives the reply. Two open windows can retry together.
+    const message = { key: rest[0].json.task.key, text: 'Only one delivery', clientMessageId: 'device-once-0123456789' };
+    const draftId = (await s.call('/api/chat/attach', { key: message.key })).json.sessionId;
+    assert.ok(draftId);
+    await s.call('/api/draft', { id: draftId, text: message.text, at: 100 });
+    const deliver = patch => s.call('/api/chat/send', { ...message, ...patch });
+    const retries = await Promise.all([deliver(), deliver(), deliver()]);
+    assert.deepEqual(retries.map(x => x.status), [200, 200, 200], JSON.stringify(retries.map(x => x.json)));
+    assert.equal((await deliver()).status, 200);
+    const delivered = () => noted().filter(x => x.sent === message.text).length;
+    assert.equal(delivered(), 1, 'an offline retry repeats the response without another assistant turn');
+    assert.equal((await deliver({ text: 'A different message' })).status, 409, 'reused ID for different text is a conflict');
+    assert.equal((await deliver({ key: rest[1].json.task.key })).status, 200, 'each chat has its own delivery IDs');
+    assert.equal((await deliver({ clientMessageId: 'device-twice-01234567' })).status, 200, 'a second deliberate send is allowed');
+    assert.equal(delivered(), 3);
+    const draft = async () => (await s.call('/api/draft?id=' + draftId)).json.text;
+    assert.equal((await deliver({ draftId, draftAt: 100 })).status, 200);
+    assert.equal(await draft(), '', 'a retry also finishes the clear lost while offline');
+    await s.call('/api/draft', { id: draftId, text: 'Started later', at: 200 });
+    assert.equal((await deliver({ draftId, draftAt: 100 })).status, 200);
+    assert.equal(await draft(), 'Started later', 'the next draft survives');
+    assert.equal(delivered(), 3);
+    assert.ok(noted().filter(x => x.state === 'dispatching').every(x => x.recoverable), 'persist the session ID before delivery');
+  } finally { await s.stop(); }
+});
+
+test('tasks: edits and pauses survive restart, stale actions fail, and retry reuses the same job', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-task-revise-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  const home = path.join(dir, 'home'), cwd = path.join(dir, 'work');
+  fs.mkdirSync(home); fs.mkdirSync(cwd);
+  const at = new Date(Date.now() + 864e5).toISOString(), createdAt = new Date().toISOString();
+  const original = { id: 'queued-one', provider: 'claude', accountId: 'auto', prompt: 'Original', when: 'at', at, cwd, folder: 'Work',
+    model: 'opus', effort: 'high', state: 'queued', from: { id: 'source-chat', mid: 'line', title: 'Source' }, createdAt };
+  fs.writeFileSync(path.join(dir, 'tasks.json'), JSON.stringify({ tasks: [
+    original, { ...original, id: 'failed-one', state: 'failed', error: 'Unavailable', doneAt: createdAt },
+    { ...original, id: 'dispatching', state: 'dispatching', key: 'existing-chat' },
+  ] }));
+  let s = await startServer(dir, { home });
+  const post = (action, revision, task, id = original.id) => s.call('/api/tasks', { action, id, revision, task });
+  try {
+    const initial = (await s.call('/api/tasks')).json;
+    const recovering = initial.tasks.find(x => x.id === 'dispatching');
+    assert.equal(recovering?.state, 'failed', 'an interrupted send must be reviewed before retrying');
+    assert.match(recovering.error, /check/i);
+    assert.equal(recovering.key, 'existing-chat');
+    const file = JSON.parse(fs.readFileSync(path.join(dir, 'tasks.json'), 'utf8'));
+    assert.equal(file.tasks.find(x => x.id === 'dispatching').doneAt, recovering.doneAt, 'restart must not renew a failed delivery forever');
+    const paused = (await post('pause', 0)).json;
+    assert.equal(paused.task.paused, true);
+    assert.ok(initial.queueRun && paused.queueRun === initial.queueRun && paused.queueSeq > initial.queueSeq);
+    assert.equal((await post('start', 1)).status, 409);
+    const task = { when: 'now', prompt: 'Edited while paused', cwd: 'other', from: null };
+    assert.equal((await post('edit', 0, task)).status, 409);
+    assert.equal((await post('edit', 1, { ...task, prompt: '' })).status, 400);
+    const saved = await post('edit', 1, task);
+    assert.equal(saved.status, 200, JSON.stringify(saved.json));
+    assert.deepEqual(saved.json.task, { ...original, prompt: task.prompt, when: 'now', at: null, revision: 2, paused: true });
+    assert.equal((await post('remove', 1)).status, 409);
+  } finally { await s.stop(); }
+  s = await startServer(dir, { home });
+  try {
+    const tasks = (await s.call('/api/tasks')).json.tasks;
+    assert.equal(tasks.find(x => x.id === original.id).why, 'paused');
+    assert.equal((await post('resume', 2)).json.tasks.find(x => x.id === original.id).why, 'account');
+    const retry = await post('retry', 0, { prompt: 'Retry once', when: 'at', at }, 'failed-one');
+    assert.equal(retry.json.tasks.filter(x => x.id === 'failed-one' && x.state === 'queued').length, 1);
+    assert.equal((await post('retry', 0, { prompt: 'Retry once', when: 'at', at }, 'failed-one')).status, 409);
+    assert.equal((await post('remove', 3)).status, 200);
+  } finally { await s.stop(); }
+});
+
+test('tasks: both connected windows see a due task change from scheduled to waiting for sign-in', { timeout: 20000 }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-queue-clock-'));
+  const at = new Date(Date.now() + 864e5).toISOString();
+  fs.writeFileSync(path.join(dir, 'tasks.json'), JSON.stringify({ tasks: [{ id: 'later', provider: 'claude',
+    accountId: 'no-such-account', prompt: 'List the planned stops', state: 'queued', when: 'at', at, cwd: dir, folder: 'Trip' }] }));
+  const s = await startServer(dir, { home: dir }), stop = new AbortController();
+  t.after(async () => { stop.abort(); await s.stop(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  async function listen() {
+    const res = await fetch(`${s.base}/api/events?token=${s.token}`, { signal: stop.signal });
+    assert.equal(res.status, 200);
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    return async () => {
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) throw Error('Queue stream closed');
+        buffer += value;
+        const events = buffer.split('\n\n');
+        buffer = events.pop();
+        for (const event of events) if (event.startsWith('event: tasks\n')) {
+          const data = JSON.parse(event.split('\ndata: ')[1]);
+          if (data.tasks[0]?.why === 'account') return { data, received: Date.now() };
+        }
+      }
+    };
+  }
+  const windows = await Promise.all([listen(), listen()]);
+  const due = Date.now() + 1500;
+  const change = await s.call('/api/tasks', { action: 'edit', id: 'later', revision: 0,
+    task: { prompt: 'List the planned stops', when: 'at', at: new Date(due).toISOString() } });
+  assert.equal(change.json.tasks[0].why, 'time');
+  let timer;
+  try {
+    const messages = await Promise.race([Promise.all(windows.map(next => next())),
+      new Promise((_, fail) => { timer = setTimeout(() => fail(Error('No live update at the scheduled time')), 8000); })]);
+    for (const m of messages) {
+      assert.ok(m.received >= due);
+      assert.equal(m.data.queueRun, change.json.queueRun);
+      assert.ok(m.data.queueSeq > change.json.queueSeq);
+    }
+    assert.deepEqual(messages[0].data, messages[1].data);
+    const next = await listen();
+    let deadline;
+    try {
+      const resumed = await Promise.race([next(), new Promise((_, fail) => { deadline = setTimeout(() => fail(Error('Missing queue after reconnect')), 1800); })]);
+      assert.deepEqual(resumed.data.tasks, messages[0].data.tasks);
+    } finally { clearTimeout(deadline); }
+  } finally { clearTimeout(timer); }
+});
+
+test('tasks: a failed disk write never confirms an edit or drops the previous task', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-queue-write-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  const home = path.join(dir, 'home'), file = path.join(dir, 'tasks.json');
+  fs.mkdirSync(home);
+  const original = { id: 'disk', state: 'queued', prompt: 'Keep this', provider: 'claude', accountId: 'auto',
+    when: 'at', at: new Date(Date.now() + 864e5).toISOString(), cwd: dir, folder: 'Test' };
+  fs.writeFileSync(file, JSON.stringify({ tasks: [original] }));
+  const s = await startServer(dir, { home });
+  try {
+    fs.renameSync(file, file + '.before');
+    fs.mkdirSync(file); // make atomic replacement fail, even with full permissions
+    const r = await s.call('/api/tasks', { action: 'remove', id: original.id, revision: 0 });
+    assert.ok(r.status >= 500, JSON.stringify(r.json));
+    assert.equal((await s.call('/api/tasks')).json.tasks[0].prompt, original.prompt);
+  } finally { await s.stop(); }
+});
+
 test('tasks: queued for a project, waiting while no account can start them, and removed', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-home-'));
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-srv-'));

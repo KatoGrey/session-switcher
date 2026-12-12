@@ -12,14 +12,28 @@ window.ChatReading = (() => {
   const key = () => C.sessionId ? `${C.provider || 'claude'}:${String(C.sessionId).toLowerCase()}` : null;
   const valid = a => active === a && a.gen === C.gen && !$c('chat').hidden;
   const hash = text => { let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(36); };
-  function identity(el) {
+  function identity(el, live = false) {
     const prov = el.closest('[data-prov]')?.dataset.prov || (el.classList.contains('to-partner') ? partnerProv() : C.provider);
     if (el.dataset.mid) return `part:${prov}:${el.dataset.mid}`;
-    if (el.dataset.item) return `user:${el.dataset.item}`;
+    if (!live && el.dataset.item) return `user:${el.dataset.item}`;
     if (el.classList.contains('umsg')) return `user:${prov}:${el._at || 0}:${hash((RAW.get(el) || el.querySelector('.utext')?.textContent || '').slice(0, 400))}`;
     return null;
   }
-  const messages = () => [...$c('cFeed').querySelectorAll('.umsg, .part[data-mid]')];
+  const messages = (root = $c('cFeed')) => [...root.querySelectorAll('.umsg, .part[data-mid]')];
+  // A folded chapter owns its detached messages. Look there too, opening
+  // just the chapter that contains the requested place.
+  function locate(key) {
+    // A live user message can acquire its history ID after a replay.
+    const matches = el => identity(el) === key || (key.startsWith('user:') && el.dataset.item && identity(el, true) === key);
+    const visible = messages().find(matches);
+    if (visible) return visible;
+    for (const card of $c('cFeed').querySelectorAll(':scope > .chapter-fold')) {
+      if (!card._nodes) continue;
+      const found = messages(card._nodes).find(matches);
+      if (found) { openChapter(card); return found; }
+    }
+    return null;
+  }
   const blocks = el => [...el.querySelectorAll('.utext > *, .final > .md > *, .live > *, .tool, .gen, .chg')].filter(x => x.getClientRects().length);
   function capture() {
     const a = active, k = key();
@@ -51,11 +65,11 @@ window.ChatReading = (() => {
   }
   function apply(a) {
     if (!valid(a) || a.touched) return false;
-    const p = a.saved, el = messages().find(x => identity(x) === p.message);
+    const p = a.saved, el = locate(p.message);
     if (!el) return false;
     const b = blocks(el)[p.block] || el, s = scroller();
     const offset = Math.max(-Math.max(0, b.getBoundingClientRect().height - 8), p.offset);
-    s.scrollTop += b.getBoundingClientRect().top - s.getBoundingClientRect().top - offset;
+    s.scrollTop += (b.getBoundingClientRect().top - s.getBoundingClientRect().top - offset) / uiScale();
     syncJump(); return true;
   }
   async function restore() {
@@ -101,5 +115,5 @@ window.ChatReading = (() => {
   for (const name of ['wheel', 'touchstart', 'pointerdown', 'keydown']) $c('chat').addEventListener(name, cancel, { passive: true, capture: true });
   window.addEventListener('pagehide', capture);
   document.addEventListener('visibilitychange', () => { if (document.hidden) capture(); });
-  return { start, leave, restore, cancel, capture, holding: () => !!(active && valid(active) && active.hold), replayed: () => { if (active) active.replay = true; } };
+  return { start, leave, restore, cancel, capture, identity, locate, holding: () => !!(active && valid(active) && active.hold), replayed: () => { if (active) active.replay = true; } };
 })();

@@ -1,0 +1,43 @@
+/* Keep the schedule readable in narrow windows and beside a wide sidebar. */
+#queueList { container-type: inline-size; }
+#queueList .tk-in { grid-template-columns: minmax(0, 1fr); gap: 4px; overflow-wrap: anywhere; }
+#queueList .tk-b { flex-wrap: wrap; }
+#queueList .tk-b button[aria-busy="true"] { cursor: progress; }
+@container (max-width: 610px) {
+  #queueList .task { flex-direction: column; align-items: stretch; gap: 10px; }
+  #queueList .tk-b .icon { margin-inline-start: auto; }
+  #queueList .tk-b button { min-height: 36px; min-width: 36px; }
+}
+#queueEditor { width: min(590px, calc(100vw / var(--look-ui, 1) - 28px)); padding: 0; }
+#queueEditor form { display: flex; flex-direction: column; max-height: min(86dvh, 780px); }
+#queueEditor .tk-body { min-height: 0; overflow: auto; padding-block: 6px 12px; }
+#queueEditor .d-row { flex: none; border-top: 1px solid var(--seam); padding: 14px 22px; margin: 0; }
+#queueEditor .qe-context { margin: 0 0 18px; color: var(--ash); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+#queueEditor textarea { min-height: 100px; max-height: 32dvh; }
+.qe-times { min-width: 0; border: 0; margin: 18px 0 0; padding: 0; }
+.qe-times legend { padding: 0; font: 500 11px var(--f-mono); text-transform: uppercase; letter-spacing: .1em; color: var(--ash); }
+.qe-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; margin: 7px 0 14px; }
+.qe-shortcuts button, .qe-date input {
+  padding: 7px 10px; border-radius: 7px; border: 1px solid var(--seam-2); color: var(--parch);
+  font: 500 13px var(--f-body); background: var(--vellum);
+}
+.qe-shortcuts button { cursor: pointer; }
+.qe-shortcuts button:is(:hover, [aria-pressed="true"]) { border-color: var(--gilt); }
+.qe-shortcuts button[aria-pressed="true"] { background: color-mix(in srgb, var(--gilt) 13%, var(--vellum)); color: var(--gilt); }
+.qe-date { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--parch); }
+.qe-date input { min-width: 0; max-width: 100%; box-sizing: border-box; }
+#qeWhen { margin: 8px 0 2px; color: var(--ash); font-size: 13px; line-height: 1.5; }
+#qeError, .qe-warning { color: var(--ember); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  #queueEditor { width: calc(100vw / var(--look-ui, 1)); height: 100dvh; border-radius: 0; }
+  #queueEditor form { height: 100%; max-height: 100%; }
+  #queueEditor .tk-body { flex: 1; }
+  #queueEditor .d-row { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 600px) {
+  #queueEditor .tk-body, #queueEditor .d-row { padding-inline: 16px; }
+  .qe-shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #queueEditor textarea, .qe-date input { font-size: 16px; }
+  .qe-shortcuts button { min-height: 38px; }
+  .qe-date input { flex: 1 1 195px; }
+}

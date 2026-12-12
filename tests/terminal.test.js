@@ -197,9 +197,12 @@ test('terminal manager: real cross-platform PTY runs a command, resizes cleanly,
   const lower = `pty_check_${Date.now()}`;
   const marker = `${lower.toUpperCase()} 112`;
   const nodeBin = process.execPath.includes(' ') ? `"${process.execPath}"` : process.execPath;
-  const cmd = process.platform === 'win32'
-    ? `& ${nodeBin} -e "console.log('${lower}'.toUpperCase(), process.stdout.columns)"`
-    : `${nodeBin} -e "console.log('${lower}'.toUpperCase(), process.stdout.columns)"`;
+  // The terminal intentionally drops ELECTRON_RUN_AS_NODE. Restore it for these
+  // two test commands so process.execPath runs JavaScript even in desktop checks.
+  const runNode = process.platform === 'win32'
+    ? `${process.versions.electron ? "$env:ELECTRON_RUN_AS_NODE = '1'; " : ''}& ${nodeBin}`
+    : `${process.versions.electron ? 'env ELECTRON_RUN_AS_NODE=1 ' : ''}${nodeBin}`;
+  const cmd = `${runNode} -e "console.log('${lower}'.toUpperCase(), process.stdout.columns)"`;
   // Typed a key at a time, the way the terminal pane sends it.
   for (const ch of cmd) { mgr.write(sess.id, ch); await sleep(4); }
   mgr.write(sess.id, '\r');
@@ -225,9 +228,7 @@ test('terminal manager: real cross-platform PTY runs a command, resizes cleanly,
   // Initial cmd passed to create() runs automatically once the shell prompt settles.
   const lower2 = `pty_init_${Date.now()}`;
   const m2 = lower2.toUpperCase();
-  const initCmd = process.platform === 'win32'
-    ? `& ${nodeBin} -e "console.log('${lower2}'.toUpperCase())"`
-    : `${nodeBin} -e "console.log('${lower2}'.toUpperCase())"`;
+  const initCmd = `${runNode} -e "console.log('${lower2}'.toUpperCase())"`;
   const s2 = mgr.create({ cwd: workDir, cols: 90, rows: 24, cmd: initCmd });
   let out2 = '';
   mgr.attach(s2.id, {

@@ -1118,6 +1118,8 @@ module.exports = [
     async run(t) {
       const id = demo.ID['s-bard'];
       const b = await t.open();
+      // The document can be ready while its session list is still on the way.
+      for (let i = 0; i < 100 && !await b.eval(`return !!sessionById(${JSON.stringify(id)})[0]`); i++) await sleep(100);
       t.check('a chat’s menu offers its own window', (await b.eval(`return chatItems(${JSON.stringify(id)}).filter(x => x !== '-').map(x => x.label)`)).includes('Open in a new window'));
       await b.eval(`window._opened = []; window.open = (...a) => { _opened.push(a); return {}; }; ChatUI.open({ sessionId: ${JSON.stringify(id)} }); return 1`); await sleep(2500);
       await b.clickOn('[data-c="more"]'); await sleep(300);
@@ -3333,13 +3335,16 @@ module.exports = [
     // Back after a while: what happened meanwhile, and one click back to the chat you were last in.
     // And in a long chat, the map beside it: a mark per message you sent, click one to go there.
     async run(t) {
-      const b = await t.open();
-      await b.eval(`localStorage.setItem('seen-at', String(Date.now() - 2 * 3600e3)); localStorage.setItem('last-chat', JSON.stringify({ sessionId: ${JSON.stringify(demo.ID['s-brawl'])}, title: 'Tavern brawl encounter design', folder: 'Starfall Tavern', at: Date.now() - 2 * 3600e3 })); location.reload(); return 1`);
-      await sleep(2500);
+      const since = Date.now() - 2 * 3600e3;
+      const b = await t.open({ initialStorage: {
+        'seen-at': String(since),
+        'last-chat': JSON.stringify({ sessionId: demo.ID['s-brawl'], title: 'Tavern brawl encounter design', folder: 'Starfall Tavern', at: since }),
+      } });
+      await b.eval(`for (let i = 0; i < 60 && !(Welcome.card?.away && document.querySelector('.welcome')); i++) await new Promise(r => setTimeout(r, 100))`);
       const w = await b.eval(`const el = document.querySelector('.welcome'); return el ? { text: el.textContent.replace(/\\s+/g, ' '), chips: el.querySelectorAll('.wb-chip').length, back: !!el.querySelector('[data-welcome="continue"]') } : null`);
       t.check('after two hours away, the hub says what happened meanwhile', w && /away 2h/.test(w.text) && /While you were away, .*needs your OK/.test(w.text), w);
       // Away since yesterday (two hours back crosses midnight between 0:00 and 2:00): it's the day's first look.
-      const newDay = await b.eval(`return new Date(Date.now() - 2 * 3600e3).toDateString() !== new Date().toDateString()`);
+      const newDay = await b.eval(`return new Date(${since}).toDateString() !== new Date().toDateString()`);
       t.check('with the chats that came in, and a way back to the last one', w && w.chips >= 2 && w.back && (newDay ? /Resume my day: “Tavern brawl encounter design”/ : /Back to “Tavern brawl encounter design”/).test(w.text), w);
       t.check('and what the chats did meanwhile: files changed and reviews back', w && /3 files were changed/.test(w.text) && /a review came back with 2 findings/.test(w.text), w);
       await t.shot(b, 'hub');

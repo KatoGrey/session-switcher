@@ -258,6 +258,11 @@ test('voice manager: config persistence, lazy worker spawn, transcribe, idle unl
     assert.equal(st.config.enabled, false);
     assert.equal(st.config.pttKey, 'Alt+`');
     assert.equal(st.config.talkBack, 'off');
+    assert.equal(st.config.pauseSec, 3);
+    assert.equal(mgr.setConfig({ pauseSec: 5 }).pauseSec, 5);
+    assert.equal(mgr.setConfig({ pauseSec: -1 }).pauseSec, 5);
+    assert.equal(mgr.setConfig({ pauseSec: 0 }).pauseSec, 0, 'manual finish survives saving');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'voice.json'))).pauseSec, 0);
     assert.equal(st.worker.running, false);
 
     // Updating config persists to voice.json and validates values.
@@ -782,6 +787,13 @@ test('voice worker: speech detection takes a large piece a window at a time, so 
     r = await mgr.streamChunk(pcmOf([[0.2, 0], [0.4, 0.45], [1.0, 0], [0.4, 0.65], [1.0, 0]]), { mode: 'vad' });
     assert.equal(r.ended, true, JSON.stringify(r));
     assert.equal(r.text, 'switcher home');
+    // A backlog can contain both a finished phrase and the start of the next one.
+    await mgr.resetStream();
+    r = await mgr.streamChunk(pcmOf([[0.4, 0.45], [1.0, 0], [0.4, 0.65]]), { mode: 'vad' });
+    assert.ok(r.ended && r.speech, JSON.stringify(r));
+    r = await mgr.streamChunk(pcmOf([[1.0, 0]]), { mode: 'vad' });
+    assert.equal(r.text, 'home', 'the rest of the split window is kept for the next chunk');
+    assert.ok(r.ended && !r.speech, JSON.stringify(r));
     // Small pieces, as the page sends while listening, still end on the pause with the whole phrase.
     await mgr.resetStream();
     const all = pcmOf([[0.3, 0], [0.4, 0.65], [1.2, 0]]);

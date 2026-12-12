@@ -277,6 +277,8 @@ function exitAfterStop(code = 0) {
   Promise.all([Promise.race([Promise.all([stoppedRuns, late]), wait(3500)]), wait(300)]).then(() => process.exit(code), () => process.exit(code));
 }
 function stopForQuit() {
+  flushDrafts();
+  clearTimeout(queueTimer);
   // A change to the open chats still waiting to be saved is saved now, before they stop: quitting keeps the list as it is.
   if (openTimer && !shuttingDown) writeOpenChats();
   shuttingDown = true; clearTimeout(openTimer);
@@ -325,7 +327,7 @@ function handOver() {
   const servers = [];
   for (const x of codexAll()) { try { const sn = x.serverSnapshot && x.serverSnapshot(); if (sn) servers.push({ ...sn, accountId: x.ACCOUNT.id }); } catch (err) { log(`Couldn’t save Codex (${x.ACCOUNT.name}) for the restart: ${err.message}`); } }
   // The chats' recent messages are in it: readable by you only.
-  try { store.writeJsonAtomic(HANDOVER_FILE, { at: Date.now(), from: process.pid, chats: list, codex: servers }); fs.chmodSync(HANDOVER_FILE, 0o600); }
+  try { store.writeJsonAtomic(HANDOVER_FILE, { at: Date.now(), from: process.pid, chats: list, codex: servers, receipts: receipts.snapshot() }); fs.chmodSync(HANDOVER_FILE, 0o600); }
   catch (err) { log(`Couldn’t save the chats for the restart (${err.message}); the next copy reopens them instead.`); return false; }
   log(`Handing ${list.length} chat${list.length === 1 ? '' : 's'} over to the next copy.`);
   return true;
@@ -345,6 +347,7 @@ async function takeOverKept() {
   // Fresh, and from a copy that has gone (a restart, or a copy replaced by the one starting now).
   const goneFrom = pid => { try { process.kill(pid, 0); return false; } catch (err) { return err.code !== 'EPERM'; } };
   if (hand && !(Date.now() - hand.at < 120000 && (restarted || goneFrom(hand.from)))) hand = null;
+  if (hand) receipts.restore(hand.receipts);
   // What it holds, by id. One can be taken over if it still has every line after the one the saved
   // chat handled (or it ended meanwhile: its last lines and its end are passed on, then it's let go).
   const held = new Map((hello.kids || []).map(k => [k.id, k]));
@@ -411,9 +414,34 @@ function noteProblem(where, message, stack) {
 }
 let fwCache = null;   // the firewall check, for half a minute
 const DRAFTS_FILE = path.join(DATA_DIR, 'drafts.json');
-let drafts = (store.loadOwnJson(DRAFTS_FILE, null, log) || {}).drafts || {};
+const drafts = Object.assign(Object.create(null), store.loadOwnJson(DRAFTS_FILE, null, log)?.drafts);
 let draftsTimer = null;
-function saveDrafts() { clearTimeout(draftsTimer); draftsTimer = setTimeout(() => { try { store.writeJsonAtomic(DRAFTS_FILE, { drafts }); } catch (err) { log(`Couldn’t save drafts.json: ${err.message}`); } }, 1000); }
+function flushDrafts() {
+  if (!draftsTimer) return;
+  clearTimeout(draftsTimer); draftsTimer = null;
+  try { store.writeJsonAtomic(DRAFTS_FILE, { drafts }); }
+  catch (err) { log(`Couldn’t save drafts.json: ${err.message}`); }
+}
+function setDraft(id, text, at) {
+  const previous = drafts[id], now = Date.now();
+  if (previous && (previous.at > at || (previous.at === at && !previous.text))) return false;
+  // Keep the time of a clear for one day. A save already on the wire
+  // mustn't bring a sent message back, including after a restart.
+  drafts[id] = text.trim() ? { text, at } : { text: '', at, gone: now };
+  const active = [], cleared = [];
+  for (const [key, d] of Object.entries(drafts)) {
+    if (d?.text) active.push(key);
+    else if (!d || now - (d.gone || d.at) > 864e5) delete drafts[key];
+    else cleared.push(key);
+  }
+  // Keep the full allowance for unsent messages even after many clears.
+  for (const ids of [active, cleared]) if (ids.length > 300) {
+    for (const key of ids.sort((a, b) => drafts[a].at - drafts[b].at).slice(0, ids.length - 300)) delete drafts[key];
+  }
+  if (!draftsTimer) draftsTimer = setTimeout(flushDrafts, 1000);
+  return Object.hasOwn(drafts, id);
+}
+const receipts = require('./lib/message-receipts').createMessageReceipts();
 // Run the project (lib/runner.js): one run per project, its output kept for the page.
 const runner = runnerLib.createRunner({ dataDir: DATA_DIR, log, onChange: cwd => broadcast('run', { cwd }) });
 // Full access for every agent: on in Setup, the sidebar or Ctrl+K (POST /api/full-access).
@@ -741,7 +769,11 @@ let mergedMemo = null;
 const forgetMerged = () => { mergedMemo = null; };
 function sessionsWithCodex() {
   if (mergedMemo && Date.now() - mergedMemo.at < 1000) return mergedMemo.value;
-  const merged = mergeSessions();
+  const value = listedSessions(mergeSessions());
+  mergedMemo = { at: Date.now(), value };
+  return value;
+}
+function listedSessions(merged) {
   // A race's copies aren't projects of yours: their chats live on the race's card.
   let value = merged.projects.some(p => raceLib.isRaceDir(p.cwd)) ? { ...merged, projects: merged.projects.filter(p => !raceLib.isRaceDir(p.cwd)) } : merged;
   // A partner's conversation lives inside the chat it belongs to: that chat's row says who's in it.
@@ -767,7 +799,6 @@ function sessionsWithCodex() {
   const runOf = s => headlessLib.isHeadless(s, said.get(s.id.toLowerCase()), since);
   const flag = list => (list.some(runOf) ? list.map(s => (runOf(s) ? { ...s, headless: true } : s)) : list);
   value = { ...value, projects: value.projects.map(p => { const art = themeStudio.project(p.cwd), sessions = flag(p.sessions); return art || sessions !== p.sessions ? { ...p, sessions, ...(art ? { name: `Theme Studio · ${art.name}` } : {}) } : p; }) };
-  mergedMemo = { at: Date.now(), value };
   return value;
 }
 function mergeSessions() {
@@ -929,19 +960,49 @@ function codexFind(id) {
 const isCodexId = id => !!codexFind(id);
 // ---------- queued tasks: started as new chats when their time comes and an account has room ----------
 const TASKS_FILE = path.join(DATA_DIR, 'tasks.json');
-let taskList = (() => {
+// A replacement may start well before the previous copy exits. Only the
+// listening process owns tasks.json or may start a scheduled chat.
+let taskList = [], ownsQueue = false;
+const queueActive = () => ownsQueue && !shuttingDown && !handingOver;
+function loadTasks() {
   const j = store.loadOwnJson(TASKS_FILE, null, log), list = j && Array.isArray(j.tasks) ? j.tasks : [];
   // A Codex task from before a task could name its Codex account (and carry a model) said 'codex' for whichever
   // account was in use: it still runs as that one, not as the first Codex account.
   const inUse = isCodexAccount(config().codexActive) ? config().codexActive : 'codex';
   for (const t of list) if (t.provider === 'codex' && t.accountId === 'codex' && !('model' in t)) t.accountId = inUse;
+  // A shutdown between handing a prompt to the chat and saving the result
+  // leaves delivery uncertain. Never run it again unattended.
+  let recovered = false;
+  for (const t of list) if (t.state === 'dispatching') {
+    Object.assign(t, {
+      state: 'failed', recovered: true, doneAt: new Date().toISOString(), revision: (t.revision || 0) + 1,
+      error: 'The app closed during delivery. Check the chat before retrying.',
+    });
+    recovered = true;
+  }
+  // Preserve the recovery time across restarts. Even if the disk is still
+  // unavailable, the delivery stays blocked in this process.
+  if (recovered) { try { writeTasks(list); } catch { /* already logged */ } }
   return list;
-})();
+}
 let queueRunning = null;   // the pass that is running, as a promise
-function saveTasks() {
-  taskList = tasksLib.tidy(taskList);
-  try { store.writeJsonAtomic(TASKS_FILE, { tasks: taskList }); } catch (err) { log(`Couldn’t save tasks.json: ${err.message}`); }
-  broadcast('tasks', { tasks: tasksView() });
+let startingTask = null;
+function writeTasks(tasks) {
+  try { store.writeJsonAtomic(TASKS_FILE, { tasks }); }
+  catch (err) {
+    log(`Couldn’t save tasks.json: ${err.message}`);
+    throw Object.assign(new Error('Couldn’t save the queue on this PC. Check disk space and try again.'), { status: 503 });
+  }
+}
+function saveTasks(candidate = taskList) {
+  const next = tasksLib.tidy(candidate);
+  // User changes become visible only after they are durable. A chat that
+  // already started stays started in memory even if the final write fails.
+  try { writeTasks(next); }
+  catch (err) { if (candidate !== taskList) throw err; }
+  taskList = next;
+  scheduleQueue();
+  publishQueue();
 }
 function queueContext() {
   const c = config();
@@ -951,12 +1012,37 @@ function queueContext() {
   const inUse = codexActive();
   const codexList = c.codex.enabled ? [inUse, ...codexAll().filter(x => x !== inUse)].map(x => { const st = x.publicState(); return { id: x.ACCOUNT.id, name: x.ACCOUNT.name, kind: x.ACCOUNT.kind || 'chatgpt', usable: !!(st.signedIn && st.installed !== false) }; }) : [];
   const cursorAccounts = c.cursor.enabled ? cursor.publicState().accounts.map(a => ({ id: a.id, name: a.name, usable: a.signedIn })) : [];
-  return { accounts, codex: codexList, cursor: cursorAccounts, usage: usage.snapshot() };
+  const gm = c.gemini.enabled && gemini.publicState();
+  return { accounts, codex: codexList, cursor: cursorAccounts, gemini: !!(gm && (!gm.checked || gm.signedIn)), usage: usage.snapshot() };
+}
+// A task revision protects a single edit. A queue sequence orders whole
+// snapshots across live updates, background reads and action responses.
+const queueRun = crypto.randomUUID();
+let queueSeq = 0;
+function queueSnapshot(context) {
+  return { tasks: tasksView(context), queueRun, queueSeq: ++queueSeq };
+}
+let publishedQueue = '';
+function publishQueue(context) {
+  const data = queueSnapshot(context);
+  // Time and account availability can change without an edit. Only wake
+  // the windows if they have something different to show.
+  const state = JSON.stringify(data.tasks.map(t => [t.id, t.revision, t.state, t.starting, t.why, t.resetsAt]));
+  if (state === publishedQueue) return;
+  publishedQueue = state;
+  broadcast('tasks', data);
 }
 // Each task with why it's waiting (a queued one), for the page.
-function tasksView() {
-  const ctx = queueContext();
-  return tasksLib.tidy(taskList).map(t => (t.state === 'queued' ? { ...t, why: tasksLib.readyAccount(t, ctx).why } : t));
+function tasksView(ctx) {
+  const now = Date.now();
+  return tasksLib.tidy(taskList, now).map(t => {
+    if (t.state !== 'queued') return t;
+    if (t === startingTask) return { ...t, starting: true, why: null };
+    const waiting = tasksLib.waitingFor(t, now);
+    if (waiting) return { ...t, why: waiting };
+    const { why, resetsAt } = tasksLib.readyAccount(t, ctx ||= queueContext());
+    return { ...t, why, resetsAt };
+  });
 }
 const waitReady = (chat, ms) => new Promise(res => { const t0 = Date.now(); const tick = () => (chat.state !== 'starting' || Date.now() - t0 > ms ? res() : setTimeout(tick, 250)); tick(); });
 async function startTask(t, account) {
@@ -964,50 +1050,94 @@ async function startTask(t, account) {
   // with its chat, not as the project's default, so it picks up on them again.
   const info = await openChat(config(), { account: account.id, cwd: t.cwd, mode: 'new', provider: t.provider, ...(t.model ? { model: t.model } : {}), ...(t.effort ? { effort: t.effort } : {}) });
   const chat = chats.get(info.key);
-  // (Only what it took: an Ollama account, say, has none of ChatGPT's models.)
-  keepForChat(chat, { model: t.model && chat.model === t.model ? t.model : null, effort: t.effort && chat.effort === t.effort ? t.effort : null });
-  await waitReady(chat, 45000);
-  await chat.beforeTurn();
-  // From "Do this later": the chat it came from, as background (its latest messages).
-  const background = t.from && t.from.id ? await otherChatBlock({ id: t.from.id }).catch(() => '') : '';
-  // Removed from the queue while its chat was starting: not sent, its chat closed, and no next run for it.
-  if (!taskList.includes(t)) { log(`Task removed before it started: ${t.prompt.split('\n')[0].slice(0, 80)}`); try { await chat.stop(); } catch { /* already stopped */ } return; }
-  chat.send(background + t.prompt, []);
+  let delivered = false;
+  try {
+    keepForChat(chat, { model: t.model && chat.model === t.model ? t.model : null, effort: t.effort && chat.effort === t.effort ? t.effort : null });
+    await waitReady(chat, 45000);
+    if (!queueActive() || !taskList.includes(t)) return;
+    await chat.beforeTurn();
+    const background = t.from && t.from.id ? await otherChatBlock({ id: t.from.id }).catch(() => '') : '';
+    // Cancel can arrive during any await above. Keep the last check, the
+    // restart record and send synchronous so nothing can intervene.
+    if (!queueActive() || !taskList.includes(t)) return;
+    writeTasks(taskList.map(x => x === t ? { ...t, state: 'dispatching', key: info.key, sessionId: chat.sessionId || info.sessionId || null } : x));
+    chat.send(background + t.prompt, []);
+    delivered = true;
+  } finally {
+    if (!delivered) { try { await chat.stop(); } catch { /* already closed */ } }
+  }
   Object.assign(t, { state: 'started', key: info.key, accountName: info.accountName || account.name || null, doneAt: new Date().toISOString(), error: null });
-  // A routine: its next run waits in the queue.
-  const next = tasksLib.nextOf(t);
-  if (next) taskList.push(next);
   log(`Task started in ${t.folder}: ${t.prompt.split('\n')[0].slice(0, 80)}`);
 }
-async function runQueue(onlyId = null, force = false) {
-  // A pass already running: "Start now" waits for it, then goes (rather than saying there's no room).
-  if (queueRunning) { if (!onlyId) return; await queueRunning.catch(() => {}); if (queueRunning) return; }
+async function runQueue(onlyTask = null, force = false) {
+  // Automatic checks can coalesce. Each requested start waits its turn.
+  // Compare objects so an older request cannot start a later revision.
+  if (queueRunning && !onlyTask) return;
+  while (queueRunning) await queueRunning;
+  if (!queueActive()) return;
   let done;
   queueRunning = new Promise(r => { done = r; });
   try {
-    let changed = false;
     const checkedCursor = new Set();
-    for (const t of taskList.slice()) {
+    let ctx;
+    for (const t of onlyTask ? [onlyTask] : taskList.slice()) {
+      if (!queueActive()) return;
       // Removed (or started) while an earlier one was starting: left alone.
-      if (!taskList.includes(t) || t.state !== 'queued' || (onlyId && t.id !== onlyId)) continue;
-      if (t.provider === 'cursor' && (force || t.when !== 'at' || Date.parse(t.at) <= Date.now()) && !checkedCursor.has(t.accountId)) {
+      if (!taskList.includes(t) || t.state !== 'queued' || t.paused) continue;
+      if (!force && tasksLib.waitingFor(t)) continue;
+      if (t.provider === 'cursor' && !checkedCursor.has(t.accountId)) {
         checkedCursor.add(t.accountId);
         await cursor.ready(t.accountId || 'cursor', true).catch(() => null);
+        if (!queueActive()) return;
+        ctx = null;
         if (!taskList.includes(t) || t.state !== 'queued') continue;
       }
-      const ctx = queueContext();
+      ctx ||= queueContext();
       const r = tasksLib.readyAccount(force ? { ...t, when: 'now' } : t, ctx);
       if (!r.account) continue;
-      try { await startTask(t, r.account); } catch (err) { Object.assign(t, { state: 'failed', error: err.message, doneAt: new Date().toISOString() }); log(`Task failed to start: ${err.message}`); if (t.repeat && taskList.includes(t) && !taskList.some(x => x.state === 'queued' && x.repeat && x.prompt === t.prompt && x.cwd === t.cwd)) { const next = tasksLib.nextOf(t); if (next) taskList.push(next); } }
+      startingTask = t;
+      try {
+        publishQueue(ctx);
+        await startTask(t, r.account);
+      } catch (err) {
+        if (!queueActive()) return;
+        if (!taskList.includes(t)) continue;
+        Object.assign(t, { state: 'failed', error: err.message, doneAt: new Date().toISOString() });
+        log(`Task failed to start: ${err.message}`);
+      } finally { startingTask = null; ctx = null; }
+      if (!queueActive()) return;
+      if (!taskList.includes(t)) continue;
+      t.revision = (t.revision || 0) + 1;
+      const next = tasksLib.nextOf(t);
+      if (next) taskList.push(next);
       saveTasks();
-      changed = false;
     }
-    if (changed) saveTasks();
-  } finally { const was = queueRunning; queueRunning = null; done(); void was; }
+    if (!onlyTask) publishQueue(ctx);
+  } finally { queueRunning = null; done(); }
 }
-setInterval(() => { if (taskList.some(t => t.state === 'queued')) runQueue().catch(() => {}); }, 30000).unref();
-// Usage changed (an account has room again, say): queued tasks may be able to start.
-function queueOnUsage() { if (taskList.some(t => t.state === 'queued')) setTimeout(() => runQueue().catch(() => {}), 1000); }
+let queueTimer = null, queueDue = Infinity;
+function scheduleQueue(sooner = Infinity) {
+  if (!queueActive()) return;
+  const now = Date.now(), delay = tasksLib.nextCheck(taskList, now);
+  clearTimeout(queueTimer);
+  queueDue = delay === null ? Infinity : now + Math.min(sooner, delay);
+  if (delay !== null) queueTimer = setTimeout(checkQueue, queueDue - now).unref();
+}
+async function checkQueue() {
+  if (!queueActive()) return;
+  queueDue = Infinity;
+  try {
+    if (tasksLib.tidy(taskList).length !== taskList.length) saveTasks();
+    if (taskList.some(t => t.state === 'queued' && !tasksLib.waitingFor(t))) {
+      if (queueRunning) await queueRunning;
+      await runQueue();
+    }
+  } catch (err) { log(`Couldn’t check the queue: ${err.message}`); }
+  finally { scheduleQueue(); }
+}
+function queueOnUsage() {
+  if (queueDue > Date.now() + 1000 && taskList.some(t => t.state === 'queued' && !tasksLib.waitingFor(t))) scheduleQueue(1000);
+}
 
 // ---------- races: Claude and Codex on the same task, each in its own copy of the project ----------
 const RACES_FILE = path.join(DATA_DIR, 'races.json');
@@ -1979,13 +2109,29 @@ const reviewLoop = createReviewLoop({ send: (chat, text) => pairs.send(chat, tex
 const chatsearch = require('./lib/chatsearch');
 // Every chat means every chat: Codex's, Gemini's and OpenClaw's too, partners included. A partner's words are found under
 // the chat it belongs to. (Their words are read in the background from the first search on.)
-async function searchEveryChat(q, signal) {
-  const found = await sessions.searchAsync(q, 60, { signal });
-  const raw = mergeSessions().projects;
-  agentIndex.request(raw.flatMap(p => p.sessions));
-  const others = await chatsearch.searchOthersAsync(raw, q, id => agentIndex.textOf(id), { signal });
-  const merged = chatsearch.mergeHits(chatsearch.underLeads(found.hits, chatPrefs.partners()), chatsearch.underLeads(others, chatPrefs.partners()), 60);
-  return { ...found, hits: merged, progress: chatsearch.bothProgress(found.progress, agentIndex.progress) };
+const searchCache = chatsearch.createSearchCache();
+async function searchEveryChat(q, signal, options) {
+  const cached = searchCache.get(q, options?.searchId);
+  if (cached) {
+    const hits = chatsearch.underLeads(cached.hits, chatPrefs.partners());
+    return { ...chatsearch.searchPage(hits, sessionsWithCodex().projects, options, cached.activity), progress: cached.progress, searchId: options.searchId };
+  }
+  // Group partners and remove unlisted conversations before limiting either assistant's hits.
+  const ready = sessions.progress.ready;
+  const found = await sessions.searchAsync(q, Infinity, { signal });
+  const raw = mergeSessions();
+  agentIndex.request(raw.projects.flatMap(p => p.sessions));
+  const agentsReady = agentIndex.progress.ready;
+  const others = await chatsearch.searchOthersAsync(raw.projects, q, id => agentIndex.textOf(id), { signal });
+  const hits = found.hits.concat(others);
+  const activity = new Map();
+  const page = chatsearch.searchPage(chatsearch.underLeads(hits, chatPrefs.partners()), listedSessions(raw).projects, options, activity);
+  const progress = chatsearch.bothProgress(found.progress, agentIndex.progress);
+  // If indexing finished during the scan, some early matches may have been
+  // missed. Ask the page for the same final pass as any other partial result.
+  if (!ready || !agentsReady) progress.ready = false;
+  const searchId = options && searchCache.remember(q, { hits, progress, activity });
+  return { ...page, progress, searchId };
 }
 const agentIndex = require('./lib/agent-index').createAgentIndex({
   dataDir: DATA_DIR, log,
@@ -2819,7 +2965,7 @@ async function handleApi(req, res, url, remote = false) {
     const cwd = fileBase(Object.fromEntries(url.searchParams));
     return send(res, 200, { cwd, commands: commandsLib.list({ claudeDir: config().mainConfigDir, cwd: cwd && fs.existsSync(cwd) ? cwd : null }) });
   }
-  if (route === 'GET /api/tasks') return send(res, 200, { tasks: tasksView() });
+  if (route === 'GET /api/tasks') return send(res, 200, queueSnapshot());
   if (route === 'GET /api/races') return send(res, 200, { races: await racesView() });
   if (route === 'GET /api/race/diff') {
     const q = url.searchParams, r = raceOf(q.get('id')), who = q.get('who');
@@ -3007,7 +3153,8 @@ async function handleApi(req, res, url, remote = false) {
     const controller = new AbortController(), abort = () => controller.abort();
     res.once('close', abort);
     try {
-      return send(res, 200, await searchEveryChat(url.searchParams.get('q'), controller.signal));
+      const { q, provider, cwd, sort, offset, searchId } = Object.fromEntries(url.searchParams);
+      return send(res, 200, await searchEveryChat(q, controller.signal, { provider, cwd, sort, offset, searchId }));
     }
     catch (err) { if (!controller.signal.aborted) throw err; }
     finally { res.off('close', abort); }
@@ -3193,21 +3340,45 @@ async function handleApi(req, res, url, remote = false) {
     case '/api/tasks': {
       if (body.action === 'add') {
         const t = tasksLib.validTask(body.task || {}, { projectAt, accounts: config().accounts, codex: codexAll().map(x => ({ id: x.ACCOUNT.id })), codexActive: codexActive().ACCOUNT.id, cursor: config().cursor.enabled ? cursor.accounts() : [] });
-        if (t.repeat) { const routine = routineFromTask(t); return send(res, 200, { routine, tasks: tasksView() }); }
-        taskList.push(t); saveTasks();
-        runQueue(t.id).catch(() => {});
-        return send(res, 200, { task: t, tasks: tasksView() });
+        if (t.repeat) { const routine = routineFromTask(t); return send(res, 200, { routine, ...queueSnapshot() }); }
+        saveTasks([...taskList, t]);
+        runQueue(t).catch(() => {});
+        return send(res, 200, { task: t, ...queueSnapshot() });
       }
       const t = taskList.find(x => x.id === body.id);
       if (!t) throw fail(404, 'That task isn’t in the queue any more.');
-      if (body.action === 'remove') { taskList = taskList.filter(x => x !== t); saveTasks(); return send(res, 200, { tasks: tasksView() }); }
+      const revision = t.revision || 0;
+      if (body.revision !== undefined && body.revision !== revision) throw fail(409, 'This task changed in another window. Check the queue and try again.');
+      if (body.action === 'remove') {
+        saveTasks(taskList.filter(x => x !== t));
+        return send(res, 200, queueSnapshot());
+      }
+      if (['edit', 'retry', 'pause', 'resume'].includes(body.action)) {
+        if (body.revision !== revision || t.state !== (body.action === 'retry' ? 'failed' : 'queued')) throw fail(409, 'This task changed. Check the queue and try again.');
+        if (startingTask === t && body.action !== 'pause') throw fail(409, 'The chat is already starting.');
+        let next;
+        if (body.action === 'pause' || body.action === 'resume') {
+          const paused = body.action === 'pause';
+          if (!!t.paused === paused) throw fail(409, 'This task changed. Check the queue and try again.');
+          next = { ...t, paused, revision: revision + 1 };
+        } else next = tasksLib.reviseTask(t, body.task);
+        saveTasks(taskList.map(x => x === t ? next : x));
+        if (!next.paused) runQueue(next).catch(() => {});
+        return send(res, 200, { task: next, ...queueSnapshot() });
+      }
       if (body.action === 'start') {
         if (t.state !== 'queued') throw fail(409, 'That task has already started.');
-        await runQueue(t.id, true);
-        if (t.state === 'queued') { const why = tasksLib.readyAccount({ ...t, when: 'now' }, queueContext()).why; throw fail(409, why === 'room' ? 'No account has room for it right now; it starts as soon as one does.' : 'No account can start it right now: sign in first.'); }
-        return send(res, 200, { task: t, tasks: tasksView() });
+        if (t.paused) throw fail(409, 'Resume this task before starting it.');
+        if (startingTask === t) throw fail(409, 'The chat is already starting.');
+        await runQueue(t, true);
+        if (!taskList.includes(t)) throw fail(409, 'The task was changed or removed before it started.');
+        if (t.state === 'queued') {
+          const why = tasksLib.readyAccount({ ...t, when: 'now' }, queueContext()).why;
+          throw fail(409, why === 'room' ? 'No account has room right now. The schedule is unchanged.' : 'No account can start it right now. Please sign in first.');
+        }
+        return send(res, 200, { task: t, ...queueSnapshot() });
       }
-      throw fail(400, 'Add, start or remove a task.');
+      throw fail(400, 'Unknown queue action.');
     }
     case '/api/web': {
       if (isCodexAccount(body.account)) {
@@ -3825,15 +3996,9 @@ async function handleApi(req, res, url, remote = false) {
       const id = String(body.id || '').toLowerCase();
       if (!/^[\w-]{8,80}$/.test(id)) throw fail(400, 'Which chat?');
       const text = typeof body.text === 'string' ? body.text.slice(0, 100000) : '';
-      const at = Number(body.at) || Date.now();
-      // Sent or emptied: kept as an empty draft with its time, so a save from before it that arrives late doesn't bring the words back.
-      if (!drafts[id] || drafts[id].at <= at) drafts[id] = text.trim() ? { text, at } : { text: '', at, gone: Date.now() };
-      // (An empty one only turns away a late save: a day is plenty. Over the limit, empty ones go first, never words still unsent.)
-      for (const [k, d] of Object.entries(drafts)) if (!d.text && Date.now() - (d.gone || d.at) > 864e5) delete drafts[k];
-      const ids = Object.keys(drafts);
-      if (ids.length > 300) ids.sort((a, b) => (!!drafts[a].text - !!drafts[b].text) || drafts[a].at - drafts[b].at).slice(0, ids.length - 300).forEach(k => delete drafts[k]);
-      saveDrafts();
-      return send(res, 200, { ok: true });
+      const at = Number(body.at);
+      const saved = setDraft(id, text, Number.isSafeInteger(at) && at > 0 ? at : Date.now());
+      return send(res, 200, { ok: true, saved });
     }
     case '/api/alerts/claim': {
       const id = typeof body.id === 'string' ? body.id.slice(0, 300) : '';
@@ -4509,6 +4674,7 @@ async function restartNow(why) {
   log(`Restarting (${why}).`);
   if (restartWait) { clearInterval(restartWait.timer); restartWait = null; }
   try {
+    flushDrafts();
     chatPrefs.flush();
     if (!writeOpenChats()) throw new Error('Could not save the open chats.');
     store.writeJsonAtomic(RESTART_FILE, { at: Date.now(), from: process.pid });
@@ -4834,7 +5000,14 @@ async function handleChat(req, res, url, body, c, remote = false) {
       if (body.to === 'plan') { await pairs.planFirst(lead, text, images, { accountId: body.account, kind: body.kind, by: typeof body.by === 'string' ? body.by : null }); return send(res, 200, { ok: true }); }
       const target = body.to === 'partner' ? await pairs.ensure(lead, { accountId: body.account, kind: body.kind }) : chat;
       // after: wait for the other one to finish first (you chose "Send when it's done").
-      await (body.after ? pairs.sendAfter(target, text, images) : pairs.send(target, text, images));
+      if (body.clientMessageId && !body.to && !body.after && !images.length && !body.refs?.length) {
+        await receipts.deliver(target.key, text, body.clientMessageId, () => pairs.send(target, text, []));
+        // The phone may have lost the draft clear as well as the response.
+        // A later draft is protected by the original edit timestamp.
+        if (body.draftId && body.draftId === target.sessionId && Number.isSafeInteger(body.draftAt) && body.draftAt > 0) {
+          setDraft(String(body.draftId).toLowerCase(), '', body.draftAt);
+        }
+      } else await (body.after ? pairs.sendAfter(target, text, images) : pairs.send(target, text, images));
       return send(res, 200, { ok: true, key: target.key });
     }
     case '/api/run': {
@@ -5182,6 +5355,7 @@ async function handleRequest(req, res, { remote = false } = {}) {
       // (Activity is only sent when it changed: one that connects gets it as it is now, even if its own read of it fails.)
       activitySaid = ''; scheduleActivity();
       boundedWrite(res, `event: chat-focus\ndata: ${JSON.stringify(liteStore.focusView())}\n\n`);
+      boundedWrite(res, `event: tasks\ndata: ${JSON.stringify(queueSnapshot())}\n\n`);
       const ping = setInterval(() => boundedWrite(res, ': ping\n\n'), 25000);
       // A window that names itself takes its chats over this one connection too (lib/streams.js).
       const stream = cleanId(url.searchParams.get('stream'));
@@ -5696,6 +5870,9 @@ function replacedGone() {
 }
 if (restartFrom && process.send) process.send({ type: restartLib.READY, pid: process.pid });
 (restartFrom ? replacedGone() : Promise.resolve()).then(() => server.listen(PORT, '127.0.0.1', () => {
+  taskList = loadTasks();
+  ownsQueue = true;
+  scheduleQueue();
   log(`Session Switcher ${APP_VERSION} running at ${appUrl}${sys.DRY_RUN ? ' (preview mode: nothing is launched)' : ''}${restartFrom ? ' (restarted)' : ''}`);
   handover.writeLock(PORT, { pid: process.pid, version: APP_VERSION, build: BUILD, dir: APP_DIR, token: TOKEN });
   publishToken();

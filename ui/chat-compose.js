@@ -637,44 +637,115 @@ function welcome(cwd) {
 // What you were typing stays with each chat, even if you switch away or close the window.
 // A fresh Commander has its own draft even before the first message gives it a session ID.
 const draftKey = () => (C.sessionId ? `draft:${C.sessionId}` : C.info?.commander && C.key ? `draft:commander:${C.key}` : C.info && C.info.cwd ? `draft:new:${C.provider}:${C.info.cwd}` : null);
-let draftTimer = null;
+let draftTimer = null, draftEdits = 0, draftStamp = null;
+// Some assistants announce the permanent session ID while you type.
+// Remember exactly which provisional draft this composer used.
+let provisional = null;
+const currentProvisional = () => provisional?.gen === C.gen ? provisional : null;
+function retireProvisional(p) {
+  if (!p) return;
+  try {
+    if (Number(localStorage.getItem(`${p.key}:at`)) === p.at && localStorage.getItem(p.key) === p.text) {
+      localStorage.removeItem(p.key); localStorage.removeItem(`${p.key}:at`);
+    }
+  } catch { /* unavailable */ }
+  if (p === provisional) provisional = null;
+}
+// The edit owns its timestamp. A delayed save or send response must never
+// be newer than the next message someone started in another window.
+const draftTime = () => draftStamp && draftStamp.gen === C.gen ? draftStamp.at : 0;
+function rememberDraftTime(at) { draftStamp = { gen: C.gen, at }; }
+function newerDraft(k, at) {
+  try { return Number(localStorage.getItem(`${k}:at`)) > at; } catch { return false; }
+}
 function syncDraft(id, text, at = Date.now()) {
   if (!id) return;
   const revision = window.ChatDrafts?.changed(id, text, at);
-  api('/api/draft', { id, text, at }).then(() => window.ChatDrafts?.acknowledged(id, text, at, revision)).catch(() => {});
+  api('/api/draft', { id, text, at }).then(r => {
+    if (r?.saved === false) return window.ChatDrafts?.rejected(id, revision);
+    window.ChatDrafts?.acknowledged(id, text, at, revision);
+  }).catch(() => {});
 }
 function writeDraft() {
     draftTimer = null;
     const k = draftKey(); if (!k) return;
-    const v = $c('cText').value, at = Date.now();
-    try { if (v.trim()) { localStorage.setItem(k, v); localStorage.setItem(`${k}:at`, String(at)); } else { localStorage.removeItem(k); localStorage.removeItem(`${k}:at`); } } catch { /* full or private */ }
+    const v = $c('cText').value, at = draftTime() || Date.now();
+    if (newerDraft(k, at)) return;
+    try {
+      if (v.trim()) { localStorage.setItem(k, v); localStorage.setItem(`${k}:at`, String(at)); }
+      else { localStorage.removeItem(k); localStorage.removeItem(`${k}:at`); }
+      if (C.sessionId) retireProvisional(currentProvisional());
+      else provisional = v.trim() ? { gen: C.gen, key: k, text: v, at } : null;
+    } catch { /* full or private */ }
     // The PC keeps it too, for your other devices.
     syncDraft(C.sessionId, v, at);
 }
 function saveDraft() {
+  draftEdits++;
+  rememberDraftTime(Math.max(Date.now(), draftTime() + 1));
   clearTimeout(draftTimer);
   draftTimer = setTimeout(writeDraft, 400);
 }
+function flushDraft() {
+  if (draftTimer) { clearTimeout(draftTimer); writeDraft(); }
+}
+window.addEventListener('pagehide', flushDraft);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushDraft(); });
 function restoreDraft() {
   unparkAttachments();
   const k = draftKey(); if (!k || $c('cText').value) return;
   let mine = 0;
   try { const v = localStorage.getItem(k); if (v) { $c('cText').value = v; grow(); } mine = Number(localStorage.getItem(`${k}:at`)) || 0; } catch { /* none */ }
+  rememberDraftTime(mine);
+  provisional = !C.sessionId && $c('cText').value ? { gen: C.gen, key: k, text: $c('cText').value, at: mine } : null;
   // Written later on your other device (the phone, the PC): that one, if you haven't started typing here.
-  const id = C.sessionId, gen = C.gen, had = $c('cText').value;
+  const id = C.sessionId, gen = C.gen, edits = draftEdits, had = $c('cText').value;
   if (id) api(`/api/draft?id=${encodeURIComponent(id)}`).then(d => {
-    if (gen !== C.gen || !d || !d.text || d.at <= mine || d.text === $c('cText').value || $c('cText').value !== had) return;
+    if (gen !== C.gen || draftEdits !== edits || !d || !d.text || d.at <= mine || $c('cText').value !== had) return;
+    if (newerDraft(k, d.at)) return;
+    rememberDraftTime(d.at);
+    const changed = d.text !== had;
     $c('cText').value = d.text; grow();
     try { localStorage.setItem(k, d.text); localStorage.setItem(`${k}:at`, String(d.at)); } catch { /* fine */ }
     window.ChatDrafts?.changed(id, d.text, d.at);
     window.ChatDrafts?.acknowledged(id, d.text, d.at);
-    toast('Picked up what you were writing on your other device.', 3500);
+    if (changed) toast('Picked up what you were writing on your other device.', 3500);
   }).catch(() => {});
 }
-function clearDraft() { clearTimeout(draftTimer); draftTimer = null; const k = draftKey(); syncDraft(C.sessionId, ''); try { if (k) { localStorage.removeItem(k); localStorage.removeItem(`${k}:at`); } if (C.info && C.info.cwd) localStorage.removeItem(`draft:new:${C.provider}:${C.info.cwd}`); } catch { /* fine */ } }
+function clearDraft(sentKey, sentText, sentAt = draftTime() || Date.now()) {
+  draftEdits++;
+  clearTimeout(draftTimer); draftTimer = null;
+  const k = draftKey(); syncDraft(C.sessionId, '', sentAt);
+  try {
+    const forget = key => {
+      if (newerDraft(key, sentAt)) return;
+      localStorage.removeItem(key); localStorage.removeItem(`${key}:at`);
+    };
+    if (k) forget(k);
+    // The first send can assign an ID while the request is in flight.
+    if (sentKey && sentKey !== k && localStorage.getItem(sentKey) === sentText) forget(sentKey);
+  } catch { /* unavailable */ }
+}
+
+// The composer is shared across chats. A pending request belongs only to
+// its own conversation, including when you switch away and back.
+const pendingSends = new Set();
+const sendKey = () => C.key || (C.watch?.sessionId && `watch:${C.watch.sessionId}`);
+function syncSending() { $c('cSend').disabled = pendingSends.has(sendKey()); }
+function beginSend() {
+  const key = sendKey(), gen = C.gen;
+  pendingSends.add(key); syncSending();
+  return () => {
+    pendingSends.delete(key);
+    if (key !== sendKey()) return;
+    syncSending();
+    if (gen === C.gen && [document.body, $c('cSend')].includes(document.activeElement)) $c('cText').focus();
+  };
+}
 
 async function sendMessage() {
   // The selected chat, live connection and draft must agree before even a keyboard shortcut can send.
+  if (pendingSends.has(sendKey())) return; // Enter also runs when the button is disabled.
   if (C.switching || (!C.key && !(C.watch && C.provider === 'openclaw'))) return;
   // An OpenClaw session: the message becomes a follow-up turn in that session (through
   // the agent's own CLI; it carries on in OpenClaw). One at a time.
@@ -685,7 +756,8 @@ async function sendMessage() {
     const sid = C.watch.sessionId, gen = C.gen, id = C.watch.sessionId;
     renderItem($c('cFeed'), { kind: 'user', text, at: new Date().toISOString(), images: [] }, true);
     toBottom();
-    $c('cSend').disabled = true; setStatus('main', `Sending to ${PROV_NAME[C.provider]}…`);
+    const finishSend = beginSend();
+    setStatus('main', `Sending to ${PROV_NAME[C.provider]}…`);
     setState('busy'); $c('cStop').hidden = true;
     try {
       const r = await api('/api/openclaw/send', { id: sid, text });
@@ -693,11 +765,11 @@ async function sendMessage() {
     } catch (err) {
       if (gen === C.gen) { toast(`OpenClaw couldn’t send that: ${err.message}`, 6000); }
     } finally {
+      finishSend();
       if (gen === C.gen) {
-        setState('watching'); $c('cSend').disabled = false; setStatus('main', '');
+        setState('watching'); setStatus('main', '');
         // Give the CLI turn a beat to reach the transcript, then reconcile the feed.
         setTimeout(() => { if (gen === C.gen && C.watch) refreshWatch(); }, 1800);
-        $c('cText').focus();
       }
     }
     return;
@@ -707,11 +779,13 @@ async function sendMessage() {
   if (!text.trim() && !C.attachments.length && !(C.files || []).length) return;
   if (C.converting) { toast('Still preparing your pictures; send again in a moment.'); return; }
   const gen0 = C.gen, key0 = C.key, title0 = C.info && C.info.title, draft0 = draftKey(), id0 = C.sessionId, prov0 = C.provider, sentImgs = C.attachments.slice(), sentFiles = (C.files || []).filter(f => f.rel);
+  const sentAt = draftTime() || Date.now(), provisional0 = currentProvisional();
   // Clears only what was sent, and only in the same chat: anything typed meanwhile stays.
   const clear = () => {
+    retireProvisional(provisional0);
     if (C.key !== key0) {
       // You've moved to another chat since: what was sent mustn't come back as that chat's draft.
-      try { if (localStorage.getItem(draft0) === typed) { localStorage.removeItem(draft0); localStorage.removeItem(`${draft0}:at`); syncDraft(id0, ''); } } catch { /* fine */ }
+      try { if (draft0 && !newerDraft(draft0, sentAt) && localStorage.getItem(draft0) === typed) { localStorage.removeItem(draft0); localStorage.removeItem(`${draft0}:at`); syncDraft(id0, '', sentAt); } } catch { /* fine */ }
       const p = Parked.get(draft0);
       if (p) {
         for (const a of sentImgs) if (a.url) URL.revokeObjectURL(a.url);
@@ -720,7 +794,7 @@ async function sendMessage() {
       }
       return;
     }
-    if ($c('cText').value === typed) { $c('cText').value = ''; clearDraft(); }
+    if ($c('cText').value === typed && draftTime() <= sentAt) { $c('cText').value = ''; clearDraft(draft0, typed, sentAt); }
     for (const a of sentImgs) if (a.url) URL.revokeObjectURL(a.url);
     C.attachments = C.attachments.filter(a => !sentImgs.includes(a));
     C.files = (C.files || []).filter(f => !sentFiles.includes(f));
@@ -822,7 +896,8 @@ async function sendMessage() {
     $c('cText').focus();
     return;
   }
-  $c('cSend').disabled = true;
+  if (pendingSends.has(key0)) return; // Another send could start during a choice above.
+  const finishSend = beginSend();
   try {
     // The app catches each one up on what it missed (lib/pairs.js); with Both they take turns.
     const refs = chatRefsIn(text);
@@ -836,10 +911,13 @@ async function sendMessage() {
     const to = target === 'main' ? {} : target === 'both' ? { to: 'group', kinds: group, how, account: S.acct }
       : target === 'plan' ? { to: 'plan', by: group[0], kind: group[1], account: S.acct } : { to: 'partner', account: S.acct, kind: mate0 };
     C.sentGroup = group; C.sentHow = target === 'both' ? how : null;
-    try { r = await api('/api/chat/send', { key: key0, text, images, ...(refs.length ? { refs } : {}), ...to, ...(after ? { after: true } : {}) }); } catch (err) {
+    // A retry must send exactly the same request. Keep linked messages,
+    // attachments and special delivery modes in the composer on failure.
+    const clientMessageId = key0 && target === 'main' && !images.length && !refs.length && !ready.length && !after ? outboxId() : null;
+    try { r = await api('/api/chat/send', { key: key0, text, images, ...(clientMessageId ? { clientMessageId } : {}), ...(refs.length ? { refs } : {}), ...to, ...(after ? { after: true } : {}) }); } catch (err) {
       // No connection (the phone left the Wi-Fi): a plain message waits here and goes when it's back.
-      if (!err.offline || images.length || target !== 'main' || !key0) throw err;
-      outboxAdd({ key: key0, sessionId: id0, title: title0, text });
+      if (!err.offline || !clientMessageId) throw err;
+      await outboxAdd({ key: key0, sessionId: id0, title: title0, text, clientMessageId, draftAt: sentAt });
       clear();
       return;
     }
@@ -848,48 +926,8 @@ async function sendMessage() {
     // Follow the partner's replies here (it may only just have started).
     if (group) for (const k of group) { if (k !== C.provider) ensureCompanion(k).catch(() => {}); }
     else if (target !== 'main' && !(C.comp && !C.comp.ended && (!r || !r.key || C.comp.key === r.key))) ensureCompanion().catch(() => {});
-  } finally { $c('cSend').disabled = false; $c('cText').focus(); }
+  } finally { finishSend(); }
 }
-// Written while offline: kept on this device and sent, in order, as soon as the PC can be reached.
-const outboxAll = () => { try { return JSON.parse(store('outbox') || '[]') || []; } catch { return []; } };
-function outboxAdd(m) {
-  store('outbox', JSON.stringify([...outboxAll(), { ...m, at: Date.now() }].slice(-30)));
-  toast('No connection to your PC. Your message waits on this device and sends when you’re back.', 6000);
-  renderOutbox(); outboxSoon();
-  $c('cFeed').querySelector('.outbox-msg:last-child')?.scrollIntoView({ block: 'center' });
-}
-function renderOutbox() {
-  const feed = $c('cFeed'); if (!feed) return;
-  for (const el of feed.querySelectorAll('.outbox-msg')) el.remove();
-  for (const m of outboxAll().filter(x => x.key === C.key || (x.sessionId && x.sessionId === C.sessionId))) {
-    feed.insertAdjacentHTML('beforeend', `<div class="outbox-msg"><div class="ob-text">${esc(m.text)}</div><span class="ob-note">Waiting for a connection · sends by itself</span></div>`);
-  }
-}
-let outboxTimer = null, outboxBusy = false;
-function outboxSoon(ms = 15000) { clearTimeout(outboxTimer); if (outboxAll().length) outboxTimer = setTimeout(outboxFlush, ms); }
-async function outboxFlush() {
-  if (outboxBusy) return;
-  outboxBusy = true;
-  try {
-    for (const m of outboxAll()) {
-      try { await api('/api/chat/send', { key: m.key, text: m.text }); } catch (err) {
-        if (err.offline) break;   // still away: try again later
-        // The chat closed meanwhile: the words go back into its message box, not lost.
-        if (m.sessionId) {
-          const at = Date.now();
-          store(`draft:${m.sessionId}`, m.text); store(`draft:${m.sessionId}:at`, String(at));
-          window.ChatDrafts?.changed(m.sessionId, m.text, at);
-        }
-        toast(`Your waiting message to “${m.title || 'a chat'}” couldn’t go (${err.message}). It’s back in that chat’s message box.`, 8000);
-      }
-      store('outbox', JSON.stringify(outboxAll().filter(x => !(x.at === m.at && x.text === m.text))));
-      if (!outboxAll().length) toast('Your waiting messages were sent.', 3000);
-    }
-  } finally { outboxBusy = false; if (window.ChatUI && ChatUI.isOpen()) renderOutbox(); outboxSoon(); }
-}
-window.addEventListener('online', () => outboxSoon(500));
-document.addEventListener('visibilitychange', () => { if (!document.hidden) outboxSoon(1000); });
-outboxSoon(3000);
 function modeOptions(list) {
   const sel = $c('cMode');
   sel.innerHTML = list.map(m => `<option value="${esc(m.value)}">${esc(m.label)}</option>`).join('');

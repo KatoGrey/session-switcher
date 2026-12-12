@@ -140,18 +140,7 @@ function renderLive(force) {
   tick();
 }
 
-function renderRecent() {
-  const every = allSessions().sort((x, y) => y[0].updated - x[0].updated);
-  const n = { claude: 0, codex: 0, gemini: 0, cursor: 0, openclaw: 0 }; for (const [x] of every) n[provOf(x)] = (n[provOf(x)] || 0) + 1;
-  const kinds = Object.keys(n).filter(k => n[k]);
-  const f = kinds.length > 1 && kinds.includes(S.recentProv) ? S.recentProv : 'all';
-  const all = f === 'all' ? every : every.filter(([x]) => provOf(x) === f);
-  const tab = (v, label, n) => `<button class="${f === v ? 'on' : ''}" data-recent="${v}" aria-pressed="${f === v}">${label} <span class="count">${n}</span></button>`;
-  $('page').innerHTML = `<div id="guardSlot">${guardHtml()}</div>
-    <header class="f-head"><div><p class="eyebrow">✧ Every folder</p><h1>Recent chats</h1><p class="f-meta">Your latest chats${f === 'codex' ? ' in Codex' : f === 'claude' ? ` in Claude Code, ready to open as ${esc(current().name)}` : f === 'openclaw' ? ' from OpenClaw agents, to read here' : ''}.</p></div>
-      ${kinds.length > 1 ? `<div class="seg provseg" role="group" aria-label="Show">${tab('all', 'All', every.length)}${kinds.map(k => tab(k, PROV_TITLE[k], n[k])).join('')}</div>` : ''}</header>
-    ${all.length ? `<ul class="rows sec-gap">${all.slice(0, 60).map(([x, p]) => rowHtml(x, p.name)).join('')}</ul>` : emptyArt('chats', 'No chats yet. Start one with <button class="linkish" data-act="project-new">New project</button>, or open a folder in Claude Code once and its chats appear here.')}`;
-}
+function renderRecent() { ChatRecent.render(); }
 // A project: its banner, then its chats, documents and pictures.
 // The project briefing: this week at a glance (chats, files changed, reviews, what's queued and what
 // was put off for later), with one click to have Claude sum it up.
@@ -326,24 +315,13 @@ function worldMenu(anchor) {
     ...(p.added && !hasChats(p) ? ['-', { label: 'Remove from the list', hint: 'the folder itself stays', danger: true, run: async () => { await api('/api/project/forget', { cwd: p.cwd }); await loadSessions(); go('hub'); toast(`Removed ${p.name} from the list. Its folder is still there.`, 4000); } }] : []),
   ]);
 }
-function renderSearch() {
-  const h = S.hits;
-  // (Only what's in your lists: a race's copies aren't, and the count says what you can see.)
-  const found = h ? h.hits.filter(x => sessionById(x.id)[0]) : [];
-  const rows = found.map(x => { const [s, p] = sessionById(x.id); return rowHtml(s, p.name, x); }).join('');
-  const pr = h && h.progress;
-  $('page').innerHTML = `<header class="f-head"><div><p class="eyebrow">❝ Search</p><h1>“${esc(S.q)}”</h1><p class="f-meta">${h ? (found.length === 1 ? 'One chat mentions it.' : `${nword(found.length)} chats mention it.`) : 'Searching…'}</p></div>
-      <div class="f-act"><button class="btn" data-act="search-again">Search again</button><button class="btn quiet" data-view="hub">Back to the hub</button></div></header>
-    ${pr && !pr.ready ? `<p class="progress">Still reading chats (${pr.done} of ${pr.total}); results may grow.</p>` : ''}
-    ${rows ? `<ul class="rows sec-gap">${rows}</ul>` : h ? emptyArt('search', 'Nothing matches. Search reads the text of every chat, Claude’s, Codex’s and Gemini’s, plus their names and folders. In a very long chat, that’s its beginning and its latest messages.') : ''}`;
-}
 function renderPage() {
   document.body.classList.toggle('view-work', S.view === 'work');
   if (S.view === 'hub') renderHub();
   else if (S.view === 'recent') renderRecent();
   else if (S.view === 'headless') renderHeadless();
   else if (S.view === 'folder') renderFolder();
-  else if (S.view === 'search') renderSearch();
+  else if (S.view === 'search') ChatSearch.render();
   else if (S.view === 'routines') Routines.render();
   else if (S.view === 'work') Work.render();
   else if (S.view === 'skills') Skills.render();
@@ -406,6 +384,8 @@ function go(view, folder, prov) {
   }
   if (view === 'folder' && folder !== undefined && folder !== S.folder) S.worldTab = 'chats';
   // The state changes now; the page redraws inside the transition.
+  if (S.view === 'search' && view !== 'search') ChatSearch.leave();
+  if (view === 'recent' && !go.back) ChatRecent.clear();
   S.view = view; if (folder !== undefined) S.folder = folder;
   if (view === 'folder') S.prov = ['claude', 'codex', 'gemini', 'cursor', 'openclaw'].includes(prov) ? prov : null;
   const restoreY = isBack && !saga ? (PageScroll.get(placeKey(there)) || 0) : 0;

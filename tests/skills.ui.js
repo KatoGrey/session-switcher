@@ -7,6 +7,47 @@ const key = async (b, k, code, vk) => { await b.send('Input.dispatchKeyEvent', {
 
 module.exports = [
   {
+    name: 'scaled skills',
+    async run(t) {
+      const b = await t.open({ width: 1440, height: 900 });
+      await b.eval(`V6.set(true); await go('skills'); return 1`);
+      await sleep(1500);
+      for (const [width, ui] of [[1440, 140], [1100, 120], [1100, 140], [390, 120], [390, 140], [320, 140]]) {
+        await b.send('Emulation.setDeviceMetricsOverride', { width, height: 844, mobile: width < 600, deviceScaleFactor: 1 });
+        await b.eval(`Look.set({theme:'studio-dark',ui:${ui},text:120}); await document.fonts.ready; return 1`);
+        await sleep(400);
+        const dims = await b.eval(`
+          const sk = document.querySelector('.sk'), box = sk.querySelector('.sk-table'), r = box.getBoundingClientRect();
+          const row = sk.querySelector('[data-row]'), menu = row.querySelector('.sk-dots');
+          const cut = [...sk.querySelectorAll('.sk-hd-r button, .sk-row[data-row] button, .sk-gh button')].filter(el => {
+            const b = el.getBoundingClientRect(), outer = el.closest('.sk-table') ? r : sk.getBoundingClientRect();
+            return b.width && (b.left < Math.max(0,outer.left) - 1 || b.right > Math.min(innerWidth,outer.right) + 1);
+          });
+          return { width: box.clientWidth, content: box.scrollWidth, cut: cut.slice(0,5).map(el => el.className || el.textContent), menu: menu.getBoundingClientRect().width, name: row.querySelector('.sk-name').clientWidth };
+        `);
+        t.check(`${width}px skills at ${ui}% keep menus and assistant controls in reach`, dims.menu > 0 && !dims.cut.length && dims.name >= 84 && dims.content <= dims.width + 1, dims);
+        if (width <= 390) {
+          const top = await b.eval(`
+            const r = sel => document.querySelector(sel).getBoundingClientRect();
+            const tab = r('.sk-seg button[aria-selected=true]'), ind = r('.sk-seg-ind');
+            const edge = r('#seek').left, over = ['#shellContext','#shellContext span','#brand','#brand .wordmark'].filter(sel => {
+              const box = r(sel); return box.width && box.right > edge + 1;
+            });
+            return { over, delta: Math.abs(tab.left - ind.left) + Math.abs(tab.width - ind.width) };`);
+          t.check(`${width}px at ${ui}% keeps the command button clear and the active tab aligned`, !top.over.length && top.delta < 3, top);
+        }
+        if (ui === 140 && (width === 1100 || width === 390)) await t.shot(b, String(width));
+        if (width === 390 && ui === 140) {
+          await b.eval(`document.querySelector('[data-row]').scrollIntoView({block:'center'}); return 1`);
+          await sleep(350); await t.shot(b, 'rows');
+        }
+      }
+      await b.eval(`await go('hub'); return 1`); await sleep(900);
+      const links = await b.eval(`return [...document.querySelectorAll('.dy-links button')].map(el => el.getBoundingClientRect().right);`);
+      t.check('daily activity links fit on a scaled phone', links.length === 2 && Math.max(...links) <= 321, links);
+    },
+  },
+  {
     name: 'skills',
     async run(t) {
       const b = await t.open({ width: 1440, height: 900 });

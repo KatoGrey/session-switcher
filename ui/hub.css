@@ -422,6 +422,11 @@ body.solo .c-folder-b{cursor:default;text-decoration:none}
 }
 :where(.hub2) .sec-x{gap:2px;flex:none}
 :where(.hub2) .sec-x .btn.sm{padding:4px 9px;font-size:13px;white-space:nowrap}
+@media (max-width:620px){
+  .hub2 .sec-h{flex-wrap:wrap;row-gap:4px}
+  .hub2 .sec-h .sec-x{flex-wrap:wrap;max-width:100%}
+  .hub2 .sec-h .sec-x .btn.sm{min-height:36px}
+}
 
 /* chat rows: two lines, the same on the hub, on a project and under Recent */
 :where(.hub2) .rows{border-top:0}
@@ -451,7 +456,7 @@ body.solo .c-folder-b{cursor:default;text-decoration:none}
 }
 
 /* accounts: the windows at a glance; the dial and the rest on the same card, a click away */
-.accts{display:grid;gap:8px}
+.accts{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;container:accounts/inline-size}
 .acct{--ring:var(--ash);border:1px solid var(--seam);border-left:3px solid var(--ring);border-radius:var(--r-card,8px);background:var(--vellum);padding:9px 10px 10px 12px}
 .acct.blocked{border-color:rgb(var(--c-cf8274) / .55)}
 .ac-head{display:flex;align-items:center;gap:10px;min-width:0}
@@ -464,6 +469,17 @@ body.solo .c-folder-b{cursor:default;text-decoration:none}
 .ac-more svg{transition:transform .16s}
 .ac-more[aria-expanded="true"] svg{transform:rotate(180deg)}
 .aw-wins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:8px}
+@container accounts (max-width:355px){
+  .ac-head{flex-wrap:wrap;row-gap:6px}
+  .ac-head .ac-name h3{flex-wrap:wrap;overflow-wrap:anywhere;gap:4px}
+  .ac-head .ac-do:has(.btn){flex:1 0 100%;justify-content:space-between;flex-wrap:wrap}
+  .ac-head .ac-do .btn{min-height:36px}
+  .ac-head .ac-more{height:36px;width:36px}
+  .aw-wins .aw-top{flex-wrap:wrap;gap:3px 6px}
+}
+@container accounts (max-width:255px){
+  .aw-wins{grid-template-columns:minmax(0,1fr);gap:9px}
+}
 .aw-top{display:flex;justify-content:space-between;gap:8px;font:400 12.5px/1.2 var(--f-body);color:var(--ash)}
 .aw-v{font-weight:600;color:var(--parch);font-variant-numeric:tabular-nums;white-space:nowrap}
 .aw.hot .aw-v{color:var(--ember-soft)}
@@ -538,8 +554,8 @@ body.solo .c-folder-b{cursor:default;text-decoration:none}
 :where(.hub2) .note{font-size:var(--t-meta)}
 
 /* ---------- New chat ---------- */
-.nc-dlg{width:min(600px,calc(calc(100vw / var(--look-ui,1)) - 28px));padding:0}
-.nc-dlg form{display:grid;gap:12px;padding:18px 20px 16px}
+.nc-dlg{width:min(600px,calc(calc(100vw / var(--look-ui,1)) - 28px));padding:0;container:new-chat / inline-size}
+.nc-dlg form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:18px 20px 16px}
 .nc-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .nc-head h3{margin:0}
 .nc-l{display:block;margin:0 0 5px;font:600 13px/1.3 var(--f-body);color:var(--parch-2)}
@@ -553,6 +569,12 @@ body.solo .c-folder-b{cursor:default;text-decoration:none}
 .nc-p[aria-selected="true"]{background:var(--vellum-3);box-shadow:inset 2px 0 0 var(--crimson)}
 .nc-p b{flex:none;max-width:60%;font:600 14.5px/1.3 var(--f-body);color:var(--parch);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nc-p small{min-width:0;margin-left:auto;font:400 12.5px/1.3 var(--f-body);color:var(--ash);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ncList{overflow-anchor:none}
+@container new-chat (max-width:320px){
+  #ncList .nc-p{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px}
+  #ncList .nc-p > .crest{grid-row:1 / span 2}
+  #ncList .nc-p > :is(b,small,.nc-in){grid-column:2;margin:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+}
 .nc-none{padding:10px;font:400 14px/1.4 var(--f-body);color:var(--ash)}
 .nc-who{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px}
 .nc-who > div{min-width:0}
