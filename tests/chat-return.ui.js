@@ -44,6 +44,324 @@ const place = n => `const s = scroller(), el = document.querySelector('[data-mid
 const position = n => `const el = document.querySelector('[data-mid="read-${n}"] .md p'); return el ? el.getBoundingClientRect().top - scroller().getBoundingClientRect().top : null`;
 
 module.exports = [{
+  name: 'chat selection consistency',
+  async run(t) {
+    const b = await t.open({ respond: p => p === '/api/chat/events'
+      ? { type: 'text/event-stream', body: 'retry: 600000\n\nevent: replayed\ndata: {}\n\n' } : undefined });
+    await waitFor(b, "findActivity('k-bard') && findActivity('k-brawl')");
+    // Give each thread distinct messages and a live connection. Hold individual requests
+    // at the API boundary so the order of clicks and responses is deterministic.
+    await b.eval(`
+      Look.set({ theme: 'studio-dark', mode: 'dark' });
+      const raw = api;
+      window.testChats = ['k-bard', 'k-brawl', 'k-nutrient'].map(k => ({ ...findActivity(k), state: 'ready', companionKey: null, crew: null }));
+      window.sends = [];
+      window.holdRequest = () => {
+        let release, reached;
+        const pending = new Promise(r => release = r), started = new Promise(r => reached = r);
+        return { started, release, wait: () => { reached(); return pending; } };
+      };
+      api = async (url, body) => {
+        if (url === '/api/chat/attach') {
+          if (window.attachGate && body.key === testChats[1].key) await attachGate.wait();
+          return testChats.find(x => x.key === body.key);
+        }
+        if (url.startsWith('/api/chat/history?')) {
+          const sid = new URL(url, location.href).searchParams.get('id');
+          if (window.historyGate && sid === testChats[1].sessionId) await historyGate.wait();
+          if (sid === 'partner-history') { await partnerGate.wait(); throw new Error('Partner stopped'); }
+          return { items: [{ kind: 'user', text: 'Transcript ' + sid, images: [], at: '2026-01-01T00:00:00Z' }], start: 0 };
+        }
+        if (url === '/api/chat/send') { sends.push({ key: body.key, text: body.text }); return {}; }
+        return raw(url, body);
+      };
+      S.navFold.delete('open'); S.navFold.delete('focus');
+      S.activity = testChats; renderNav();
+      await ChatUI.openKey('k-bard');
+      return 1;
+    `);
+    // A drag owns only its release click. Test both an immediate new press on another
+    // row and the release of a cancelled drag after the pointer has stayed down.
+    const drag = await b.eval(`
+      const rail = $c('cRail'), row = key => rail.querySelector('[data-k="' + key + '"] .ri');
+      window.testChatPointer = (target, type, y) => target.dispatchEvent(new PointerEvent(type,
+        { bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 4, clientY: y, detail: type === 'click' ? 1 : 0 }));
+      const pointer = testChatPointer;
+      // Observe clicks that get past the rail's capture handler without opening a chat.
+      const stop = e => e.stopPropagation();
+      rail.addEventListener('click', stop);
+      try {
+        const a = row('k-bard'), b = row('k-brawl');
+        pointer(a, 'pointerdown', 100); pointer(a, 'pointermove', 110); pointer(a, 'pointerup', 110);
+        const dragged = pointer(a, 'click', 110);
+        pointer(b, 'pointerdown', 150); pointer(b, 'pointerup', 150);
+        const next = pointer(b, 'click', 150);
+        await new Promise(r => setTimeout(r, 500));
+        const c = row('k-bard');
+        pointer(c, 'pointerdown', 100); pointer(c, 'pointermove', 110);
+        document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+        await new Promise(r => setTimeout(r, 550));
+        const released = row('k-bard');
+        pointer(released, 'pointerup', 100);
+        return { dragged, next, cancelled: pointer(released, 'click', 100) };
+      } finally { rail.removeEventListener('click', stop); }
+    `);
+    t.check('a drag suppresses its own release but accepts the next deliberate click immediately', !drag.dragged && drag.next, drag);
+    t.check('releasing the mouse long after cancelling a drag cannot open the dragged chat', !drag.cancelled, drag);
+
+    const navClick = await b.eval(`
+      const nav = $('nav'), handle = nav.querySelector('[data-fold="open"]');
+      const row = nav.querySelector('[data-navopen="k-brawl"]');
+      const pointer = testChatPointer;
+      const stop = e => e.stopPropagation();
+      nav.addEventListener('click', stop, true);
+      try {
+        pointer(handle, 'pointerdown', 100); pointer(handle, 'pointermove', 110); pointer(handle, 'pointerup', 110);
+        const dragged = pointer(handle, 'click', 110);
+        pointer(row, 'pointerdown', 150); pointer(row, 'pointerup', 150);
+        return { dragged, next: pointer(row, 'click', 150) };
+      } finally { nav.removeEventListener('click', stop, true); }
+    `);
+    t.check('the sidebar accepts a new chat selection immediately after reordering', !navClick.dragged && navClick.next, navClick);
+    await waitFor(b, '!NavDrag.d');
+
+    const delayed = await b.eval(`
+      const [a, b] = testChats;
+      window.historyGate = holdRequest();
+      const opening = ChatUI.openKey(b.key);
+      await historyGate.started;
+      const mid = { locked: !!$c('cText').closest('[inert]'), title: $c('cTitle').textContent,
+        oldVisible: [...document.querySelectorAll('#cFeed, .c-ghost')].some(el => el.textContent.includes('Transcript ' + a.sessionId)) };
+      $c('cText').value = 'Premature send';
+      await sendMessage();
+      $c('cText').value = '';
+      historyGate.release(); await opening;
+      return mid;
+    `);
+    t.check('the previous transcript is never shown under the new title', !delayed.oldVisible, delayed);
+    t.check('the composer stays locked through the history request', delayed.locked, delayed);
+    const sent = await b.eval(`
+      $c('cText').value = 'For brawl'; await sendMessage();
+      return { sends, visible: $c('cFeed').textContent.includes('Transcript ' + testChats[1].sessionId) };
+    `);
+    t.check('only the message sent after the selected transcript appeared was dispatched, to its key',
+      sent.visible && sent.sends.length === 1 && sent.sends[0].key === 'k-brawl' && sent.sends[0].text === 'For brawl', sent);
+
+    const reselect = await b.eval(`
+      const [a, b] = testChats;
+      await ChatUI.openKey(a.key);
+      window.attachGate = holdRequest();
+      const opening = ChatUI.openKey(b.key);
+      await attachGate.started;
+      const oldHidden = !$c('cFeed').checkVisibility({ visibilityProperty: true, opacityProperty: true });
+      // A live status change redraws the sidebar during the switch.
+      b.title += ' (updated)'; renderNav(); renderRail();
+      const marks = [...document.querySelectorAll('#nav .nav-chat[aria-current="true"]')].map(x => x.dataset.navopen);
+      const row = document.querySelector('#cRail [data-k="k-brawl"] .ri').getAttribute('aria-current');
+      document.querySelector('#cRail [data-k="k-bard"] .ri').click();
+      attachGate.release(); await opening;
+      return { oldHidden, marks, row, key: C.key, title: $c('cTitle').textContent, transcript: $c('cFeed').textContent, locked: !!$c('cText').closest('[inert]'),
+        right: C.key === a.key && $c('cTitle').textContent === a.title && $c('cFeed').textContent.includes('Transcript ' + a.sessionId) };
+    `);
+    t.check('selecting another thread hides the earlier conversation while waiting for its key',
+      reselect.oldHidden, reselect);
+    t.check('a status redraw keeps only the requested row marked in the sidebar and chat list',
+      reselect.marks.length === 1 && reselect.marks[0] === 'k-brawl' && reselect.row === 'true', reselect);
+    t.check('clicking back to the original rail row cancels a pending switch', reselect.right && !reselect.locked, reselect);
+
+    const late = await b.eval(`
+      const [a, b] = testChats;
+      window.partnerGate = holdRequest();
+      a.crew = { threads: { codex: 'partner-history' } };
+      const opening = ChatUI.openKey(a.key);
+      await partnerGate.started;
+      await ChatUI.openKey(b.key);
+      partnerGate.release(); await opening;
+      a.crew = null;
+      return { text: $c('cFeed').textContent, current: $c('cFeed').textContent.includes('Transcript ' + b.sessionId),
+        stale: $c('cFeed').textContent.includes('Transcript ' + a.sessionId) };
+    `);
+    t.check('a late partner history error cannot insert the previous conversation into this one', late.current && !late.stale, late);
+
+    const unlisted = await b.eval(`
+      const [a, b] = testChats;
+      await ChatUI.openKey(a.key);
+      S.activity = [a]; window.attachGate = holdRequest();
+      const opening = ChatUI.openKey(b.key);
+      await attachGate.started;
+      const locked = !!$c('cText').closest('[inert]');
+      attachGate.release(); await opening; S.activity = testChats;
+      return { locked, key: C.key };
+    `);
+    t.check('an unlisted chat opened from a link also locks the previous composer',
+      unlisted.locked && unlisted.key === 'k-brawl', unlisted);
+
+    const stream = await b.eval(`
+      const [a, b] = testChats, old = C.es;
+      await ChatUI.openKey(a.key);
+      old.fire('hello', JSON.stringify(b));
+      return { key: C.key, session: ChatUI.sessionId(), expected: a.sessionId, attached: C.info.key };
+    `);
+    t.check('a delayed stream greeting cannot replace the selected session or draft identity',
+      stream.session === stream.expected && stream.attached === 'k-bard', stream);
+
+    const steps = await b.eval(`
+      const list = railOpen().filter(x => x.source === 'app');
+      await ChatUI.openKey(list[0].key);
+      const oldApi = api, g = holdRequest();
+      let next = 0;
+      api = async (url, body) => {
+        if (url === '/api/chat/attach' && body.key === list[1].key) { next++; await g.wait(); }
+        return oldApi(url, body);
+      };
+      const p = switchRail(1); await g.started;
+      const q = switchRail(1);
+      g.release(); await Promise.all([p, q]); api = oldApi;
+      return { next, actual: C.key, expected: list[2].key };
+    `);
+    t.check('two quick keyboard steps advance twice without reloading the same chat',
+      steps.actual === steps.expected && steps.next === 1, steps);
+
+    const confirmed = await b.eval(`
+      const [a, b] = testChats;
+      await ChatUI.openKey(a.key);
+      const originalChoice = appChoice, g = holdRequest(), before = sends.length;
+      C.comps.codex = C.comp = { key: 'partner', provider: 'codex', state: 'busy' };
+      appChoice = async () => { await g.wait(); return 'now'; };
+      try {
+        $c('cText').value = 'Reply meant for bard';
+        const send = sendMessage();
+        await Promise.race([g.started, send]);
+        window.attachGate = holdRequest();
+        const open = ChatUI.openKey(b.key);
+        await attachGate.started;
+        g.release(); await send;
+        attachGate.release(); await open;
+        return { sent: sends.slice(before), key: C.key, draft: $c('cText').value };
+      } finally { appChoice = originalChoice; }
+    `);
+    t.check('confirming a previous chat’s reply during a switch cannot send or move the text',
+      !confirmed.sent.length && confirmed.key === 'k-brawl' && !confirmed.draft, confirmed);
+
+    const failed = await b.eval(`
+      const [a] = testChats, raw = api;
+      $c('cText').value = 'Keep this draft';
+      api = async (url, body) => { if (url === '/api/chat/attach') throw new Error('No longer running'); return raw(url, body); };
+      try { await ChatUI.openKey(a.key); } catch {} finally { api = raw; }
+      return { key: C.key, locked: !!$c('cText').closest('[inert]'), draft: $c('cText').value,
+        row: document.querySelector('#cRail [aria-current=true]')?.closest('[data-k]')?.dataset.k };
+    `);
+    t.check('a failed switch restores the original selection, draft and composer',
+      failed.key === 'k-brawl' && failed.row === 'k-brawl' && !failed.locked && failed.draft === 'Keep this draft', failed);
+
+    const offline = await b.eval(`
+      const [a, b] = testChats, raw = api, g = holdRequest();
+      api = async (url, body) => {
+        if (url === '/api/chat/send') { await g.wait(); throw Object.assign(new Error('Offline'), { offline: true }); }
+        return raw(url, body);
+      };
+      try {
+        const send = sendMessage(); await g.started;
+        await ChatUI.openKey(a.key);
+        g.release(); await send;
+        const queued = outboxAll().find(m => m.text === 'Keep this draft');
+        return { queued, correct: queued && queued.key === b.key && queued.sessionId === b.sessionId && queued.title === b.title,
+          leaked: $c('cFeed').textContent.includes('Keep this draft') };
+      } finally { api = raw; store('outbox', '[]'); }
+    `);
+    t.check('a send that goes offline after switching is queued only for the original thread',
+      offline.correct && !offline.leaked, offline);
+
+    const fromHistory = await b.eval(`
+      const [a, b] = testChats, raw = api, g = holdRequest();
+      api = async (url, body) => {
+        if (url === '/api/chat/open' && body.sessionId === b.sessionId) { await g.wait(); return b; }
+        return raw(url, body);
+      };
+      try {
+        const open = ChatUI.open({ sessionId: b.sessionId, initialText: 'Only for brawl' });
+        await g.started;
+        const waiting = { locked: !!$c('cText').closest('[inert]'),
+          row: document.querySelector('#nav .nav-chat[aria-current=true]')?.dataset.navopen };
+        await ChatUI.openKey(a.key);
+        g.release(); await open;
+        return { ...waiting, key: C.key, draft: $c('cText').value, title: $c('cTitle').textContent };
+      } finally { api = raw; }
+    `);
+    t.check('opening saved history selects its live row and cannot put its prompt into a later selection',
+      fromHistory.locked && fromHistory.row === 'k-brawl' && fromHistory.key === 'k-bard' && fromHistory.draft !== 'Only for brawl', fromHistory);
+
+    const mismatch = await b.eval(`
+      const [a, b, c] = testChats, raw = api;
+      api = async (url, body) => url === '/api/chat/attach' ? c : raw(url, body);
+      let rejected = false;
+      try { await ChatUI.openKey(b.key); } catch { rejected = true; } finally { api = raw; }
+      return { rejected, key: C.key, title: $c('cTitle').textContent, original: $c('cFeed').textContent.includes('Transcript ' + a.sessionId) };
+    `);
+    t.check('a response for the wrong chat key is rejected before changing the conversation',
+      mismatch.rejected && mismatch.key === 'k-bard' && mismatch.original, mismatch);
+
+    const account = await b.eval(`
+      const [a, b] = testChats, raw = api, g = holdRequest();
+      api = async (url, body) => {
+        if (url === '/api/chat/stop') { await g.wait(); return {}; }
+        if (url === '/api/chat/open') return a;
+        return raw(url, body);
+      };
+      try {
+        await ChatUI.openKey(a.key);
+        const switching = continueAs(S.accounts[0].id, { outOfUsage: false });
+        await g.started; await ChatUI.openKey(b.key); g.release(); await switching;
+        return { key: C.key, correct: $c('cFeed').textContent.includes('Transcript ' + b.sessionId) };
+      } finally { api = raw; }
+    `);
+    t.check('finishing an account switch cannot reopen a chat the user left',
+      account.key === 'k-brawl' && account.correct, account);
+
+    const watchPoll = await b.eval(`
+      const [a, b] = testChats, raw = api, poll = holdRequest();
+      const motion = Local.motion;
+      Local.motion = false; applyMotion();
+      try {
+        await ChatUI.watch({ sessionId: a.sessionId });
+        clearInterval(C.watchTimer);
+        api = async (url, body) => {
+          if (url.startsWith('/api/chat/history?')) {
+            await poll.wait();
+            return { items: [{ kind: 'user', text: 'Late watched message', images: [] }], start: 0 };
+          }
+          return raw(url, body);
+        };
+        const refresh = refreshWatch();
+        await poll.started;
+        window.attachGate = holdRequest();
+        const opening = ChatUI.openKey(b.key);
+        await attachGate.started;
+        poll.release(); await refresh;
+        const hidden = !$c('cFeed').checkVisibility({ visibilityProperty: true, opacityProperty: true });
+        api = raw; attachGate.release(); await opening;
+        return { hidden, key: C.key };
+      } finally { api = raw; Local.motion = motion; applyMotion(); }
+    `);
+    t.check('a watch refresh cannot reveal an old transcript during a switch with motion off',
+      watchPoll.hidden && watchPoll.key === 'k-brawl', watchPoll);
+
+    const restart = await b.eval(`
+      const [a, b] = testChats, raw = api;
+      ChatUI.close(true);
+      restartReturn(JSON.stringify({ at: Date.now(), chat: a.sessionId, view: 'hub' }));
+      api = async (url, body) => url === '/api/chat/open' ? a : raw(url, body);
+      try {
+        backFromRestart();
+        await ChatUI.openKey(b.key);
+        await new Promise(r => setTimeout(r, 800));
+        return { key: C.key, correct: $c('cFeed').textContent.includes('Transcript ' + b.sessionId) };
+      } finally { api = raw; }
+    `);
+    t.check('a delayed restart restore respects the chat selected during startup',
+      restart.key === 'k-brawl' && restart.correct, restart);
+  },
+}, {
   name: 'chat reading position',
   async run(t) {
     const f = fixture(), b = await t.open({ respond: f.respond });

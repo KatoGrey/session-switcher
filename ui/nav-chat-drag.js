@@ -23,6 +23,7 @@ const NavChatDrag = { d: null, holds: () => !!NavChatDrag.d && (NavChatDrag.d.on
     d.scroller = [d.row.closest('.nav-scroll'), $('nav')].find(el => el && /auto|scroll/.test(getComputedStyle(el).overflowY)) || null;
     d.s0 = d.scroller ? d.scroller.scrollTop : 0;
     d.on = true;
+    NavDrag.suppressClick = true;   // the release click is handled by ui/nav-order.js
     d.row.classList.add('nav-chat-dragging');
     for (const el of d.items) if (el !== d.row) el.classList.add('nav-chat-room');
     document.body.classList.add('nav-dragging');
@@ -65,14 +66,13 @@ const NavChatDrag = { d: null, holds: () => !!NavChatDrag.d && (NavChatDrag.d.on
   const end = e => {
     const d = NavChatDrag.d; if (!d || e.pointerId !== d.id || d.settling) return;
     if (!d.on) { NavChatDrag.d = null; if (NavDrag.held) { NavDrag.held = false; renderNav(); } return; }
-    NavDrag.dropped = Date.now();   // (the click that ends a drag doesn't also open the chat: ui/nav-order.js)
     settle(d, e.type === 'pointerup');
   };
   document.addEventListener('pointerup', end);
   document.addEventListener('pointercancel', end);
   document.addEventListener('keydown', e => {
     const d = NavChatDrag.d;
-    if (e.key === 'Escape' && d && d.on && !d.settling) { e.preventDefault(); e.stopPropagation(); NavDrag.dropped = Date.now(); NavDrag.escaped = d.id; settle(d, false); }
+    if (e.key === 'Escape' && d && d.on && !d.settling) { e.preventDefault(); e.stopPropagation(); settle(d, false); }
   }, true);
   function settle(d, keep) {
     d.settling = true;

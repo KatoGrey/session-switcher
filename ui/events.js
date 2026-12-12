@@ -558,7 +558,12 @@ function backFromRestart() {
   if (r.view === 'folder' && r.folder && S.projects.some(p => p.cwd === r.folder)) go('folder', r.folder);
   else if (r.view === 'recent') go('recent');
   else if (r.view === 'headless') go('headless');
-  if (r.chat) setTimeout(() => ChatUI.open({ sessionId: r.chat }).catch(() => {}), 600);
+  if (r.chat) {
+    const selection = openSeq;
+    setTimeout(() => {
+      if (selection === openSeq) ChatUI.open({ sessionId: r.chat }).catch(() => {});
+    }, 600);
+  }
   toast(r.chat ? 'Restarted. Your chats are back, and here’s where you were.' : 'Restarted. Your chats are back.', 3500);
 }
 $('updPill').addEventListener('click', wrap(restartApp));

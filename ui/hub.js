@@ -229,30 +229,30 @@ function chatState(x) {
 }
 // A chat's Draft label (ui/chat-drafts.js shows or hides it as its unsent message comes and goes).
 const draftTag = id => (window.ChatDrafts && id ? ChatDrafts.badge(id) : '');
-function navActivityRow(x, viewing, focused = false) {
+function navActivityRow(x, focused = false) {
   const state = x.pinnedOnly ? { dot: 'ash-dot', word: x.statusLabel || 'Closed' } : chatState(x);
   const preview = focused && !x.pinnedOnly ? focusPreview(x.partner && state.st !== ownStatus(x) ? x.partner : x, state.st) : '';
   const title = x.title || 'New chat';
   const attr = x.pinnedOnly ? `data-navchat="${esc(x.sessionId)}"` : `data-navopen="${esc(keyOf(x))}"`;
-  return `<button class="nav-i nav-chat ${esc(x.provider || '')}" ${attr} title="${esc(title)}${x.folder ? ` · ${esc(x.folder)}` : ''}" aria-current="${!!(viewing && lowId(x.sessionId) === viewing)}">${crestHtml(projectOf(x), 20, 'ni-crest')}<span class="ni-t">${draftTag(x.sessionId)}<span class="nc-t">${esc(title)}</span><small>${esc(state.word)}${x.folder ? ` · ${esc(x.folder)}` : ''}</small>${preview}</span><span class="${state.dot} nav-dot" aria-hidden="true"></span></button>`;
+  return `<button class="nav-i nav-chat ${esc(x.provider || '')}" ${attr} title="${esc(title)}${x.folder ? ` · ${esc(x.folder)}` : ''}" aria-current="${!!(window.ChatUI && ChatUI.isOpen() && ChatUI.isSelected(x))}">${crestHtml(projectOf(x), 20, 'ni-crest')}<span class="ni-t">${draftTag(x.sessionId)}<span class="nc-t">${esc(title)}</span><small>${esc(state.word)}${x.folder ? ` · ${esc(x.folder)}` : ''}</small>${preview}</span><span class="${state.dot} nav-dot" aria-hidden="true"></span></button>`;
 }
-function navFocusHtml(focused, viewing) {
+function navFocusHtml(focused) {
   if (!focused.length) return '';
   const expanded = !S.navFold.has('focus');
-  return `<section class="chat-focus-section" aria-label="In focus"><button class="nav-h fold" data-fold="focus" aria-expanded="${expanded}">In focus<span class="count">${focused.length}</span><span class="fold-c" aria-hidden="true">▾</span></button>${expanded ? `<div class="focus-rows">${focused.map(x => navActivityRow(x, viewing, true)).join('')}</div>` : ''}</section>`;
+  return `<section class="chat-focus-section" aria-label="In focus"><button class="nav-h fold" data-fold="focus" aria-expanded="${expanded}">In focus<span class="count">${focused.length}</span><span class="fold-c" aria-hidden="true">▾</span></button>${expanded ? `<div class="focus-rows">${focused.map(x => navActivityRow(x, true)).join('')}</div>` : ''}</section>`;
 }
 function navParts() {
   const A = awaiting().length, W = atWork().length;
   const total = S.projects.reduce((n, p) => n + p.sessions.length, 0);
   const { focused, pinned: closedPins, active: open } = navLists();
   const active = open.filter(x => !isCommander(x.sessionId) && !isChatFocused(x.sessionId));
-  const viewing = window.ChatUI && ChatUI.isOpen() && ChatUI.sessionId ? lowId(ChatUI.sessionId()) : null;
+  const viewing = window.ChatUI && ChatUI.isOpen() ? lowId(ChatUI.selectedSessionId()) : null;
   const provWord = c => ({ codex: ' · Codex', cursor: ' · Cursor', gemini: ' · Gemini', openclaw: ' · OpenClaw' })[provOf(c)] || '';
   const fold = (id, label, count, cls = '') => `<button class="nav-h prov ${cls} fold" data-fold="${id}" aria-expanded="${!S.navFold.has(id)}"><span class="pmark" aria-hidden="true"></span>${esc(label)}<span class="count">${count}</span><span class="fold-c" aria-hidden="true">▾</span></button>`;
   const provCls = c => (provOf(c) === 'claude' ? '' : provOf(c));
   // Open now: what each is doing, in words, one click from opening.
   const activeHtml = active.length ? `${fold('open', voice('Active now'), active.length, 'open')}
-    ${S.navFold.has('open') ? '' : active.map(x => navActivityRow(x, viewing)).join('')}` : '';
+    ${S.navFold.has('open') ? '' : active.map(x => navActivityRow(x)).join('')}` : '';
   // Pinned: projects, and chats that aren't open just now (open ones are in the list above).
   const pinnedP = [...S.pins].map(cwd => S.projects.find(p => p.cwd === cwd)).filter(Boolean);
   const pinnedC = closedPins.map(x => sessionById(x.sessionId)).filter(([c]) => c);
@@ -274,7 +274,7 @@ function navParts() {
     <button type="button" class="nav-i nav-subagents" data-shell-subagents><span class="glyph" aria-hidden="true">⋔</span><span class="ni-t">Subagents</span></button>`;
   const secs = navSectionList({ tools: `<div class="nav-tools">${navCommanderHtml()}${routinesNav()}${aideNav()}</div>`, pinned: pinnedHtml, projects: navProjectsHtml(), active: activeHtml, recent: recentHtml, headless: typeof navHeadlessHtml === 'function' ? navHeadlessHtml(viewing) : '', groups: navGroupsHtml(), subs: navFamiliesHtml() });
   const foot = `<p class="nav-foot">${S.appVersion ? `Session Switcher ${esc(S.appVersion)}. ` : ''}Your chats never leave this PC.</p>`;
-  return { dest, focus: navFocusHtml(focused, viewing), secs, foot };
+  return { dest, focus: navFocusHtml(focused), secs, foot };
 }
 function navHtml() {
   const parts = navParts();
@@ -357,7 +357,7 @@ function navSagaHtml() {
       <span class="seal-t"><span class="seal-k">${blocked ? 'Blocked' : 'Working as'}</span><span class="seal-n">${esc(a ? a.name : 'No account')}</span><span class="seal-e">${esc(a && a.signedIn ? (a.email || 'Signed in') : 'Not signed in')}</span></span>
       <span class="seal-caret">${ICON.caret}</span>
     </button>
-    ${navFocusHtml(navLists().focused, lowId(window.ChatUI?.isOpen() && ChatUI.sessionId()))}
+    ${navFocusHtml(navLists().focused)}
     <div class="nav-h">${esc(voice('Begin'))}</div>
     <button class="nav-i" data-view="hub" aria-current="${S.view === 'hub'}"><span class="glyph" aria-hidden="true">✦</span><span class="ni-t">${esc(voice('The hub'))}</span>${A ? `<span class="tag gilt">${A}</span>` : W ? `<span class="tag">${W}</span>` : ''}</button>
     ${navCommanderHtml()}

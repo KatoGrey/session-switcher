@@ -237,7 +237,7 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
   const rulesOut = () => ({ gemini: { path: `${bard}\\GEMINI.md`, exists: false, text: '' }, scope: 'project', cwd: bard, ...rules, same: rules.claude.text.trim() === rules.codex.text.trim() });
   if (desktopStub) await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__asked = []; window.__set = []; window.__keys = ${JSON.stringify(desktopStub)}; window.desktop = { platform: 'win32', status() {}, onOpen() {}, onDo() {}, onUpdate() {}, onSeen(f) { window.__seen = f; f(true); }, update: async () => null, checkUpdates: async () => null, settings: async () => ({ aideKey: 'Alt+Q', aideLookKey: 'Alt+Shift+Q', aideOn: true, aideOk: true, aideLookOk: true, hotkey: 'CommandOrControl+Shift+Space', version: 'test', ...window.__keys }), set: async p => { window.__set.push(p); Object.assign(window.__keys, p); const busy = (window.__keys.taken || []).includes(p.aideKey); if (p.aideKey && !busy) window.__keys.aideOk = true; return { ...window.__keys, aideOk: !busy && window.__keys.aideOk !== false }; }, aide: { onShow(f) { window.__show = f; }, onShot(f) { window.__shot = f; }, onHidden() {}, onPinned(f) { window.__pinned = f; }, onMoved(f) { window.__moved = f; }, ask: async (w, v) => { window.__asked.push([w, v]); return w === 'look' ? (window.__lookAnswer || { mediaType: 'image/png', data: 'iVBORw0KGgo=' }) : null; } } };` });
   const aideState = { on: !!aide, who: 'claude:opus', alpha: 100 };
-  const aideNotes = new Map(), aideOpened = new Map();
+  const aideNotes = new Map(), aideOpened = new Map(), attachedChats = new Map();
   let aideNewId = 0;
   const aideData = () => ({ ...aideState, assistants: AIDE_ASSISTANTS(), groups: (aide === 'empty' ? [{ key: 'general', name: 'General', chats: [], updated: 0 }] : AIDE_GROUPS()).map(g => ({ ...g, hasNotes: !!(aideNotes.get(g.key) || {}).text })) });
   const skillsDemo = require('./demo-skills').createSkillsDemo();
@@ -347,8 +347,16 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
       }
       return { body: info };
     }
-    if (p === '/api/chat/attach' && String(body.key).startsWith('k-aide')) return { body: { ...info, key: 'k-aide', sessionId: 'aide-1', title: 'A question', folder: 'companion', ...(aideOpened.get(body.key) || {}), attached: true, companionKey: null, companionThread: null, crew: null, mate: null } };
-    if (p === '/api/chat/attach') return { body: compInfo };
+    if (p === '/api/chat/attach' && String(body.key).startsWith('k-aide')) return { body: { ...info, key: body.key, sessionId: 'aide-1', title: 'A question', folder: 'companion', ...(aideOpened.get(body.key) || {}), attached: true, companionKey: null, companionThread: null, crew: null, mate: null } };
+    if (p === '/api/chat/attach') {
+      // As on the server, attach and the stream greeting identify the requested chat.
+      const row = activity.find(x => x.key === body.key);
+      const attached = row && !row.parentKey
+        ? { ...info, ...row, companionKey: null, companionThread: null, crew: null, mate: null, attached: true }
+        : { ...compInfo, key: body.key, attached: true };
+      attachedChats.set(body.key, attached);
+      return { body: attached };
+    }
     if (p === '/api/aide') return { body: aideData() };
     if (p === '/api/aide/settings') { Object.assign(aideState, body); return { body: aideData() }; }
     if (p === '/api/voice/status' || p === '/api/voice/config' || p === '/api/voice/unload') {
@@ -438,7 +446,7 @@ async function install(b, { aide = false, desktopStub = null, live = true, state
     if (p === '/api/chat/events' && q.get('key') === 'k-gem') return { type: 'text/event-stream', body: 'retry: 600000\n\n' + sse([['hello', { key: 'k-gem', provider: 'gemini', state: 'ready' }], ['chat', { kind: 'state', state: 'ready', seq: 1 }, 1], ['replayed', {}]]) };
     if (p === '/api/chat/events') {
       const comp = (q.get('key') || '').includes('cx');
-      const evs = [['hello', aideOpened.get(q.get('key')) || (comp ? compInfo : info)]];
+      const evs = [['hello', aideOpened.get(q.get('key')) || attachedChats.get(q.get('key')) || (comp ? compInfo : info)]];
       if (live && !comp) evs.push(['chat', { kind: 'state', state, seq: 1 }, 1]);
       if (live && !comp) events.forEach((ev, i) => evs.push(['chat', { ...ev, seq: i + 2 }, i + 2]));
       evs.push(['replayed', {}]);   // as the real server does, after its replay

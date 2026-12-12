@@ -673,8 +673,8 @@ function restoreDraft() {
 function clearDraft() { clearTimeout(draftTimer); draftTimer = null; const k = draftKey(); syncDraft(C.sessionId, ''); try { if (k) { localStorage.removeItem(k); localStorage.removeItem(`${k}:at`); } if (C.info && C.info.cwd) localStorage.removeItem(`draft:new:${C.provider}:${C.info.cwd}`); } catch { /* fine */ } }
 
 async function sendMessage() {
-  // A switch to another chat is waiting: the header already shows that one, but this box still belongs to the last.
-  if (C.switching) return;
+  // The selected chat, live connection and draft must agree before even a keyboard shortcut can send.
+  if (C.switching || (!C.key && !(C.watch && C.provider === 'openclaw'))) return;
   // An OpenClaw session: the message becomes a follow-up turn in that session (through
   // the agent's own CLI; it carries on in OpenClaw). One at a time.
   if (C.provider === 'openclaw' && C.watch && C.watch.sessionId) {
@@ -705,7 +705,7 @@ async function sendMessage() {
   let text = typed;
   if (!text.trim() && !C.attachments.length && !(C.files || []).length) return;
   if (C.converting) { toast('Still preparing your pictures; send again in a moment.'); return; }
-  const gen0 = C.gen, key0 = C.key, draft0 = draftKey(), id0 = C.sessionId, prov0 = C.provider, sentImgs = C.attachments.slice(), sentFiles = (C.files || []).filter(f => f.rel);
+  const gen0 = C.gen, key0 = C.key, title0 = C.info && C.info.title, draft0 = draftKey(), id0 = C.sessionId, prov0 = C.provider, sentImgs = C.attachments.slice(), sentFiles = (C.files || []).filter(f => f.rel);
   // Clears only what was sent, and only in the same chat: anything typed meanwhile stays.
   const clear = () => {
     if (C.key !== key0) {
@@ -793,7 +793,7 @@ async function sendMessage() {
       const other = busy.map(k => PROV_NAME[k]).join(' and '), is = busy.length > 1 ? 'are' : 'is', to = PROV_NAME[me];
       const pick = await appChoice(`${other} ${is} still working.\n\nSend it to ${to} when ${busy.length > 1 ? 'they’re' : `${other} is`} done, so they don't edit the same files at once, or send it now and let ${busy.length > 1 ? 'them all' : 'both'} work?`,
         [{ v: 'after', label: `When ${other} ${is} done`, kind: 'prime' }, { v: 'now', label: 'Send now' }, { v: '', label: 'Cancel', kind: 'quiet' }]);
-      if (!pick || gen0 !== C.gen) return;
+      if (!pick || C.switching || gen0 !== C.gen || key0 !== C.key) return;
       after = pick === 'after';
     }
   }
@@ -838,7 +838,7 @@ async function sendMessage() {
     try { r = await api('/api/chat/send', { key: key0, text, images, ...(refs.length ? { refs } : {}), ...to, ...(after ? { after: true } : {}) }); } catch (err) {
       // No connection (the phone left the Wi-Fi): a plain message waits here and goes when it's back.
       if (!err.offline || images.length || target !== 'main' || !key0) throw err;
-      outboxAdd({ key: key0, sessionId: id0, title: C.info && C.info.title, text });
+      outboxAdd({ key: key0, sessionId: id0, title: title0, text });
       clear();
       return;
     }

@@ -83,6 +83,8 @@ function unansweredToClaude() {
 // last message back in the box to send again (when it ran out; asked for from the menu, nothing was lost).
 // A Codex chat does the same with your Codex accounts (they share one list of conversations).
 async function continueAs(accountId, { outOfUsage = true } = {}) {
+  if (C.switching) return;
+  const selection = openSeq;
   const prov = C.provider === 'codex' ? 'codex' : 'claude';
   const a = prov === 'codex' ? codexAcct(accountId) : S.accounts.find(x => x.id === accountId); if (!a) return;
   const name = a.name || PROV_NAME[prov];
@@ -94,16 +96,18 @@ async function continueAs(accountId, { outOfUsage = true } = {}) {
     const cwd = C.info && C.info.cwd, typed = $c('cText').value;
     if (!cwd) return;
     await api('/api/chat/stop', { key: C.key, switching: true }).catch(() => {});
+    if (selection !== openSeq) return;
     await openChatView({ cwd, mode: 'new', accountId, provider: prov, separate: true });
-    if (!ChatUI.isOpen()) return;
+    if (!ChatUI.isOpen() || openSeq !== selection + 1 || C.switching) return;
     if (typed.trim() && !$c('cText').value.trim()) placeText(typed, true);
     toast(`This chat starts as ${name}.`, 4000);
     return;
   }
   const last = outOfUsage ? unansweredToClaude() || lastToClaude() : '';
   await api('/api/chat/stop', { key: C.key, switching: true }).catch(() => {});
+  if (selection !== openSeq) return;
   await openChatView({ sessionId: id, mode: 'resume', accountId, provider: prov });
-  if (!ChatUI.isOpen() || C.sessionId !== id) return;
+  if (!ChatUI.isOpen() || openSeq !== selection + 1 || C.sessionId !== id || C.switching) return;
   if (last) putInBox(last);
   // Codex's other account couldn't take the conversation over yet (the one before still had it).
   if (prov === 'codex' && C.info && C.info.accountId && C.info.accountId !== accountId) { toast(`It’s still running as ${(codexAcct(C.info.accountId) || {}).name || 'the same account'}: it couldn’t move to ${name} yet. Try again in a moment.`, 8000); return; }

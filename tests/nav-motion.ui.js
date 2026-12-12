@@ -904,14 +904,6 @@ module.exports = [
       await sleep(700);
       await b.eval(`Look.set({ theme: 'studio-dark', mode: 'dark' }); go('hub'); return 1`);
       await sleep(800);
-      // The stand-in server answers every reattach with the same chat: here each open chat reattaches as itself.
-      await b.eval(`const raw = api;
-        api = async (url, body) => {
-          const r = await raw(url, body);
-          const act = url === '/api/chat/attach' && body && r && r.key !== body.key ? findActivity(body.key) : null;
-          return act ? { ...r, key: act.key, sessionId: act.sessionId, provider: act.provider || 'claude', title: act.title, folder: act.folder, cwd: act.cwd, accountId: act.accountId, accountName: act.accountName, companionKey: null, companionThread: null, crew: null, mate: null, parentKey: null } : r;
-        };
-        return 1`);
       const helpers = `
         const chat = $c('chat');
         const marks = () => [...document.querySelectorAll('#nav .nav-chat[aria-current="true"]')].map(x => x.dataset.navopen || x.dataset.navchat);
@@ -1013,12 +1005,13 @@ module.exports = [
         && rapid.end.marks.length === 1 && rapid.end.marks[0] === rapid.aKey, rapid);
 
       // 3. An older open that fails late doesn't take down the ghost of the newer one.
+      // Start in a third chat so neither request can reuse the one already open.
       const late = await b.eval(`return (async () => {
         ${helpers}
         const list = railOpen();
-        if (list.length < 2) return { count: list.length };
+        if (list.length < 3) return { count: list.length };
         const A = list[0], B = list[1];
-        await ChatUI.openKey(A.key);
+        await ChatUI.openKey(list[2].key);
         await wait(450);
         const origApi = api, gb = gate(), ga = gate();
         let holdA = false;
@@ -1044,8 +1037,7 @@ module.exports = [
         late.count >= 2 && late.hadGhost && late.mid.ghost && late.mid.swapping && late.mid.locked
         && late.end.key === late.aKey && !late.end.locked && !late.end.ghost, late);
 
-      // 3b. A slow open: past the ghost's moment, the last chat isn't shown again under the next one's header; the ghost
-      //     becomes the loading skeleton until the next chat is in.
+      // 3b. A slow open keeps the loading skeleton until the next chat is in.
       const slow = await b.eval(`return (async () => {
         ${helpers}
         const list = railOpen();
@@ -1096,8 +1088,7 @@ module.exports = [
         watched.count >= 2 && !watched.right.ghost && !watched.right.swapping && !watched.right.locked && watched.right.dir === null
         && watched.end.watching && watched.end.title === watched.end.otherTitle && !watched.end.ghost && watched.end.scrollOpacity === '1', watched);
 
-      // 5. The ghost lines up with the chat it copies at a bigger text size, can't be reached with Tab, and the hidden
-      //    chat under it takes no input meanwhile.
+      // 5. The loading placeholder follows the conversation column at a bigger text size.
       const ghostFit = await b.eval(`return (async () => {
         ${helpers}
         const list = railOpen();
@@ -1108,24 +1099,23 @@ module.exports = [
         await ChatUI.openKey(A.key);
         await wait(450);
         const sc = $c('cScroll'), feed = $c('cFeed'), scr = sc.getBoundingClientRect();
-        const real = [...feed.children].filter(x => !x.hidden && x.id !== 'cEarlier' && x.getBoundingClientRect().height && x.getBoundingClientRect().bottom > scr.top && x.getBoundingClientRect().top < scr.bottom).pop();
-        const rr = real ? real.getBoundingClientRect() : null;
+        const rr = feed.getBoundingClientRect();
         const origApi = api, g = gate();
         api = async (url, body) => { if (url === '/api/chat/attach' && body && body.key === B.key) await g.p; return origApi(url, body); };
         try {
           const pB = ChatUI.openKey(B.key);
           await wait(40);
           const ghost = document.querySelector('.c-main > .c-ghost');
-          const clones = ghost ? [...ghost.querySelectorAll('.c-ghost-feed > *')] : [];
-          const gr = clones.length ? clones[clones.length - 1].getBoundingClientRect() : null;
+          const gr = ghost?.querySelector('.c-ghost-feed')?.getBoundingClientRect();
           const mid = { ghost: !!ghost, ghostInert: !!(ghost && ghost.inert), scrollInert: sc.inert,
-            dTop: rr && gr ? Math.round(gr.top - rr.top) : null, dLeft: rr && gr ? Math.round(gr.left - rr.left) : null, dWidth: rr && gr ? Math.round(gr.width - rr.width) : null };
+            aligned: !!gr && Math.abs(gr.top - scr.top) <= 2 && Math.abs(gr.left - rr.left) <= 2 && Math.abs(gr.width - rr.width) <= 2,
+            placeholder: !!ghost?.querySelector('.c-skel') && !ghost.textContent.trim() };
           g.open(); await pB; await wait(450);
           return { count: list.length, mid, after: { scrollInert: sc.inert } };
         } finally { api = origApi; root.style.removeProperty('--look-ui'); if (oldText) root.style.setProperty('--look-text', oldText); else root.style.removeProperty('--look-text'); }
       })()`);
-      t.check('at a bigger text size the switch ghost sits exactly over what it copies',
-        ghostFit.count >= 2 && ghostFit.mid.ghost && Math.abs(ghostFit.mid.dTop) <= 2 && Math.abs(ghostFit.mid.dLeft) <= 2 && Math.abs(ghostFit.mid.dWidth) <= 2, ghostFit);
+      t.check('at a bigger text size only the loading placeholder appears in the conversation column',
+        ghostFit.count >= 2 && ghostFit.mid.aligned && ghostFit.mid.placeholder, ghostFit);
       t.check('the switch ghost is inert, and so is the hidden chat under it until the next one shows',
         ghostFit.mid.ghostInert && ghostFit.mid.scrollInert && !ghostFit.after.scrollInert, ghostFit);
 
@@ -1211,14 +1201,6 @@ module.exports = [
       await sleep(700);
       await b.eval(`Look.set({ theme: 'studio-dark', mode: 'dark' }); go('hub'); return 1`);
       await sleep(800);
-      // (As in the suite above: each open chat reattaches as itself.)
-      await b.eval(`const raw = api;
-        api = async (url, body) => {
-          const r = await raw(url, body);
-          const act = url === '/api/chat/attach' && body && r && r.key !== body.key ? findActivity(body.key) : null;
-          return act ? { ...r, key: act.key, sessionId: act.sessionId, provider: act.provider || 'claude', title: act.title, folder: act.folder, cwd: act.cwd, accountId: act.accountId, accountName: act.accountName, companionKey: null, companionThread: null, crew: null, mate: null, parentKey: null } : r;
-        };
-        return 1`);
       const helpers = `
         const chat = $c('chat');
         const marks = () => [...document.querySelectorAll('#nav .nav-chat[aria-current="true"]')].map(x => x.dataset.navopen || x.dataset.navchat);

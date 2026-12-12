@@ -17,15 +17,22 @@ function headerAccount(id, fallbackName) {
 }
 function refreshChatUsage() { if (!$c('chat').hidden) { headerAccount(C.info ? C.info.accountId : null, C.info ? C.info.accountName : ''); renderLedgerSoon(); } }
 function isViewing(x) {
-  if (!x || $c('chat').hidden) return false;
+  if (!x || $c('chat').hidden || $c('chat').classList.contains('closing')) return false;
   if (C.key && x.key) return x.key === C.key || Object.values(C.comps).some(c => c && c.key === x.key);
   const sid = C.watch ? C.watch.sessionId : C.sessionId;
   return !!(sid && x.sessionId && x.sessionId.toLowerCase() === String(sid).toLowerCase());
 }
+// Clicks and keyboard steps follow the most recent selection, even before it attaches.
+// isViewing still describes the live chat (notifications, split view and close actions).
+function isSelected(x) {
+  if (!pendingSwitch) return isViewing(x);
+  if (pendingSwitch.key && x.key) return pendingSwitch.key === x.key;
+  return !!(pendingSwitch.sessionId && x.sessionId && lowId(pendingSwitch.sessionId) === lowId(x.sessionId));
+}
 function railItem(x) {
   const draft = window.ChatDrafts?.badge(x.sessionId || x.startedAs) || '';
   // A pinned chat that isn't running: it stays listed, and a click opens it again.
-  if (x.pinnedOnly) return `<li><button type="button" class="ri closed" data-navchat="${esc(x.sessionId)}" aria-current="${isViewing(x)}">${crestHtml(projectOf(x), 28, 'ri-crest')}<span class="ash-dot ri-dot" aria-hidden="true"></span><span class="ri-t"><span class="ri-n">${draft}${esc(x.title || 'New chat')}</span><span class="ri-s">${esc(x.statusLabel || 'Closed')}${x.folder ? ` · ${esc(x.folder)}` : ''}</span></span></button></li>`;
+  if (x.pinnedOnly) return `<li><button type="button" class="ri closed" data-navchat="${esc(x.sessionId)}" aria-current="${isSelected(x)}">${crestHtml(projectOf(x), 28, 'ri-crest')}<span class="ash-dot ri-dot" aria-hidden="true"></span><span class="ri-t"><span class="ri-n">${draft}${esc(x.title || 'New chat')}</span><span class="ri-s">${esc(x.statusLabel || 'Closed')}${x.folder ? ` · ${esc(x.folder)}` : ''}</span></span></button></li>`;
   const st = statusOf(x), w = x.partner && st !== ownStatus(x) ? x.partner : x;   // w: the one the status is about
   const dot = NEEDS.has(st) ? 'gilt-dot' : st === 'working' ? (w.source === 'app' ? 'ember-dot' : 'violet-dot') : st === 'reply' ? 'reply-dot' : st === 'ended' ? 'ash-dot' : x.source === 'app' ? 'ready-dot' : 'violet-dot';
   const doing = x.keep && !WORKING.has(w.phase) ? 'Keeps working' : w.phase === 'tool' && (w.detail || w.tool) ? `${VERB_NOW[w.tool] || 'Using'} ${w.detail || w.tool}` : w.phase === 'writing' ? 'Writing…' : w.phase === 'starting' ? 'Starting…' : 'Thinking…';
@@ -36,7 +43,7 @@ function railItem(x) {
   const outside = x.source !== 'app' ? ` title="${x.source === 'terminal' ? 'Running in a terminal window, not in this app: click to watch it here' : 'Used in another app (like the desktop app) in the last few minutes'}"` : '';
   const preview = isChatFocused(x.sessionId) && st !== 'working' ? focusPreview(w, st) : '';
   const gitStat = window.GitWorkUI ? GitWorkUI.badgeHtml(x.cwd) : '';
-  return `<li><button type="button" class="ri ${NEEDS.has(st) ? 'needs' : st === 'reply' ? 'replied' : ''}${x.source !== 'app' ? ' outside' : ''}${window.Split && Split.shows(x) ? ' beside' : ''}" aria-current="${isViewing(x)}"${outside}>${crestHtml(projectOf(x), 28, 'ri-crest')}<span class="${dot} ri-dot" aria-hidden="true"></span><span class="ri-t"><span class="ri-n">${draft}${pin}${esc(x.title || 'New chat')}</span><span class="ri-s">${esc(sub)}${x.folder ? ` · ${esc(x.folder)}` : ''}${gitStat}</span>${preview}</span></button></li>`;
+  return `<li><button type="button" class="ri ${NEEDS.has(st) ? 'needs' : st === 'reply' ? 'replied' : ''}${x.source !== 'app' ? ' outside' : ''}${window.Split && Split.shows(x) ? ' beside' : ''}" aria-current="${isSelected(x)}"${outside}>${crestHtml(projectOf(x), 28, 'ri-crest')}<span class="${dot} ri-dot" aria-hidden="true"></span><span class="ri-t"><span class="ri-n">${draft}${pin}${esc(x.title || 'New chat')}</span><span class="ri-s">${esc(sub)}${x.folder ? ` · ${esc(x.folder)}` : ''}${gitStat}</span>${preview}</span></button></li>`;
 }
 // The rail: chats you pinned (they stay, running or not), then the rest of what's open, each list in
 // the order you dragged it into. Chats it hasn't placed yet keep their places after those.
@@ -105,11 +112,11 @@ function renderRail() {
 }
 function switchRail(step) {
   const list = railOpen(); if (!list.length) return;
-  const i = list.findIndex(isViewing);
+  const i = list.findIndex(isSelected);
   // (A chat already showing beside this one is skipped: it's in view.)
   for (let n = 1; n <= list.length; n++) {
     const next = list[(i + step * n + list.length * n) % list.length];
-    if (next && !isViewing(next) && !(window.Split && Split.shows(next))) return openActivity(next);
+    if (next && !isSelected(next) && !(window.Split && Split.shows(next))) return openActivity(next);
   }
 }
 // Where to go when the chat you're in is closed: the next open one down the list, else the one above.
@@ -139,14 +146,17 @@ function moveInRail(step) {
 // the list moves until you let go: the chat lifts and follows the pointer, the others slide aside to
 // open its new place, and on release it settles into it. Esc puts it back. Near the list's top or
 // bottom edge, the list scrolls.
-const Rail = { drag: null, dropped: 0 };
+const Rail = { drag: null, suppressClick: false };
 function railDown(e) {
+  // A fresh press can never be the release of an earlier drag.
+  Rail.suppressClick = false;
   const ri = e.target.closest('.rail-list .ri');
   if (!ri || e.button !== 0 || e.pointerType === 'touch' || Rail.drag) return;
   const li = ri.closest('li');
   Rail.drag = { li, list: li.parentElement, x0: e.clientX, y0: e.clientY, y: e.clientY, id: e.pointerId, on: false };
 }
 function railStart(d) {
+  Rail.suppressClick = true;
   d.items = [...d.list.children].filter(el => el.dataset.k && !el.classList.contains('flip-ghost'));
   for (const el of d.items) for (const a of el.getAnimations()) a.finish();
   d.from = d.to = d.items.indexOf(d.li);
@@ -200,7 +210,6 @@ function railScroll(d) {
 function railUp(e) {
   const d = Rail.drag; if (!d || e.pointerId !== d.id || d.settling) return;
   if (!d.on) { Rail.drag = null; return; }
-  Rail.dropped = Date.now();
   railSettle(d, e.type === 'pointerup');
 }
 // Letting go: the chat settles into its new place (or back into its old one), and only then does the
@@ -229,7 +238,7 @@ function railSettle(d, keep) {
 }
 
 /* ---------- open / close ---------- */
-function findSession(id) { const want = String(id || '').toLowerCase(); for (const p of S.projects) { const s = p.sessions.concat(p.done || [], p.headless || []).find(x => x.id.toLowerCase() === want); if (s) return [s, p]; } return [null, null]; }
+function findSession(id) { return id ? sessionById(id) : [null, null]; }
 
 // A chat's latest page, fetched a moment early (you hovered it, or pressed Alt to switch with Alt+↑/↓),
 // so opening it is instant. Kept for twenty seconds; consumed once so fresh fetches stay honest.
@@ -304,7 +313,7 @@ async function loadHistory(before) {
   const first = rows.find(r => r.it.at), since = h.start > 0 && first ? Date.parse(first.it.at) : -Infinity;
   for (const kind of Object.keys(C.compHist)) {
     const theirs = await partnerBack(kind, since, gen, before === undefined);
-    if (theirs === null) return null;
+    if (gen !== C.gen || theirs === null) return null;   // a failed partner request may also finish after a switch
     rows = mergeHelper(rows, theirs, kind);
   }
   const tmp = document.createElement('div');
@@ -403,13 +412,20 @@ function mergeHelper(rows, items, kind = partnerProv()) {
   return out;
 }
 
+async function attachChat(key) {
+  const info = await api('/api/chat/attach', { key });
+  if (!key || info?.key !== key) throw new Error('The app returned a different chat. Please reopen the one you selected.');
+  return info;
+}
 function connect() {
   if (C.es) C.es.close();
-  const key = C.key;
-  C.es = liveChat(key, C.lastSeq);
-  C.es.addEventListener('hello', e => {
+  const key = C.key, stream = liveChat(key, C.lastSeq);
+  C.es = stream;
+  stream.addEventListener('hello', e => {
+    if (C.es !== stream) return;
     try {
       const info = JSON.parse(e.data);
+      if (info.key && info.key !== key) return;
       C.info = { ...C.info, ...info };
       if (info.sessionId && info.sessionId !== C.sessionId) { C.sessionId = info.sessionId; syncFav(); }
       headerAccount(info.accountId, info.accountName);
@@ -417,9 +433,9 @@ function connect() {
       if (info.context) setCtx('main', info.context);
     } catch { /* ignore */ }
   });
-  C.es.addEventListener('chat', e => { if (C.key !== key) return; try { feedIn(JSON.parse(e.data), 'main'); } catch (err) { console.error(err); } });
-  C.es.addEventListener('replayed', () => { if (C.key === key) { replayed('main'); window.ChatReading?.replayed(); } });
-  C.es.onerror = () => { if (C.state === 'ended' && C.es) { C.es.close(); C.es = null; } };
+  stream.addEventListener('chat', e => { if (C.es !== stream) return; try { feedIn(JSON.parse(e.data), 'main'); } catch (err) { console.error(err); } });
+  stream.addEventListener('replayed', () => { if (C.es === stream) { replayed('main'); window.ChatReading?.replayed(); } });
+  stream.onerror = () => { if (C.es === stream && C.state === 'ended') { stream.close(); C.es = null; } };
 }
 
 function reset() {
@@ -520,7 +536,7 @@ function growFrom(chat) {
     pg.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.972)', opacity: 0.55 }], { duration: 220, easing: 'cubic-bezier(.16, 1, .3, 1)' });
   }
 }
-let pendingChatDir = null, pendingGhost = null, ghostTimer = 0, ghostSince = 0;
+let pendingChatDir = null, pendingGhost = null;
 // A switch to another chat shows that chat's header at once, before it has opened. Until it opens, this keeps what the
 // header showed before (so a switch that fails or is overtaken can put it back exactly), and the message box and the
 // header's controls are locked, so nothing is sent to or done in the chat that is still open underneath.
@@ -528,6 +544,7 @@ let pendingSwitch = null, switchSeq = 0;   // (switchSeq: counts switches begun,
 function lockSwitch(on) {
   const chat = $c('chat');
   C.switching = on;
+  chat.setAttribute('aria-busy', String(on));
   for (const el of chat.querySelectorAll('.c-dock, .c-head .c-meta, .c-head .c-icons')) el.inert = on;
   $c('cScroll').inert = on || chat.classList.contains('chat-swapping');
 }
@@ -541,13 +558,11 @@ function headerSnap() {
     acct: { hidden: acct.hidden, html: acct.innerHTML, title: acct.title, ring: chat.style.getPropertyValue('--acct') },
     prov: ['codex', 'cursor', 'gemini'].filter(k => chat.classList.contains(k)) };
 }
-// The sidebar's rows are drawn again from what is really open (the switch marked the next chat's row by hand, and the
-// sidebar only redraws a part whose content changed, so it would keep that mark).
+// Both lists derive their marks from the selection. Let their normal keyed rendering
+// update just the changed sections, including when a live update races the switch.
 function refreshNavMarks() {
-  const nav = $('nav'); if (!nav) return;
-  for (const sec of nav.querySelectorAll('.nav-sec')) sec._h = null;
-  nav._focusH = null; nav._h = null;
-  if (typeof renderNav === 'function') renderNav();
+  renderNav();
+  renderRail();
 }
 // A switch that failed, or was overtaken by anything other than another switch: everything it changed goes back.
 function undoPreview(seq) {
@@ -581,24 +596,10 @@ function undoPreview(seq) {
   }
   if (window.ChatReading) { ChatReading.start(); ChatReading.restore(); }
 }
-// The ghost holds the last chat in view for a moment. If the next chat is still opening after that, the ghost turns into
-// the loading skeleton instead of showing the last chat again under the next one's header (it gives up after 20 s).
-function ghostWait() {
-  ghostTimer = 0;
-  const ghost = $c('cScroll')?.parentElement?.querySelector(':scope > .c-ghost');
-  const opening = pendingSwitch || (C.key && !C.ready && !C.watch);
-  if (!ghost || !opening || (!pendingSwitch && Date.now() - ghostSince > 20000)) { clearChatGhost(); return; }
-  const inner = ghost.querySelector('.c-ghost-feed');
-  if (inner && !inner.querySelector('.c-skel')) {
-    // (Where the chat's own skeleton would be: within the conversation's column, in the ghost's zoomed units.)
-    const f = $c('cFeed'), fr = f.getBoundingClientRect(), sr = $c('cScroll').getBoundingClientRect(), cs = getComputedStyle(f), z = f.currentCSSZoom || 1;
-    const padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0;
-    inner.innerHTML = `<div class="c-skel" aria-hidden="true" style="position:absolute;top:${(parseFloat(cs.paddingTop) || 0) + 10}px;left:${(fr.left - sr.left) / z + padL}px;width:${Math.max(0, fr.width / z - padL - padR)}px"><i class="u"></i><i></i><i class="s"></i><i class="u"></i><i></i></div>`;
-  }
-  ghostTimer = setTimeout(ghostWait, 1400);
-}
+// A placeholder has the same bounds as the incoming feed. Never clone messages from
+// the outgoing conversation under another title, even for a single frame.
+const chatSkeleton = '<div class="c-skel" aria-hidden="true"><i class="u"></i><i></i><i class="s"></i><i class="u"></i><i></i></div>';
 function clearChatGhost() {
-  clearTimeout(ghostTimer); ghostTimer = 0;
   pendingGhost = null;
   const chat = $c('chat');
   if (chat) chat.classList.remove('chat-swapping');
@@ -608,74 +609,21 @@ function clearChatGhost() {
 }
 function createChatGhost(dir) {
   const sc = $c('cScroll'), feed = $c('cFeed'), main = sc?.parentElement;
-  if (!main || !sc || !feed || !motionOk() || document.hidden) return null;
   clearChatGhost();
-  const scRect = sc.getBoundingClientRect();
-  if (!scRect.width || !scRect.height) return null;
-  const kids = feed.children;
-  if (!kids.length) return null;
-  const visible = [];
-  const fromEnd = sc.scrollTop > Math.max(0, sc.scrollHeight - sc.clientHeight) / 2;
-  if (fromEnd) {
-    for (let i = kids.length - 1; i >= 0; i--) {
-      const child = kids[i];
-      if (child.hidden || child.id === 'cEarlier') continue;
-      const r = child.getBoundingClientRect();
-      if (!r.height) continue;
-      if (r.bottom < scRect.top - 40) break;
-      if (r.top > scRect.bottom + 40) continue;
-      visible.push({ child, top: r.top - scRect.top, left: r.left - scRect.left, width: r.width });
-      if (visible.length >= 14) break;
-    }
-    visible.reverse();
-  } else {
-    for (let i = 0; i < kids.length; i++) {
-      const child = kids[i];
-      if (child.hidden || child.id === 'cEarlier') continue;
-      const r = child.getBoundingClientRect();
-      if (!r.height) continue;
-      if (r.top > scRect.bottom + 40) break;
-      if (r.bottom < scRect.top - 40) continue;
-      visible.push({ child, top: r.top - scRect.top, left: r.left - scRect.left, width: r.width });
-      if (visible.length >= 14) break;
-    }
-  }
-  if (!visible.length) return null;
-  // The copies sit in a zoomed conversation column (text size, interface size), but were measured on screen: their
-  // places are given in that column's own units, or they'd be zoomed twice.
-  const z = feed.currentCSSZoom || 1;
-  for (const v of visible) { v.top /= z; v.left /= z; v.width /= z; }
+  if (!main || !feed || !motionOk() || document.hidden) return null;
   const ghost = document.createElement('div');
   ghost.className = 'c-ghost';
   ghost.setAttribute('aria-hidden', 'true');
-  ghost.inert = true;   // (copies of buttons and links, which mustn't be reached with Tab)
+  ghost.inert = true;
   ghost.style.top = `${sc.offsetTop}px`;
   ghost.style.left = `${sc.offsetLeft}px`;
   ghost.style.width = `${sc.clientWidth}px`;
   ghost.style.height = `${sc.clientHeight}px`;
-  const inner = document.createElement('div');
-  inner.className = 'c-feed c-ghost-feed';
-  for (const v of visible) {
-    const clone = v.child.cloneNode(true);
-    for (const n of [clone, ...clone.querySelectorAll('[id],[data-mid],[data-item]')]) {
-      n.removeAttribute('id'); n.removeAttribute('data-mid'); n.removeAttribute('data-item');
-    }
-    clone.style.position = 'absolute';
-    clone.style.top = `${v.top}px`;
-    clone.style.left = `${v.left}px`;
-    clone.style.width = `${v.width}px`;
-    clone.style.margin = '0';
-    clone.style.contentVisibility = 'visible';
-    inner.appendChild(clone);
-  }
-  ghost.appendChild(inner);
+  ghost.innerHTML = `<div class="c-feed c-ghost-feed">${chatSkeleton}</div>`;
   main.appendChild(ghost);
-  ghostSince = Date.now();
-  ghostTimer = setTimeout(ghostWait, 1400);
   return { el: ghost, dir };
 }
 function playChatSwap(ghost, dir) {
-  clearTimeout(ghostTimer); ghostTimer = 0;
   const chat = $c('chat'), sc = $c('cScroll'), feed = $c('cFeed');
   if (chat) chat.classList.remove('chat-swapping');
   if (sc) sc.inert = !!pendingSwitch;
@@ -730,26 +678,16 @@ function pulseChatDir(dir) {
     feed.addEventListener('animationend', e => { if (e.target === feed) delete feed.dataset.chatDir; });
   }
 }
-function markNavTargetOptimistic(key, sessionId) {
-  const nav = $('nav'); if (!nav) return;
-  const target = (key && nav.querySelector(`.nav-chat[data-navopen="${CSS.escape(key)}"]`))
-    || (sessionId && nav.querySelector(`.nav-chat[data-navchat="${CSS.escape(sessionId)}"]`));
-  if (!target) return;
-  // (Every chat row, "In focus" too, so only one is ever marked.)
-  for (const el of nav.querySelectorAll('.nav-scroll .nav-i[aria-current="true"], .nav-chat[aria-current="true"]')) el.setAttribute('aria-current', 'false');
-  target.setAttribute('aria-current', 'true');
-  if (typeof V6 === 'object' && V6.placeInd) V6.placeInd();
-}
 function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 'resume', provider = 'claude', title = null, folder = null, accountId = null, accountName = '', seq = openSeq, again = false } = {}) {
   // Imperial and Rebel switch chats as in 6.20.0: the header changes when the chat does, with no ghost or fade.
-  if (sagaLook()) return { wasClosed: false };
   const chat = $c('chat');
   const closed = chat.hidden || chat.classList.contains('closing');
   // A switch made while another is still waiting keeps where the first one started from (the chat really open, or none).
   const wasClosed = pendingSwitch ? pendingSwitch.wasClosed : closed;
   if (!pendingSwitch) pendingSwitch = { wasClosed, snap: closed ? null : headerSnap(), focus: document.activeElement === $c('cText') };
-  pendingSwitch.seq = seq; pendingSwitch.again = again; switchSeq++;
+  Object.assign(pendingSwitch, { seq, again, key, sessionId }); switchSeq++;
   lockSwitch(true);
+  if (sagaLook() || (key && !title && !sessionId && !cwd)) return { wasClosed };
   // Capture the current conversation's exact reading place BEFORE mutating header/classes for the next chat.
   if (!wasClosed) window.ChatReading?.leave();
   cancelCloseAnim();
@@ -759,7 +697,6 @@ function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 're
   } else {
     clearChatGhost();
   }
-  markNavTargetOptimistic(key, sessionId);
   const [s, p] = sessionId ? findSession(sessionId) : [null, null];
   const prov = provider || (s && s.provider) || 'claude';
   chat.classList.toggle('codex', prov === 'codex');
@@ -773,13 +710,15 @@ function previewChatShell({ key = null, sessionId = null, cwd = null, mode = 're
   $c('cFolder').textContent = resolvedFolder;
   if (accountId || accountName) headerAccount(accountId, accountName);
   if (wasClosed) {
-    $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>' + (mode !== 'new' && sessionId ? '<div class="c-skel" aria-hidden="true"><i class="u"></i><i></i><i class="s"></i><i class="u"></i><i></i></div>' : '');
+    $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>' + (mode !== 'new' && sessionId ? chatSkeleton : '');
     show(closed);
   } else if (pendingGhost) {
     chat.classList.add('chat-swapping');
   } else {
     $c('cFeed').classList.add('feed-switching');
   }
+  if (!wasClosed) renderRail();
+  renderNav();
   return { wasClosed };
 }
 // (opening: the chat was closed, or closing, before this. A caller that has already stopped the close animation says so.)
@@ -805,7 +744,9 @@ function show(opening = false) {
 async function begin(info, { mode = 'resume', sessionId = null, cwd = null, parent = null } = {}) {
   const switchDir = pendingChatDir, ghost = pendingGhost;
   pendingChatDir = null; pendingGhost = null;
-  endSwitch();   // the message box is this chat's from here
+  // The response gives us a destination, but the feed and draft are not ready yet.
+  pendingSwitch = null;
+  lockSwitch(true);
   reset();
   const gen = C.gen, sw = switchSeq;
   // Stopped by leaving this chat, or by a switch to another begun while this one is still opening. (Not by an open
@@ -835,10 +776,10 @@ async function begin(info, { mode = 'resume', sessionId = null, cwd = null, pare
   const order = running.sort(([a]) => (a === C.mate ? 1 : -1));   // the one in view attaches last
   mergeStart(running.length ? (running.every(([k]) => k) ? running.map(([k]) => k) : true) : false);
   await Promise.all(order.map(async ([k, key]) => {
-    try { const ci = await api('/api/chat/attach', { key }); if (stale()) return; attachComp(ci); } catch { replayed(k || 'comp'); /* it has stopped */ }
+    try { const ci = await attachChat(key); if (stale()) return; attachComp(ci); } catch { if (!stale()) replayed(k || 'comp'); /* it has stopped */ }
   }));
-  if (C.mate) focusMate(C.mate); else C.focus = partnerProv();
   if (stale()) return;
+  if (C.mate) focusMate(C.mate); else C.focus = partnerProv();
   setTarget('main', false);
   $c('chat').classList.toggle('codex', C.provider === 'codex');
   $c('chat').classList.toggle('cursor', C.provider === 'cursor');
@@ -855,8 +796,8 @@ async function begin(info, { mode = 'resume', sessionId = null, cwd = null, pare
   setState(info.state || 'starting');
   show();
   if (mode !== 'new' && C.sessionId) {
-    // Show skeleton only when there's no ghost snapshot holding the previous chat smoothly in view.
-    if (!ghost) $c('cFeed').insertAdjacentHTML('beforeend', '<div class="c-skel" aria-hidden="true"><i class="u"></i><i></i><i class="s"></i><i class="u"></i><i></i></div>');
+    // The switch overlay already shows a loading placeholder when motion is on.
+    if (!ghost) $c('cFeed').insertAdjacentHTML('beforeend', chatSkeleton);
     try { await loadHistory(); } catch (err) {
       // A chat that's running but hasn't saved any history yet (a new one) simply has nothing earlier.
       if (!(err.status === 404 && C.key && C.state !== 'ended')) toast(`Couldn’t load earlier messages: ${err.message}`, 8000, null, { tone: 'error' });
@@ -874,6 +815,7 @@ async function begin(info, { mode = 'resume', sessionId = null, cwd = null, pare
   else { toBottom(); settle().then(() => { if (gen === C.gen && !unseen) toBottom(); }); }
   if (stale()) return;
   C.ready = true;
+  endSwitch();
   if (ghost || switchDir) playChatSwap(ghost, switchDir);
   else if (motionOk() && !document.hidden && !sagaLook() && mode !== 'new' && $c('cScroll').animate) {
     $c('cScroll').animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 180, easing: 'cubic-bezier(.16, 1, .3, 1)' });
@@ -895,6 +837,7 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
   // A copy is a second chat: said plainly first, so it isn't made by accident (they piled up, each
   // carrying on the same work, with no telling which was the one).
   if (mode === 'fork' && !(await window.appConfirm(`Make a copy of “${(known && known.title) || 'this chat'}”?\n\nA copy is a second chat with the same history so far, separate from now on, named “(copy)”. Both can work at the same time, in the same files.\n\nTo keep to one chat, wait for it to finish where it is (or close it there and choose Continue it here) instead.`, { ok: 'Make a copy' }))) return undefined;
+  if (seq !== openSeq) return undefined;
   // An OpenClaw agent's session is read here; it carries on in OpenClaw.
   if (known && known.provider === 'openclaw') return watch({ sessionId: known.id, source: 'openclaw' });
   const prov = provider || (known && known.provider) || 'claude';
@@ -906,9 +849,10 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
     if (here) {
       const name = PROV_NAME[prov];
       const join = await window.appConfirm(`Add ${name} to “${here.title || 'the open chat'}”?\n\nThat chat is already open in this project. ${name} joins it and reads everything in it, so the work stays in one place.`, { ok: `Add ${name} to it`, cancel: `Start a separate ${name} chat`, escape: null });
-      if (join === null) return undefined;
+      if (seq !== openSeq || join === null) return undefined;
       if (!join) return openChatView({ sessionId, cwd, mode, force, accountId, provider, initialText, separate: true });
       await openKey(here.key);
+      if (openSeq !== seq + 1 || C.key !== here.key || C.switching) return undefined;
       setTarget('comp');
       if (initialText) placeText(initialText, true);
       return undefined;
@@ -917,6 +861,7 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
   // A new Claude chat about to open as an account that's out of usage: offer the one with room.
   if (mode === 'new' && prov === 'claude' && !accountId && a) {
     const alt = await roomierAccount(a);
+    if (seq !== openSeq) return undefined;
     if (alt) return openChatView({ sessionId, cwd, mode, force, accountId: alt.id, provider, initialText });
   }
   previewChatShell({ sessionId, cwd, mode, provider: prov, accountId: a ? a.id : null, accountName: a ? a.name : '', seq });
@@ -932,7 +877,10 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
     if (!current) return undefined;
     if (['codex-signin', 'codex-missing', 'gemini-signin', 'gemini-missing'].includes(err.reason)) { toast(err.message, 9000); return undefined; }
     if (err.reason === 'running') {
-      if (await window.appConfirm(`${err.message}\n\nOpen it here anyway, or watch it live without touching it?`, { ok: 'Open it here anyway', cancel: 'Watch it live' })) return openChatView({ sessionId, cwd, mode, force: true, accountId: a.id, provider, initialText, parent });
+      const asked = openSeq;
+      const openHere = await window.appConfirm(`${err.message}\n\nOpen it here anyway, or watch it live without touching it?`, { ok: 'Open it here anyway', cancel: 'Watch it live' });
+      if (asked !== openSeq) return undefined;
+      if (openHere) return openChatView({ sessionId, cwd, mode, force: true, accountId: a.id, provider, initialText, parent });
       return watch({ sessionId, source: 'terminal' });
     }
     throw err;
@@ -946,17 +894,23 @@ async function openChatView({ sessionId = null, cwd = null, mode = 'resume', for
   await begin(info, { mode, sessionId, cwd, parent: mode === 'new' ? parent : null });
   // Started from a prompt: it waits in the message box so you can adjust it before sending.
   // (Not into another chat's box: one switched to while this was opening.)
-  if (initialText && !pendingSwitch && C.key === info.key) placeText(initialText, true);
+  if (initialText && seq === openSeq && C.key === info.key) placeText(initialText, true);
   return undefined;
 }
 
 async function openKey(key, { initialText = '', again = false } = {}) {
   const seq = ++openSeq;
+  // Clicking back before the request completes can reuse the still-connected chat.
+  if (pendingSwitch && !pendingSwitch.wasClosed && C.ready && key === C.key && !initialText) {
+    undoPreview(pendingSwitch.seq);
+    return;
+  }
   const act = findActivity(key);
-  if (act) previewChatShell({ key, sessionId: act.sessionId, cwd: act.cwd, mode: act.sessionId ? 'resume' : 'new', provider: act.provider || 'claude', title: act.title, folder: act.folder, accountId: act.accountId, accountName: act.accountName, seq, again });
+  if (!act) previewChatShell({ key, seq, again });
+  else previewChatShell({ key, sessionId: act.sessionId, cwd: act.cwd, mode: act.sessionId ? 'resume' : 'new', provider: act.provider || 'claude', title: act.title, folder: act.folder, accountId: act.accountId, accountName: act.accountName, seq, again });
   let info;
   try {
-    info = await api('/api/chat/attach', { key });
+    info = await attachChat(key);
   } catch (err) {
     const current = seq === openSeq;   // (settled first, as in openChatView)
     undoPreview(seq);   // (only if no newer switch has taken over)
@@ -965,16 +919,14 @@ async function openKey(key, { initialText = '', again = false } = {}) {
   }
   if (seq !== openSeq) { undoPreview(seq); return; }
   await begin(info, { mode: info.sessionId ? 'resume' : 'new', sessionId: info.sessionId, cwd: info.cwd });
-  if (initialText && !pendingSwitch && C.key === info.key && !$c('cText').value.trim()) placeText(initialText, true);
+  if (initialText && seq === openSeq && C.key === info.key && !$c('cText').value.trim()) placeText(initialText, true);
 }
 
 // Read-only, live view of a chat running somewhere else (a terminal, the desktop app).
 async function watch({ sessionId, source = 'terminal' }) {
   ++openSeq;
   // Nothing of a switch still waiting carries over: its ghost, its lock, its direction or its mark in the sidebar.
-  const switching = !!pendingSwitch;
   endSwitch(); pendingChatDir = null; clearChatGhost();
-  if (switching) refreshNavMarks();
   reset();
   C.watch = { sessionId, source }; C.sessionId = sessionId;
   const [s, p] = findSession(sessionId);
@@ -1002,7 +954,7 @@ async function watch({ sessionId, source = 'terminal' }) {
     : source === 'terminal'
     ? '<p><b>Watching live.</b> This chat is running in a terminal, so you can read along here and reply in its terminal window. New messages appear by themselves.</p><button type="button" class="btn" data-c="fork">Open a copy here</button>'
     : '<p><b>Read-only.</b> This chat was last used in another app, like the desktop app. Continue it here if it’s closed there.</p><button type="button" class="btn prime" data-c="takeover">Continue it here</button><button type="button" class="btn quiet" data-c="fork">Open a copy</button>';
-  show();
+  show(); renderNav();
   const gen = C.gen;
   try { const h = await loadHistory(); if (gen !== C.gen) return; C.watchSig = sigOf(h); } catch (err) { toast(`Couldn’t read this chat: ${err.message}`, 8000, null, { tone: 'error' }); }
   if (gen !== C.gen) return;
@@ -1018,14 +970,14 @@ async function watch({ sessionId, source = 'terminal' }) {
 const sigOf = h => (h ? `${h.start}:${h.items.length}:${JSON.stringify(h.items[h.items.length - 1] || '').length}` : '');
 let watchBusy = false;
 async function refreshWatch() {
-  if (!C.watch || watchBusy) return;
+  if (!C.watch || watchBusy || C.switching) return;
   const id = C.watch.sessionId, gen = C.gen;
   // A chat left running from before the restart, now open here again: the window becomes that chat.
   if (C.watch.leftover && liveOf(id)) return openChatView({ sessionId: id });
   watchBusy = true;
   try {
     const h = await api(`/api/chat/history?${new URLSearchParams({ id, provider: C.provider })}`);
-    if (gen !== C.gen || !C.watch || C.watch.sessionId !== id || sigOf(h) === C.watchSig) return;
+    if (gen !== C.gen || C.switching || !C.watch || C.watch.sessionId !== id || sigOf(h) === C.watchSig) return;
     // Reading further up? Don't move the page; count it, and catch up when you come back down.
     if (!nearBottom()) { C.watchPending = true; if (!unseen) { unseen = 1; syncJump(); } return; }
     C.watchSig = sigOf(h); C.watchPending = false;
@@ -1033,8 +985,7 @@ async function refreshWatch() {
     ledgerReset();
     PARTS.clear();
     BLOCKS.clear();
-    $c('cFeed').classList.remove('feed-switching');
-  $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>';
+    $c('cFeed').innerHTML = '<button type="button" class="c-earlier" id="cEarlier" hidden></button>';
     for (const it of h.items) renderItem($c('cFeed'), it, false);
     for (const d of $c('cFeed').querySelectorAll('details[data-tool-id]')) if (open.has(d.dataset.toolId)) d.open = true;
     // The rebuilt feed gets its kept changes, reviews and "queued for later" marks again.
@@ -1110,7 +1061,7 @@ function closeChatView(silent) {
   }
   hubCatchUp();   // what the hub missed while the chat covered it
   updateTitle(); renderBar();
-  if (switching) refreshNavMarks();   // (the switch marked the next chat's row by hand)
+  if (switching) refreshNavMarks();
   // Imperial and Rebel: the page behind is drawn again whole, then your place on it comes back (as in 6.20.0).
   if (!silent && sagaLook()) { loadSessions().then(() => { renderSide(); renderMain(); Shell.restoreReturn(); }).catch(() => { Shell.restoreReturn(); }); return; }
   if (!silent) {
@@ -1208,7 +1159,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('pointerup', railUp);
   document.addEventListener('pointercancel', railUp);
   // The click at the end of a drag doesn't open the chat that was dragged.
-  $c('cRail').addEventListener('click', e => { if (Date.now() - Rail.dropped < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+  $c('cRail').addEventListener('click', e => {
+    if (!Rail.suppressClick || !e.detail) return;   // keyboard activation has no pointer press
+    Rail.suppressClick = false;
+    e.stopPropagation(); e.preventDefault();
+  }, true);
   chat.addEventListener('click', wrap(async e => {
     const t = e.target;
     const pv = t.closest('[data-pv]');
@@ -1233,10 +1188,10 @@ document.addEventListener('DOMContentLoaded', () => {
       // A pinned chat that's closed: open it again, in this window (or watch it, if it's in a terminal).
       const id = ri.dataset.navchat;
       chat.classList.remove('show-rail'); S.closed.delete(`s:${id.toLowerCase()}`);
-      if (isViewing({ sessionId: id })) return;
+      if (isSelected({ sessionId: id })) return;
       return isRunning(id) ? watch({ sessionId: id, source: 'terminal' }) : openChatView({ sessionId: id });
     }
-    if (ri) { const li = ri.closest('li'); const x = li && findActivity(li.dataset.k); chat.classList.remove('show-rail'); if (x && !isViewing(x)) return openActivity(x); return; }
+    if (ri) { const li = ri.closest('li'); const x = li && findActivity(li.dataset.k); chat.classList.remove('show-rail'); if (x && !isSelected(x)) return openActivity(x); return; }
     const thumb = t.closest('.thumb, .pic-b'); if (thumb) return lightbox(thumb.dataset.full, thumb);
     const cc = t.closest('.code-copy');
     if (cc) return copyText(cc.closest('.code').querySelector('code').textContent, null).then(ok => { if (ok) copiedButton(cc); });
@@ -1484,7 +1439,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $c('pickBack').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); closePick(); });
   document.addEventListener('keydown', e => {
     const blocked = (typeof $ === 'function' && $('palette') && !$('palette').hidden) || document.querySelector('dialog[open]');
-    if (e.key === 'Escape' && Rail.drag && Rail.drag.on && !Rail.drag.settling) { e.preventDefault(); e.stopPropagation(); Rail.dropped = Date.now(); railSettle(Rail.drag, false); return; }
+    if (e.key === 'Escape' && Rail.drag && Rail.drag.on && !Rail.drag.settling) { e.preventDefault(); e.stopPropagation(); railSettle(Rail.drag, false); return; }
     if (e.key === 'Escape' && !blocked && closeLightbox()) { e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === 'Escape' && !blocked && closeTogether(true)) { e.preventDefault(); e.stopPropagation(); return; }
     // Together's ↑ (answer earlier) by keyboard: it sits inside its row, so Enter would tick the row.
@@ -1788,6 +1743,7 @@ window.ChatUI = {
   refreshCrumb: () => { if (!$c('chat').hidden) refreshCrumb(); },
   refreshCrew: () => { if (!$c('chat').hidden) renderCrew(); },
   refreshFav: () => syncFav(),
+  isSelected, selectedSessionId: () => pendingSwitch ? pendingSwitch.sessionId : C.sessionId,
   sessionId: () => C.sessionId || (C.watch && C.watch.sessionId) || null,
   contextItems: chatContextItems, modelName,
   // (From a search: it's in there somewhere, so it goes and looks.)

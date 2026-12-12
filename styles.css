@@ -652,13 +652,12 @@ html[data-mode="light"]:where(:not([data-family="saga"])) .c-main::before{opacit
 :where(:root:not([data-family="saga"])) .c-head{position:relative;z-index:2}
 :where(:root:not([data-family="saga"])) .c-scroll{position:relative;z-index:1}
 :where(:root:not([data-family="saga"])) .c-dock{z-index:3}
-/* Ghost snapshot overlay: holds previous chat visibly while switching, then simultaneously cross-dissolves out. */
+/* Loading placeholder for a switch. Never show another conversation under the selected title. */
 .c-ghost{position:absolute;z-index:4;overflow:hidden;pointer-events:none;will-change:transform,opacity,filter;contain:layout style}
-.c-ghost-feed{position:relative;max-width:none!important;margin:0!important;padding:0!important;display:block!important;width:100%;height:100%}
 .chat.chat-swapping #cScroll{opacity:0!important;transition:none!important}
 .c-feed{max-width:860px;margin:0 auto;padding:26px 28px 40px;display:flex;flex-direction:column;gap:18px}
 :where(:root:not([data-family="saga"])) .c-feed{position:relative;transition:opacity .12s ease}
-:where(:root:not([data-family="saga"])) .c-feed.feed-switching{opacity:.42}
+:where(:root:not([data-family="saga"])) .c-feed.feed-switching{visibility:hidden}
 :where(:root:not([data-family="saga"])) .c-head{transition:box-shadow .18s ease,border-color .18s ease}
 :where(:root:not([data-family="saga"])) .c-head.scrolled{box-shadow:0 12px 28px -16px rgb(0 0 0 / .48)}
 html[data-mode="light"]:where(:not([data-family="saga"])) .c-head.scrolled{box-shadow:0 10px 24px -16px rgb(40 30 20 / .2)}
@@ -794,6 +793,9 @@ html[data-mode="light"]:where(:not([data-family="saga"])) .c-head.scrolled{box-s
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
 
 /* dock: permissions + composer */
+/* Keep the previous draft out of sight while the new thread is loading. */
+.chat[aria-busy="true"] .c-dock > *{visibility:hidden}
+.chat[aria-busy="true"] .c-dock::after{content:"Opening chat…";position:absolute;inset:0;display:grid;place-items:center;color:var(--parch);pointer-events:none}
 .c-dock{position:relative;border-top:1px solid var(--seam);background:linear-gradient(180deg,rgb(var(--c-0e0c10) / .94),rgb(var(--c-0b0a0d)))}
 /* while a reply is being written, a GPU-composited ribbon of light glides along the top of the message box
    (Imperial and Rebel keep 6.20.0's band of light sweeping the full width, just below) */

@@ -100,9 +100,10 @@ function navSecItems(k) {
 /* ---------- dragging a section by its heading ---------- */
 // With a mouse or pen, as the chat window's list does (a finger scrolls; a long press gives the menu). It starts
 // once the pointer has moved a few pixels, so a click still folds a section or opens a row.
-const NavDrag = { d: null, dropped: 0 };
+const NavDrag = { d: null, suppressClick: false };
 const NAV_GRIP = '.nav-sec > .nav-h, .nav-sec > .nav-hrow, .nav-sec > .nav-tools';
 $('nav').addEventListener('pointerdown', e => {
+  NavDrag.suppressClick = false;   // a new press always starts a new gesture
   if (e.button !== 0 || e.pointerType === 'touch' || NavDrag.d || (typeof sagaLook === 'function' && sagaLook())) return;
   const grip = e.target instanceof Element && e.target.closest(NAV_GRIP);
   if (!grip || e.target.closest('input, [draggable="true"]')) return;
@@ -127,6 +128,7 @@ function navDragStart(d) {
   d.s0 = d.scroller ? d.scroller.scrollTop : 0;
   d.top0 = d.sec.getBoundingClientRect().top;
   d.on = true;
+  NavDrag.suppressClick = true;
   d.sec.classList.add('nav-sec-dragging');
   for (const el of d.items) if (el !== d.sec) el.classList.add('nav-sec-room');
   document.body.classList.add('nav-dragging');
@@ -171,10 +173,8 @@ function navDragScroll(d) {
   d.raf = requestAnimationFrame(() => navDragScroll(d));
 }
 const navDragEnd = e => {
-  if (NavDrag.escaped === e.pointerId) { NavDrag.escaped = null; NavDrag.dropped = Date.now(); }
   const d = NavDrag.d; if (!d || e.pointerId !== d.id || d.settling) return;
   if (!d.on) { NavDrag.d = null; if (NavDrag.held) { NavDrag.held = false; renderNav(); } return; }
-  NavDrag.dropped = Date.now();
   navDragSettle(d, e.type === 'pointerup');
 };
 document.addEventListener('pointerup', navDragEnd);
@@ -182,11 +182,13 @@ document.addEventListener('pointercancel', navDragEnd);
 // Esc while dragging puts it back.
 document.addEventListener('keydown', e => {
   const d = NavDrag.d;
-  if (e.key === 'Escape' && d && d.on && !d.settling) { e.preventDefault(); e.stopPropagation(); NavDrag.dropped = Date.now(); NavDrag.escaped = d.id; navDragSettle(d, false); }
+  if (e.key === 'Escape' && d && d.on && !d.settling) { e.preventDefault(); e.stopPropagation(); navDragSettle(d, false); }
 }, true);
 // The click that ends a drag doesn't also fold the section or open the row it started on.
 window.addEventListener('click', e => {
-  if (Date.now() - NavDrag.dropped < 400 && e.target instanceof Element && e.target.closest('#nav')) { e.preventDefault(); e.stopImmediatePropagation(); }
+  if (!NavDrag.suppressClick || !e.detail || !(e.target instanceof Element) || !e.target.closest('#nav')) return;
+  NavDrag.suppressClick = false;
+  e.preventDefault(); e.stopImmediatePropagation();
 }, true);
 // Letting go: the section settles into its new place (or back into its old one), and only then does the order change.
 function navDragSettle(d, keep) {
